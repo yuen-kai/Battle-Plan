@@ -44,6 +44,23 @@
                         </ui:VisualElement>
                         <ui:Label name="ability-detail" text="Toss a timed area blast to pressure space or start a fight." class="label ability-block__detail" picking-mode="Ignore" />
                     </ui:VisualElement>
+
+                    <ui:VisualElement class="divider" picking-mode="Ignore" />
+                    <ui:VisualElement class="level-head" picking-mode="Ignore">
+                        <ui:Label text="Level" class="section-label level-head__label" picking-mode="Ignore" />
+                        <ui:Label name="bucks-balance" text="0 bucks" class="level-head__bucks" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="level-block">
+                        <ui:VisualElement class="level-block__head" picking-mode="Ignore">
+                            <ui:VisualElement name="level-pips" class="level-pips" picking-mode="Ignore">
+                                <ui:VisualElement class="level-pip" picking-mode="Ignore" />
+                                <ui:VisualElement class="level-pip" picking-mode="Ignore" />
+                                <ui:VisualElement class="level-pip" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:Label name="level-look" text="Standard issue" class="title-md level-block__look" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:Button name="level-upgrade-button" text="Upgrade · 50 bucks" class="button button--primary level-upgrade" />
+                    </ui:VisualElement>
                 </ui:ScrollView>
             </ui:VisualElement>
         </ui:VisualElement>

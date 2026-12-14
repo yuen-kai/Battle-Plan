@@ -74,6 +74,7 @@ public class GameHUDController : MonoBehaviour
     private Label deploymentStatus;
     private Label resultsStatus;
     private Label resultsTrophies;
+    private Label resultsBucks;
     private Label targetFeedbackLabel;
     private VisualElement coachPrompt;
     private Label coachPromptLabel;
@@ -251,6 +252,7 @@ public class GameHUDController : MonoBehaviour
         resultsHeadline = RequireElement<Label>("results-headline");
         resultsStatus = RequireElement<Label>("results-status");
         resultsTrophies = RequireElement<Label>("results-trophies");
+        resultsBucks = RequireElement<Label>("results-bucks");
         playAgainButton = RequireElement<Button>("play-again-button");
         mainMenuButton = RequireElement<Button>("main-menu-button");
         reportReveal = RequireElement<VisualElement>("report-reveal");
@@ -1192,6 +1194,15 @@ public class GameHUDController : MonoBehaviour
         resultsTrophies.text = $"{(value > 0 ? "+" : value < 0 ? "\u2212" : "\u00b1")}{Mathf.Abs(value)} trophies \u00b7 {PlayerProfile.Trophies} total";
         resultsTrophies.EnableInClassList("results-trophies--gain", value > 0);
         resultsTrophies.EnableInClassList("results-trophies--loss", value < 0);
+    }
+
+    public void ShowBucksEarned(int? earned)
+    {
+        if (resultsBucks == null)
+            return;
+        resultsBucks.EnableInClassList("hidden", !earned.HasValue);
+        if (earned.HasValue)
+            resultsBucks.text = $"+{earned.Value} bucks \u00b7 {PlayerProfile.Bucks} total";
     }
 
     /// <summary>The tutorial and the dev harness, neither of which won anything.</summary>

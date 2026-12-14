@@ -1602,9 +1602,16 @@
     white-space: normal;
 }
 
+.results-rewards {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
 .results-trophies {
     align-self: flex-start;
     margin-top: var(--toy-space-md);
+    margin-right: var(--toy-space-sm);
     padding: 6px 14px;
     font-size: var(--toy-type-body-lg);
     -unity-font-style: bold;
@@ -1624,6 +1631,10 @@
 .results-trophies--loss {
     color: var(--toy-danger-copy);
     border-left-color: var(--toy-danger);
+}
+
+.results-bucks {
+    border-left-color: var(--toy-primary);
 }
 
 .results-actions {

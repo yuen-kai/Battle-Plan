@@ -168,6 +168,18 @@ public class CharacterCarousel : MonoBehaviour
         UpdateFocus();
     }
 
+    public void RefreshCosmetics(UnitData data, bool celebrate)
+    {
+        int index = units.IndexOf(data);
+        if (index < 0 || index >= slots.Count || slots[index] == null || slots[index].transform.childCount == 0)
+            return;
+        UnitCosmetics.Apply(
+            slots[index].transform.GetChild(0).gameObject,
+            PlayerProfile.GetUnitLevel(data),
+            celebrate
+        );
+    }
+
     public void BeginDrag()
     {
         dragging = true;
@@ -335,6 +347,7 @@ public class CharacterCarousel : MonoBehaviour
             StripForDisplay(model);
             slot.SetActive(true);
             StandOnDisk(slot.transform, model.transform);
+            UnitCosmetics.Apply(model, PlayerProfile.GetUnitLevel(data));
         }
         else
         {

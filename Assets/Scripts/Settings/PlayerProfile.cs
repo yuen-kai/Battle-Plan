@@ -15,9 +15,10 @@ public readonly struct TrophyMilestone
 }
 
 /// <summary>
-/// What the player carries between matches: their crew, the mode and fog they queue into, and
-/// their trophy count. Stored in PlayerPrefs, like <see cref="GameSettings"/>. Unlocks follow the
-/// best trophy count ever reached, so dropping trophies never takes a unit away.
+/// What the player carries between matches: their crew, the mode and fog they queue into, their
+/// trophy count, their bucks and the cosmetic level they have bought for each unit. Stored in
+/// PlayerPrefs, like <see cref="GameSettings"/>. Unlocks follow the best trophy count ever reached,
+/// so dropping trophies never takes a unit away.
 /// </summary>
 public static class PlayerProfile
 {
@@ -27,10 +28,17 @@ public static class PlayerProfile
     public const string GameModeKey = "BattlePlan.Profile.GameMode";
     public const string FogOfWarKey = "BattlePlan.Profile.FogOfWar";
     public const string RevealedUnlocksKey = "BattlePlan.Profile.RevealedUnlocks";
+    public const string BucksKey = "BattlePlan.Profile.Bucks";
+    public const string UnitLevelKeyPrefix = "BattlePlan.Profile.UnitLevel.";
 
     public const int StarterUnitCount = 4;
     public const int TrophiesForWin = 30;
     public const int TrophiesForLoss = -15;
+    public const int BucksForWin = 30;
+    public const int BucksForPlaying = 10;
+    public const int MaxUnitLevel = 3;
+
+    private static readonly int[] LevelCosts = { 50, 125, 250 };
 
     public static readonly IReadOnlyList<TrophyMilestone> Road = new[]
     {
@@ -63,6 +71,50 @@ public static class PlayerProfile
     {
         get => PlayerPrefs.GetInt(FogOfWarKey, 1) != 0;
         set => Store(() => PlayerPrefs.SetInt(FogOfWarKey, value ? 1 : 0));
+    }
+
+    public static int Bucks => Mathf.Max(0, PlayerPrefs.GetInt(BucksKey, 0));
+
+    public static int BucksFor(bool won) => won ? BucksForWin : BucksForPlaying;
+
+    public static int AwardBucks(bool won)
+    {
+        int earned = BucksFor(won);
+        int total = Bucks + earned;
+        Store(() => PlayerPrefs.SetInt(BucksKey, total));
+        return earned;
+    }
+
+    /// <summary>
+    /// Keyed by the unit's asset name rather than its catalog index: a purchase must survive the
+    /// catalog being reordered, which only costs a saved crew its slot order.
+    /// </summary>
+    public static int GetUnitLevel(UnitData unit)
+    {
+        if (unit == null)
+            return 0;
+        return Mathf.Clamp(PlayerPrefs.GetInt(UnitLevelKeyPrefix + unit.name, 0), 0, MaxUnitLevel);
+    }
+
+    /// <summary>Price of the level after <paramref name="currentLevel"/>, or -1 at the top.</summary>
+    public static int UpgradeCost(int currentLevel)
+    {
+        return currentLevel >= 0 && currentLevel < MaxUnitLevel ? LevelCosts[currentLevel] : -1;
+    }
+
+    public static bool TryBuyLevel(UnitData unit)
+    {
+        int level = GetUnitLevel(unit);
+        int cost = UpgradeCost(level);
+        int balance = Bucks;
+        if (unit == null || cost < 0 || balance < cost)
+            return false;
+        Store(() =>
+        {
+            PlayerPrefs.SetInt(BucksKey, balance - cost);
+            PlayerPrefs.SetInt(UnitLevelKeyPrefix + unit.name, level + 1);
+        });
+        return true;
     }
 
     public static int UnlockThreshold(int unitIndex)

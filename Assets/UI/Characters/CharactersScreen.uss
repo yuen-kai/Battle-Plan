@@ -273,6 +273,65 @@
     white-space: normal;
 }
 
+/* Level */
+
+.level-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-left: -12px;
+}
+
+.characters-dossier .level-head .section-label {
+    margin-left: 0;
+    margin-bottom: 0;
+}
+
+.level-head__bucks {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: var(--toy-type-body);
+    color: var(--toy-text);
+    letter-spacing: var(--toy-track-label);
+}
+
+.level-block {
+    margin-top: var(--toy-space-md);
+}
+
+.level-block__head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: var(--toy-space-md);
+}
+
+.level-pips {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-right: var(--toy-space-md);
+}
+
+.level-pip {
+    width: 22px;
+    height: 8px;
+    margin-right: 4px;
+    border-width: var(--toy-stroke-thin);
+    border-color: var(--toy-text);
+    background-color: var(--toy-transparent);
+}
+
+.level-block__look {
+    flex-grow: 1;
+    min-width: 0;
+    white-space: normal;
+}
+
+.toybox-ui.characters-screen .level-upgrade {
+    margin: 0;
+    min-height: var(--toy-target-compact);
+    justify-content: center;
+    -unity-text-align: middle-center;
+}
+
 /* Breakpoints.
 
    The breakpoint class goes on the UIDocument's root, not on #screen: every controller does

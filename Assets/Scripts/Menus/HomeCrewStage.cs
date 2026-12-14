@@ -118,6 +118,8 @@ public class HomeCrewStage : MonoBehaviour
             GameObject model = Instantiate(data.unitModel, holder.transform);
             model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             CharacterCarousel.StripForDisplay(model);
+            holder.SetActive(true);
+            UnitCosmetics.Apply(model, PlayerProfile.GetUnitLevel(data));
         }
         holder.SetActive(true);
         return holder.transform;
