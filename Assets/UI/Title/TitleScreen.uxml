@@ -13,12 +13,15 @@
 
         <ui:VisualElement class="home-top">
             <ui:Label name="game-logo" text="Battle Plan" class="title-wordmark home-wordmark" picking-mode="Ignore" />
-            <ui:Button name="trophy-button" class="button home-trophy" tooltip="Trophy road">
+            <ui:Button name="trophy-button" class="button home-trophy toy-currency toy-currency--trophy" tooltip="Trophy road">
                 <ui:VisualElement class="toy-icon toy-icon--trophy home-trophy__icon" picking-mode="Ignore" />
                 <ui:VisualElement class="home-trophy__copy" picking-mode="Ignore">
                     <ui:VisualElement class="home-trophy__row" picking-mode="Ignore">
-                        <ui:Label name="trophy-count" text="0" class="home-trophy__count" picking-mode="Ignore" />
-                        <ui:Label name="trophy-next" text="Next unlock at 60" class="home-trophy__next" picking-mode="Ignore" />
+                        <ui:Label name="trophy-count" text="0" class="toy-currency__value home-trophy__count" picking-mode="Ignore" />
+                        <ui:VisualElement name="trophy-next-chip" class="toy-currency toy-currency--trophy home-trophy__next" picking-mode="Ignore">
+                            <ui:VisualElement class="toy-icon toy-icon--trophy home-trophy__next-icon" picking-mode="Ignore" />
+                            <ui:Label name="trophy-next" text="60" class="home-trophy__next-value" picking-mode="Ignore" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="home-trophy__track" picking-mode="Ignore">
                         <ui:VisualElement name="trophy-fill" class="home-trophy__fill" picking-mode="Ignore" />
@@ -26,6 +29,10 @@
                 </ui:VisualElement>
                 <ui:VisualElement name="trophy-next-portrait" class="home-trophy__portrait" picking-mode="Ignore" />
             </ui:Button>
+            <ui:VisualElement name="bucks-chip" class="home-bucks toy-currency toy-currency--bucks" tooltip="Bucks">
+                <ui:VisualElement class="toy-icon toy-icon--bucks home-bucks__icon" picking-mode="Ignore" />
+                <ui:Label name="bucks-count" text="0" class="toy-currency__value home-bucks__count" picking-mode="Ignore" />
+            </ui:VisualElement>
             <ui:VisualElement class="home-top__spacer" picking-mode="Ignore" />
             <ui:Button name="settings-button" class="button home-icon-button" tooltip="Settings">
                 <ui:VisualElement class="toy-icon toy-icon--settings" picking-mode="Ignore" />
@@ -171,12 +178,11 @@
             <ui:VisualElement class="modal home-road-panel" focusable="true" tabindex="-1">
                 <ui:VisualElement class="modal__header">
                     <ui:Label text="Trophy road" class="title-lg" picking-mode="Ignore" />
-                    <ui:VisualElement class="home-road-total" picking-mode="Ignore">
+                    <ui:VisualElement class="home-road-total toy-currency toy-currency--trophy" picking-mode="Ignore">
                         <ui:VisualElement class="toy-icon toy-icon--trophy" picking-mode="Ignore" />
-                        <ui:Label name="road-total" text="0" class="home-road-total__count" picking-mode="Ignore" />
+                        <ui:Label name="road-total" text="0" class="toy-currency__value home-road-total__count" picking-mode="Ignore" />
                     </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:Label text="Win +30 · Loss −15 · Units stay unlocked" class="label label--muted home-road-rules" picking-mode="Ignore" />
                 <ui:ScrollView name="road-scroll" mode="Horizontal" class="home-road-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
                     <ui:VisualElement name="road-track" class="home-road-track">
                         <ui:VisualElement class="home-road-rail" picking-mode="Ignore">

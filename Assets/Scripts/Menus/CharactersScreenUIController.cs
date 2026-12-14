@@ -45,6 +45,9 @@ public class CharactersScreenUIController : MonoBehaviour
     private Label levelLookLabel;
     private VisualElement levelPips;
     private Button upgradeButton;
+    private VisualElement upgradeIcon;
+    private Label upgradeLabel;
+    private IVisualElementScheduledItem balanceTicker;
 
     private UnitClass? activeFilter;
     private bool callbacksRegistered;
@@ -98,6 +101,8 @@ public class CharactersScreenUIController : MonoBehaviour
         levelLookLabel = RequireElement<Label>("level-look");
         levelPips = RequireElement<VisualElement>("level-pips");
         upgradeButton = RequireElement<Button>("level-upgrade-button");
+        upgradeIcon = RequireElement<VisualElement>("level-upgrade-icon");
+        upgradeLabel = RequireElement<Label>("level-upgrade-label");
     }
 
     private T RequireElement<T>(string elementName)
@@ -349,8 +354,8 @@ public class CharactersScreenUIController : MonoBehaviour
         int cost = PlayerProfile.UpgradeCost(level);
         int bucks = PlayerProfile.Bucks;
 
-        if (bucksBalanceLabel != null)
-            bucksBalanceLabel.text = $"{bucks:N0} bucks";
+        if (balanceTicker == null || !balanceTicker.isActive)
+            CurrencyTicker.Run(bucksBalanceLabel, bucks, bucks);
         if (levelLookLabel != null)
             levelLookLabel.text = UnitCosmetics.LookName(level);
 
@@ -366,21 +371,19 @@ public class CharactersScreenUIController : MonoBehaviour
 
         if (upgradeButton == null)
             return;
-        if (!IsOwned(data))
+        bool owned = IsOwned(data);
+        bool maxed = cost < 0;
+        upgradeIcon?.EnableInClassList("toy-icon--lock", !owned);
+        upgradeIcon?.EnableInClassList("toy-icon--bucks", owned);
+        upgradeIcon?.EnableInClassList("hidden", owned && maxed);
+        if (upgradeLabel != null)
         {
-            upgradeButton.text = "Unlock to upgrade";
-            upgradeButton.SetEnabled(false);
+            upgradeLabel.text = !owned ? string.Empty : maxed ? "MAX" : CurrencyTicker.Format(cost);
+            upgradeLabel.EnableInClassList("hidden", !owned);
         }
-        else if (cost < 0)
-        {
-            upgradeButton.text = "Max level";
-            upgradeButton.SetEnabled(false);
-        }
-        else
-        {
-            upgradeButton.text = $"Upgrade \u00b7 {cost:N0} bucks";
-            upgradeButton.SetEnabled(bucks >= cost);
-        }
+        upgradeButton.tooltip = !owned ? "Unlock on the trophy road" : maxed ? "Max level" : "Upgrade";
+        upgradeButton.EnableInClassList("level-upgrade--short", owned && !maxed && bucks < cost);
+        upgradeButton.SetEnabled(owned && !maxed && bucks >= cost);
     }
 
     private bool IsOwned(UnitData data)
@@ -396,8 +399,11 @@ public class CharactersScreenUIController : MonoBehaviour
         if (!IsOwned(data) || !PlayerProfile.TryBuyLevel(data))
             return;
 
+        int spent = PlayerProfile.UpgradeCost(PlayerProfile.GetUnitLevel(data) - 1);
         AudioManager.Instance?.PlayButtonClick();
         carousel.RefreshCosmetics(data, celebrate: true);
+        balanceTicker?.Pause();
+        balanceTicker = CurrencyTicker.Run(bucksBalanceLabel, PlayerProfile.Bucks + spent, PlayerProfile.Bucks, 0, 0.5f);
         ShowLevel(data);
     }
 

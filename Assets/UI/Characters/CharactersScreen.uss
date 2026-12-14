@@ -287,11 +287,14 @@
     margin-bottom: 0;
 }
 
-.level-head__bucks {
-    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
-    font-size: var(--toy-type-body);
-    color: var(--toy-text);
-    letter-spacing: var(--toy-track-label);
+.toybox-ui .level-head__bucks-icon {
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
+}
+
+.level-head__bucks-value {
+    font-size: 22px;
 }
 
 .level-block {
@@ -330,6 +333,23 @@
     min-height: var(--toy-target-compact);
     justify-content: center;
     -unity-text-align: middle-center;
+}
+
+.toybox-ui.characters-screen .level-upgrade > .level-upgrade__icon {
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    margin-right: 6px;
+    -unity-background-image-tint-color: var(--toy-text-on-primary);
+}
+
+.level-upgrade__label {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: 22px;
+}
+
+.toybox-ui.characters-screen .level-upgrade--short .level-upgrade__label {
+    color: var(--toy-danger-copy);
 }
 
 /* Breakpoints.

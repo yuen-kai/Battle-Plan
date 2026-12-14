@@ -73,8 +73,8 @@ public class GameHUDController : MonoBehaviour
     private Coroutine deploymentHandoffCoroutine;
     private Label deploymentStatus;
     private Label resultsStatus;
-    private Label resultsTrophies;
-    private Label resultsBucks;
+    private VisualElement resultsTrophies;
+    private VisualElement resultsBucks;
     private Label targetFeedbackLabel;
     private VisualElement coachPrompt;
     private Label coachPromptLabel;
@@ -251,8 +251,8 @@ public class GameHUDController : MonoBehaviour
         resultsDecider = RequireElement<Label>("results-decider");
         resultsHeadline = RequireElement<Label>("results-headline");
         resultsStatus = RequireElement<Label>("results-status");
-        resultsTrophies = RequireElement<Label>("results-trophies");
-        resultsBucks = RequireElement<Label>("results-bucks");
+        resultsTrophies = RequireElement<VisualElement>("results-trophies");
+        resultsBucks = RequireElement<VisualElement>("results-bucks");
         playAgainButton = RequireElement<Button>("play-again-button");
         mainMenuButton = RequireElement<Button>("main-menu-button");
         reportReveal = RequireElement<VisualElement>("report-reveal");
@@ -1183,26 +1183,46 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
+    private const long RewardTickDelayMilliseconds = 900;
+
     public void ShowTrophyChange(int? change)
     {
-        if (resultsTrophies == null)
-            return;
-        resultsTrophies.EnableInClassList("hidden", !change.HasValue);
-        if (!change.HasValue)
-            return;
-        int value = change.Value;
-        resultsTrophies.text = $"{(value > 0 ? "+" : value < 0 ? "\u2212" : "\u00b1")}{Mathf.Abs(value)} trophies \u00b7 {PlayerProfile.Trophies} total";
-        resultsTrophies.EnableInClassList("results-trophies--gain", value > 0);
-        resultsTrophies.EnableInClassList("results-trophies--loss", value < 0);
+        ShowReward(resultsTrophies, change, PlayerProfile.Trophies);
     }
 
     public void ShowBucksEarned(int? earned)
     {
-        if (resultsBucks == null)
+        ShowReward(resultsBucks, earned, PlayerProfile.Bucks);
+    }
+
+    private static void ShowReward(VisualElement chip, int? change, int total)
+    {
+        if (chip == null)
             return;
-        resultsBucks.EnableInClassList("hidden", !earned.HasValue);
-        if (earned.HasValue)
-            resultsBucks.text = $"+{earned.Value} bucks \u00b7 {PlayerProfile.Bucks} total";
+        chip.EnableInClassList("hidden", !change.HasValue);
+        if (!change.HasValue)
+            return;
+
+        int delta = change.Value;
+        chip.EnableInClassList("results-reward--gain", delta > 0);
+        chip.EnableInClassList("results-reward--loss", delta < 0);
+
+        Label deltaLabel = chip.Q<Label>(className: "results-reward__delta");
+        if (deltaLabel != null)
+        {
+            deltaLabel.text = delta > 0 ? $"+{delta}" : delta < 0 ? $"\u2212{-delta}" : "0";
+            deltaLabel.RemoveFromClassList("results-reward__delta--shown");
+            deltaLabel.schedule
+                .Execute(() => deltaLabel.AddToClassList("results-reward__delta--shown"))
+                .StartingIn(RewardTickDelayMilliseconds - 200);
+        }
+
+        CurrencyTicker.Run(
+            chip.Q<Label>(className: "results-reward__value"),
+            total - delta,
+            total,
+            RewardTickDelayMilliseconds
+        );
     }
 
     /// <summary>The tutorial and the dev harness, neither of which won anything.</summary>

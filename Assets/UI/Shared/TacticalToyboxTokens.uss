@@ -188,6 +188,7 @@
     /* Card state fills: the bone plate warmed a step further toward the accent,
        under an orange rule and an orange label that carry the actual state. */
     --toy-primary-tint: rgb(243, 231, 210);
+    --toy-bucks: rgb(34, 139, 80);
     --toy-primary-wash: rgb(237, 233, 222);
 
     /* Select: the board's overlay blue, the colour a reachable cell is painted

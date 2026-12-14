@@ -14,6 +14,10 @@ public class TitleScreenUIController : MonoBehaviour
     private const float RoadPadding = 30f;
     private const float BurstSeconds = 0.7f;
     private const float RaysDegreesPerSecond = 9f;
+    private const long CountUpDelayMilliseconds = 350;
+
+    private static int shownTrophies = -1;
+    private static int shownBucks = -1;
 
     [SerializeField]
     private UnitDatabase allUnits;
@@ -53,6 +57,8 @@ public class TitleScreenUIController : MonoBehaviour
     private Button[] clickSoundButtons;
     private Label trophyCount;
     private Label trophyNext;
+    private VisualElement trophyNextChip;
+    private Label bucksCount;
     private VisualElement trophyFill;
     private VisualElement trophyNextPortrait;
     private VisualElement crewPlates;
@@ -77,6 +83,9 @@ public class TitleScreenUIController : MonoBehaviour
     private readonly List<Button> slotButtons = new();
     private readonly List<Button> plateButtons = new();
     private IVisualElementScheduledItem plateTracker;
+    private IVisualElementScheduledItem trophyTicker;
+    private IVisualElementScheduledItem bucksTicker;
+    private bool holdCounters;
     private readonly Queue<TrophyMilestone> pendingUnlocks = new();
     private IVisualElementScheduledItem unlockTicker;
     private float unlockCardTime = -1f;
@@ -109,12 +118,12 @@ public class TitleScreenUIController : MonoBehaviour
         RegisterCallbacks();
         settings.ShowStoredSettings();
         CloseModal(false);
+        foreach (TrophyMilestone unlock in PlayerProfile.TakeUnrevealedUnlocks())
+            pendingUnlocks.Enqueue(unlock);
+        holdCounters = pendingUnlocks.Count > 0;
         RefreshHome();
         root.schedule.Execute(() => playButton?.Focus());
         plateTracker = root.schedule.Execute(PositionPlates).Every(100);
-
-        foreach (TrophyMilestone unlock in PlayerProfile.TakeUnrevealedUnlocks())
-            pendingUnlocks.Enqueue(unlock);
         if (pendingUnlocks.Count > 0)
             root.schedule.Execute(ShowNextUnlock).ExecuteLater(450);
     }
@@ -162,6 +171,8 @@ public class TitleScreenUIController : MonoBehaviour
         fogToggle = RequireElement<Toggle>("fog-toggle");
         trophyCount = RequireElement<Label>("trophy-count");
         trophyNext = RequireElement<Label>("trophy-next");
+        trophyNextChip = RequireElement<VisualElement>("trophy-next-chip");
+        bucksCount = RequireElement<Label>("bucks-count");
         trophyFill = RequireElement<VisualElement>("trophy-fill");
         trophyNextPortrait = RequireElement<VisualElement>("trophy-next-portrait");
         crewPlates = RequireElement<VisualElement>("crew-plates");
@@ -322,25 +333,52 @@ public class TitleScreenUIController : MonoBehaviour
             return;
 
         int trophies = PlayerProfile.Trophies;
-        if (trophyCount != null)
-            trophyCount.text = trophies.ToString();
+        int shownForBar = RefreshCounters(trophies, PlayerProfile.Bucks);
         if (roadTotal != null)
-            roadTotal.text = trophies.ToString();
+            roadTotal.text = CurrencyTicker.Format(trophies);
 
         bool hasNext = PlayerProfile.TryGetNextMilestone(out TrophyMilestone next);
         int previousThreshold = PreviousThreshold(next);
         float progress = hasNext
-            ? Mathf.InverseLerp(previousThreshold, next.Trophies, trophies)
+            ? Mathf.InverseLerp(previousThreshold, next.Trophies, shownForBar)
             : 1f;
         if (trophyFill != null)
             trophyFill.style.width = Length.Percent(progress * 100f);
         if (trophyNext != null)
-            trophyNext.text = hasNext ? $"{UnitName(next.UnitIndex)} at {next.Trophies}" : "Road complete";
+            trophyNext.text = hasNext ? CurrencyTicker.Format(next.Trophies) : string.Empty;
+        trophyNextChip?.EnableInClassList("hidden", !hasNext);
         SetPortrait(trophyNextPortrait, hasNext ? UnitAt(next.UnitIndex) : null);
         trophyNextPortrait?.EnableInClassList("hidden", !hasNext);
 
         RefreshCrewStage();
         RefreshMode();
+    }
+
+    private int RefreshCounters(int trophies, int bucks)
+    {
+        int fromTrophies = shownTrophies < 0 ? trophies : shownTrophies;
+        int fromBucks = shownBucks < 0 ? bucks : shownBucks;
+        if (holdCounters)
+        {
+            CurrencyTicker.Run(trophyCount, fromTrophies, fromTrophies);
+            CurrencyTicker.Run(bucksCount, fromBucks, fromBucks);
+            return fromTrophies;
+        }
+
+        trophyTicker?.Pause();
+        bucksTicker?.Pause();
+        trophyTicker = CurrencyTicker.Run(trophyCount, fromTrophies, trophies, CountUpDelayMilliseconds);
+        bucksTicker = CurrencyTicker.Run(bucksCount, fromBucks, bucks, CountUpDelayMilliseconds);
+        shownTrophies = trophies;
+        shownBucks = bucks;
+        return trophies;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetShownCounts()
+    {
+        shownTrophies = -1;
+        shownBucks = -1;
     }
 
     private static int PreviousThreshold(TrophyMilestone next)
@@ -861,6 +899,7 @@ public class TitleScreenUIController : MonoBehaviour
             unlockOverlay.AddToClassList("hidden");
             crew = PlayerProfile.GetCrew(Catalog);
             BuildCrewEditor();
+            holdCounters = false;
             RefreshHome();
             playButton?.Focus();
         }).ExecuteLater(260);

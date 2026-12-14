@@ -178,8 +178,16 @@
                     <ui:Label name="results-headline" text="Match complete" class="results-headline" picking-mode="Ignore" />
                     <ui:Label name="results-status" text="Match complete" class="results-status" picking-mode="Ignore" />
                     <ui:VisualElement class="results-rewards" picking-mode="Ignore">
-                        <ui:Label name="results-trophies" class="results-trophies hidden" picking-mode="Ignore" />
-                        <ui:Label name="results-bucks" class="results-trophies results-bucks hidden" picking-mode="Ignore" />
+                        <ui:VisualElement name="results-trophies" class="results-reward toy-currency toy-currency--trophy hidden" picking-mode="Ignore">
+                            <ui:VisualElement class="toy-icon toy-icon--trophy results-reward__icon" picking-mode="Ignore" />
+                            <ui:Label name="results-trophies-value" text="0" class="toy-currency__value results-reward__value" picking-mode="Ignore" />
+                            <ui:Label name="results-trophies-delta" text="+0" class="results-reward__delta" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="results-bucks" class="results-reward toy-currency toy-currency--bucks hidden" picking-mode="Ignore">
+                            <ui:VisualElement class="toy-icon toy-icon--bucks results-reward__icon" picking-mode="Ignore" />
+                            <ui:Label name="results-bucks-value" text="0" class="toy-currency__value results-reward__value" picking-mode="Ignore" />
+                            <ui:Label name="results-bucks-delta" text="+0" class="results-reward__delta" picking-mode="Ignore" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement name="results-divider" class="divider hidden" picking-mode="Ignore" />
                     <ui:Label name="report-empty" text="No rounds were recorded for this match." class="report-empty hidden" picking-mode="Ignore" />

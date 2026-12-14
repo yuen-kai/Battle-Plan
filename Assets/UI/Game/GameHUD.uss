@@ -1608,33 +1608,61 @@
     align-items: flex-start;
 }
 
-.results-trophies {
-    align-self: flex-start;
+.results-reward {
     margin-top: var(--toy-space-md);
-    margin-right: var(--toy-space-sm);
-    padding: 6px 14px;
-    font-size: var(--toy-type-body-lg);
-    -unity-font-style: bold;
-    letter-spacing: var(--toy-track-body);
-    color: var(--toy-text);
+    margin-right: var(--toy-space-md);
+    padding: 6px 14px 6px 10px;
     background-color: var(--toy-surface-raised);
     border-left-width: var(--toy-accent-rule);
     border-left-color: var(--toy-edge-strong);
 }
 
-.results-trophies--gain {
-    color: var(--toy-text-on-primary);
-    background-color: var(--toy-primary);
-    border-left-color: var(--toy-primary-pressed);
+.toybox-ui .results-reward__icon {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
 }
 
-.results-trophies--loss {
-    color: var(--toy-danger-copy);
+.results-reward__value {
+    font-size: 34px;
+    min-width: 54px;
+}
+
+.results-reward__delta {
+    margin-left: var(--toy-space-sm);
+    padding: 2px 8px;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: var(--toy-type-body-lg);
+    color: var(--toy-text-copy);
+    background-color: var(--toy-surface-quiet);
+    opacity: 0;
+    translate: 0 8px;
+    transition-property: opacity, translate;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out-back;
+}
+
+.results-reward__delta--shown {
+    opacity: 1;
+    translate: 0 0;
+}
+
+.results-reward--gain {
+    border-left-color: var(--toy-primary);
+}
+
+.results-reward--gain .results-reward__delta {
+    color: var(--toy-text-on-primary);
+    background-color: var(--toy-primary);
+}
+
+.results-reward--loss {
     border-left-color: var(--toy-danger);
 }
 
-.results-bucks {
-    border-left-color: var(--toy-primary);
+.results-reward--loss .results-reward__delta {
+    color: var(--toy-text-on-danger);
+    background-color: var(--toy-danger);
 }
 
 .results-actions {

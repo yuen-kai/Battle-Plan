@@ -370,6 +370,47 @@
     background-image: url("project://database/Assets/UI/Shared/Icons/hex-frame.svg");
 }
 
+.toybox-ui .toy-icon--trophy {
+    background-image: url("project://database/Assets/UI/Shared/Icons/trophy.svg");
+}
+
+.toybox-ui .toy-icon--lock {
+    background-image: url("project://database/Assets/UI/Shared/Icons/lock.svg");
+}
+
+.toybox-ui .toy-icon--bucks {
+    background-image: url("project://database/Assets/UI/Shared/Icons/bucks.svg");
+}
+
+.toybox-ui .toy-currency {
+    flex-direction: row;
+    align-items: center;
+}
+
+.toybox-ui .toy-currency > .toy-icon {
+    margin-right: 6px;
+}
+
+.toybox-ui .toy-currency--trophy > .toy-icon {
+    -unity-background-image-tint-color: var(--toy-primary-copy);
+}
+
+.toybox-ui .toy-currency--bucks > .toy-icon {
+    -unity-background-image-tint-color: var(--toy-bucks);
+}
+
+.toybox-ui .toy-currency__value {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    color: var(--toy-text);
+    transition-property: scale;
+    transition-duration: 0.16s;
+    transition-timing-function: ease-out-back;
+}
+
+.toybox-ui .toy-currency__value--pop {
+    scale: 1.22 1.22;
+}
+
 .toybox-ui .toy-icon--ring {
     background-image: url("project://database/Assets/UI/Shared/Icons/ring.svg");
 }
