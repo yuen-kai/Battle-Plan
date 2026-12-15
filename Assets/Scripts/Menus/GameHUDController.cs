@@ -82,6 +82,8 @@ public class GameHUDController : MonoBehaviour
     private Label lessonPopupLabel;
     private Button lessonPopupButton;
     private Action lessonDismissAction;
+    private TutorialLessonFigure lessonFigure;
+    private TutorialGuide tutorialGuide;
     private VisualElement planningCommit;
     private Label planningCommitStatus;
     private Button lockInButton;
@@ -135,6 +137,10 @@ public class GameHUDController : MonoBehaviour
     public string EscortStatusText =>
         $"{escortStatusKey?.text ?? string.Empty} · {escortStatusLabel?.text ?? string.Empty}";
     public string RejoinNoticeText => rejoinNoticeStatus?.text ?? string.Empty;
+    public TutorialGuide TutorialGuide => tutorialGuide;
+    public VisualElement LockInButton => lockInButton;
+    public VisualElement LessonDismissButton => lessonPopupButton;
+    public bool LessonPopupVisible => lessonPopup != null && !lessonPopup.ClassListContains("hidden");
 
     private void OnEnable()
     {
@@ -193,6 +199,10 @@ public class GameHUDController : MonoBehaviour
         HideEscortRoleBriefing();
         escortBriefing?.Dispose();
         escortBriefing = null;
+        tutorialGuide?.Dispose();
+        tutorialGuide = null;
+        lessonFigure?.Dispose();
+        lessonFigure = null;
         HideResults();
         matchVerdict?.Dispose();
         matchVerdict = null;
@@ -270,6 +280,8 @@ public class GameHUDController : MonoBehaviour
         lessonPopup = root.Q<VisualElement>("lesson-popup");
         lessonPopupLabel = root.Q<Label>("lesson-popup-label");
         lessonPopupButton = root.Q<Button>("lesson-popup-button");
+        lessonFigure = new TutorialLessonFigure(root.Q<VisualElement>("lesson-popup-figure"));
+        tutorialGuide = new TutorialGuide(RequireElement<VisualElement>("tutorial-guide"), boardCamera);
         planningCommit = root.Q<VisualElement>("planning-commit");
         planningCommitStatus = root.Q<Label>("planning-commit-status");
         lockInButton = root.Q<Button>("lock-in-button");
@@ -667,11 +679,16 @@ public class GameHUDController : MonoBehaviour
     }
 
     /// <summary>
-    /// Shows a tutorial lesson, the larger card used for the points worth stopping to read, as
-    /// opposed to the instruction line telling the player what to do right now. The card has no
-    /// timer: it stays up until <paramref name="onDismiss"/> is triggered from its own button.
+    /// Shows a tutorial lesson: a looping diagram of the point being made with a short caption
+    /// under it. The card has no timer: it stays up until <paramref name="onDismiss"/> is
+    /// triggered from its own button.
     /// </summary>
-    public void SetLessonPopup(string message, string dismissLabel = "Got it", Action onDismiss = null)
+    public void SetLessonPopup(
+        string message,
+        string dismissLabel = "Got it",
+        Action onDismiss = null,
+        TutorialLessonFigure.Kind figure = TutorialLessonFigure.Kind.None
+    )
     {
         if (lessonPopup == null || lessonPopupLabel == null)
             return;
@@ -679,6 +696,7 @@ public class GameHUDController : MonoBehaviour
         bool visible = !string.IsNullOrWhiteSpace(message);
         lessonDismissAction = visible ? onDismiss : null;
         lessonPopupLabel.text = visible ? message : string.Empty;
+        lessonFigure?.Show(visible ? figure : TutorialLessonFigure.Kind.None);
         lessonPopup.EnableInClassList("hidden", !visible);
         lessonPopup.EnableInClassList("lesson-popup--visible", visible);
         if (lessonPopupButton != null)
@@ -721,6 +739,11 @@ public class GameHUDController : MonoBehaviour
             cards[i]?.Root?.EnableInClassList("hidden", i >= fieldedCount);
         for (int i = 0; i < enemyCards.Length; i++)
             enemyCards[i]?.Root?.EnableInClassList("hidden", i >= enemyCount);
+    }
+
+    public VisualElement GetCardElement(int cardIndex)
+    {
+        return TryGetCard(cardIndex, out UnitCardElement card) ? card.Root : null;
     }
 
     public void SetCardDisabled(int cardIndex, bool disabled)

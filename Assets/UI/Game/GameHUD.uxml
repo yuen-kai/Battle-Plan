@@ -55,6 +55,7 @@
             <ui:VisualElement class="hud-hatch" picking-mode="Ignore" />
             <ui:VisualElement name="lesson-popup" class="lesson-popup toybox-ui hidden" picking-mode="Ignore">
                 <ui:VisualElement class="lesson-popup__card toy-panel" picking-mode="Ignore">
+                    <ui:VisualElement name="lesson-popup-figure" class="lesson-popup__figure hidden" picking-mode="Ignore" />
                     <ui:Label name="lesson-popup-label" class="lesson-popup__copy" picking-mode="Ignore" />
                     <ui:Button name="lesson-popup-button" text="Got it" class="button button--primary lesson-popup__button" />
                 </ui:VisualElement>
@@ -103,6 +104,8 @@
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
+
+        <ui:VisualElement name="tutorial-guide" class="tutorial-guide hidden" picking-mode="Ignore" />
 
         <ui:VisualElement name="deployment-overlay" class="deployment-overlay toybox-ui" focusable="true" tabindex="-1">
             <ui:VisualElement class="toy-hatch" picking-mode="Ignore" />

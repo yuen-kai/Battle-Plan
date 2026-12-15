@@ -750,7 +750,8 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: -210px;
+    bottom: 100%;
+    margin-bottom: 64px;
     align-items: center;
     opacity: 0;
     transition-duration: 0.16s;
@@ -769,8 +770,14 @@
     border-top-color: var(--toy-primary);
 }
 
+.lesson-popup__figure {
+    width: 288px;
+    height: 96px;
+    margin-bottom: 14px;
+}
+
 .lesson-popup__copy {
-    font-size: 19px;
+    font-size: 21px;
     -unity-text-align: middle-center;
     color: var(--toy-text);
     white-space: normal;
@@ -2391,4 +2398,23 @@
     width: 42%;
     min-height: 54px;
     padding: 6px 10px 8px 10px;
+}
+
+/* The tutorial's ghost hand and the marks it leaves on the board. Painted over everything in the
+   match but the modal sheets, and never pickable, so the gesture it demonstrates lands underneath. */
+.tutorial-guide {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.tutorial-hand {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 76px;
+    height: 92px;
+    transform-origin: 28px 5px;
 }
