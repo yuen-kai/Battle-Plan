@@ -10,7 +10,7 @@
             <ui:VisualElement class="class-bar">
                 <ui:Button name="title-button" class="button button--flat characters-back">
                     <ui:VisualElement class="toy-icon toy-icon--back" picking-mode="Ignore" />
-                    <ui:Label text="Title" class="toy-button__label" picking-mode="Ignore" />
+                    <ui:Label text="Home" class="toy-button__label" picking-mode="Ignore" />
                 </ui:Button>
                 <ui:Label text="Characters" class="title-lg class-bar__title" picking-mode="Ignore" />
                 <ui:VisualElement name="class-filters" class="class-filters" />

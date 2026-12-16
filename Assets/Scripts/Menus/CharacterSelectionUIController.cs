@@ -130,7 +130,17 @@ public class CharacterSelectionUIController : NetworkBehaviour
         )
         {
             BeginDisconnectRecovery("The other player disconnected.");
+            return;
         }
+        SubmitSavedCrew();
+    }
+
+    private void SubmitSavedCrew()
+    {
+        int[] crew = PlayerProfile.GetCrew(allUnits?.units);
+        Array.Copy(crew, selectedUnits, selectedUnits.Length);
+        UpdateSelectionState();
+        root?.schedule.Execute(ConfirmSelection);
     }
 
     public override void OnNetworkDespawn()

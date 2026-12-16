@@ -1602,6 +1602,30 @@
     white-space: normal;
 }
 
+.results-trophies {
+    align-self: flex-start;
+    margin-top: var(--toy-space-md);
+    padding: 6px 14px;
+    font-size: var(--toy-type-body-lg);
+    -unity-font-style: bold;
+    letter-spacing: var(--toy-track-body);
+    color: var(--toy-text);
+    background-color: var(--toy-surface-raised);
+    border-left-width: var(--toy-accent-rule);
+    border-left-color: var(--toy-edge-strong);
+}
+
+.results-trophies--gain {
+    color: var(--toy-text-on-primary);
+    background-color: var(--toy-primary);
+    border-left-color: var(--toy-primary-pressed);
+}
+
+.results-trophies--loss {
+    color: var(--toy-danger-copy);
+    border-left-color: var(--toy-danger);
+}
+
 .results-actions {
     flex-shrink: 0;
     flex-direction: row;

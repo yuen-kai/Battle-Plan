@@ -392,6 +392,12 @@ public class CharacterCarousel : MonoBehaviour
             }
             if (mesh == null)
                 continue;
+            if (!mesh.isReadable)
+            {
+                lowest = Mathf.Min(lowest, renderer.bounds.min.y);
+                found = true;
+                continue;
+            }
 
             Matrix4x4 toWorld = renderer.transform.localToWorldMatrix;
             Vector3[] vertices = mesh.vertices;

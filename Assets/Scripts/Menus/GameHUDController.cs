@@ -73,6 +73,7 @@ public class GameHUDController : MonoBehaviour
     private Coroutine deploymentHandoffCoroutine;
     private Label deploymentStatus;
     private Label resultsStatus;
+    private Label resultsTrophies;
     private Label targetFeedbackLabel;
     private VisualElement coachPrompt;
     private Label coachPromptLabel;
@@ -249,6 +250,7 @@ public class GameHUDController : MonoBehaviour
         resultsDecider = RequireElement<Label>("results-decider");
         resultsHeadline = RequireElement<Label>("results-headline");
         resultsStatus = RequireElement<Label>("results-status");
+        resultsTrophies = RequireElement<Label>("results-trophies");
         playAgainButton = RequireElement<Button>("play-again-button");
         mainMenuButton = RequireElement<Button>("main-menu-button");
         reportReveal = RequireElement<VisualElement>("report-reveal");
@@ -1177,6 +1179,19 @@ public class GameHUDController : MonoBehaviour
             onPlayAgain,
             onMainMenu
         );
+    }
+
+    public void ShowTrophyChange(int? change)
+    {
+        if (resultsTrophies == null)
+            return;
+        resultsTrophies.EnableInClassList("hidden", !change.HasValue);
+        if (!change.HasValue)
+            return;
+        int value = change.Value;
+        resultsTrophies.text = $"{(value > 0 ? "+" : value < 0 ? "\u2212" : "\u00b1")}{Mathf.Abs(value)} trophies \u00b7 {PlayerProfile.Trophies} total";
+        resultsTrophies.EnableInClassList("results-trophies--gain", value > 0);
+        resultsTrophies.EnableInClassList("results-trophies--loss", value < 0);
     }
 
     /// <summary>The tutorial and the dev harness, neither of which won anything.</summary>

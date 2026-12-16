@@ -6095,6 +6095,10 @@ public class GameLoop : NetworkBehaviour
         matchEnded = true;
         LastMatchResult = result;
         currentPhase = Phase.Idle;
+        BattleSession.RecordResult(
+            result.HasWinner && result.WinningTeamIndex == HostTeamIndex,
+            !result.HasWinner
+        );
         Time.timeScale = 1f;
 
         // Whatever the player does from the results overlay is an ordinary match, so the sandbox
@@ -6131,6 +6135,9 @@ public class GameLoop : NetworkBehaviour
     {
         LastMatchResult = result;
         GameHUDController.Instance?.ShowResults(result, LocalTeamIndex, PlayAgain, ExitToMainMenu);
+        GameHUDController.Instance?.ShowTrophyChange(
+            BattleSession.IsActive ? BattleSession.LastTrophyChange : null
+        );
     }
 
     void PlayAgain()
@@ -6174,6 +6181,14 @@ public class GameLoop : NetworkBehaviour
         bool replaySandbox = sandboxDirector != null;
         ResetMatchState();
         NetworkHelper.CleanupAllNetworkObjects();
+
+        if (BattleSession.IsActive)
+        {
+            BattleSession.Begin(allUnits.units);
+            BattleSession.ConfigureTeams(NetworkManager.ServerClientId);
+            NetworkManager.SceneManager.LoadScene("Game", LoadSceneMode.Single);
+            return;
+        }
 
         // "Play again" after the tutorial means the tutorial, not a crew-selection screen the
         // student has never been shown. The host is still up, so the sandbox is simply rebuilt.
@@ -6354,6 +6369,9 @@ public class GameLoop : NetworkBehaviour
         // EndMatch instead, because it always reaches a result; the sandbox is exited by hand.)
         SandboxSession.End();
         ReplayCopySession.End();
+        if (!matchEnded)
+            BattleSession.RecordResult(false, false);
+        BattleSession.End();
         GameHUDController.Instance?.SetResultButtonsEnabled(false, false);
         ReconnectSession.Clear();
         NetworkManager networkManager = NetworkManager.Singleton;
@@ -6379,6 +6397,7 @@ public class GameLoop : NetworkBehaviour
     private static void ReturnToTitleScreen()
     {
         ReplayCopySession.End();
+        BattleSession.End();
         MatchOptions.Reset();
         EscortSeries.End();
         ResetMatchState();

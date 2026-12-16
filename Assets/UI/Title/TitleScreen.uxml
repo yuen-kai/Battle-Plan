@@ -3,45 +3,73 @@
     <ui:Style src="../Shared/TacticalToybox.uss" />
     <ui:Style src="../Shared/Settings.uss" />
     <ui:Style src="TitleScreen.uss" />
+    <ui:Style src="HomeScreen.uss" />
     <ui:VisualElement name="screen" class="screen toybox-screen toybox-ui title-screen">
         <ui:VisualElement class="toy-vignette" picking-mode="Ignore" />
         <ui:VisualElement class="toy-scrim-left title-scrim" picking-mode="Ignore" />
-        <ui:VisualElement class="title-layout">
-            <ui:VisualElement class="title-rail">
-                <ui:VisualElement class="toy-hatch" picking-mode="Ignore" />
-                <ui:VisualElement class="title-masthead" picking-mode="Ignore">
-                    <ui:Label text="Simultaneous-turn tactics" class="section-label title-eyebrow" picking-mode="Ignore" />
-                    <ui:Label name="game-logo" text="Battle Plan" class="title-wordmark" picking-mode="Ignore" />
-                    <ui:VisualElement class="plan-path title-plan-path" picking-mode="Ignore">
-                        <ui:VisualElement class="plan-path__start" />
-                        <ui:VisualElement class="plan-path__line" />
-                        <ui:VisualElement class="plan-path__stop" />
+        <ui:VisualElement class="toy-scrim-bottom home-scrim-bottom" picking-mode="Ignore" />
+
+        <ui:VisualElement name="crew-plates" class="home-plates" picking-mode="Ignore" />
+
+        <ui:VisualElement class="home-top">
+            <ui:Label name="game-logo" text="Battle Plan" class="title-wordmark home-wordmark" picking-mode="Ignore" />
+            <ui:Button name="trophy-button" class="button home-trophy" tooltip="Trophy road">
+                <ui:VisualElement class="toy-icon toy-icon--trophy home-trophy__icon" picking-mode="Ignore" />
+                <ui:VisualElement class="home-trophy__copy" picking-mode="Ignore">
+                    <ui:VisualElement class="home-trophy__row" picking-mode="Ignore">
+                        <ui:Label name="trophy-count" text="0" class="home-trophy__count" picking-mode="Ignore" />
+                        <ui:Label name="trophy-next" text="Next unlock at 60" class="home-trophy__next" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="home-trophy__track" picking-mode="Ignore">
+                        <ui:VisualElement name="trophy-fill" class="home-trophy__fill" picking-mode="Ignore" />
                     </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement class="title-actions">
-                    <ui:Button name="play-button" class="button button--primary title-action title-play">
-                        <ui:VisualElement class="toy-icon toy-icon--play" picking-mode="Ignore" />
-                        <ui:Label text="Play" class="toy-button__label title-action__label" picking-mode="Ignore" />
-                    </ui:Button>
-                    <ui:Button name="tutorial-button" class="button title-action title-action--ghost">
-                        <ui:VisualElement class="toy-icon toy-icon--flag" picking-mode="Ignore" />
-                        <ui:Label text="Tutorial" class="toy-button__label title-action__label" picking-mode="Ignore" />
-                    </ui:Button>
-                    <ui:Button name="characters-button" class="button title-action title-action--ghost">
-                        <ui:VisualElement class="toy-icon toy-icon--player" picking-mode="Ignore" />
-                        <ui:Label text="Characters" class="toy-button__label title-action__label" picking-mode="Ignore" />
-                    </ui:Button>
-                    <ui:Button name="settings-button" class="button title-action title-action--ghost">
-                        <ui:VisualElement class="toy-icon toy-icon--settings" picking-mode="Ignore" />
-                        <ui:Label text="Settings" class="toy-button__label title-action__label" picking-mode="Ignore" />
-                    </ui:Button>
-                </ui:VisualElement>
-                <ui:VisualElement class="title-footer">
-                    <ui:Button name="credits-button" text="Credits" class="title-quiet-action" />
-                    <ui:Button name="quit-button" text="Quit" class="title-quiet-action" />
-                </ui:VisualElement>
+                <ui:VisualElement name="trophy-next-portrait" class="home-trophy__portrait" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:VisualElement class="home-top__spacer" picking-mode="Ignore" />
+            <ui:Button name="settings-button" class="button home-icon-button" tooltip="Settings">
+                <ui:VisualElement class="toy-icon toy-icon--settings" picking-mode="Ignore" />
+            </ui:Button>
+        </ui:VisualElement>
+
+        <ui:VisualElement class="home-side">
+            <ui:Button name="crew-button" class="button home-side__action">
+                <ui:VisualElement class="toy-icon toy-icon--player" picking-mode="Ignore" />
+                <ui:Label text="Crew" class="toy-button__label home-side__label" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:Button name="characters-button" class="button home-side__action">
+                <ui:VisualElement class="toy-icon toy-icon--hex-frame" picking-mode="Ignore" />
+                <ui:Label text="Characters" class="toy-button__label home-side__label" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:Button name="friendly-button" class="button home-side__action">
+                <ui:VisualElement class="toy-icon toy-icon--join" picking-mode="Ignore" />
+                <ui:Label text="Friendly battle" class="toy-button__label home-side__label" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:Button name="tutorial-button" class="button home-side__action">
+                <ui:VisualElement class="toy-icon toy-icon--flag" picking-mode="Ignore" />
+                <ui:Label text="Tutorial" class="toy-button__label home-side__label" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:VisualElement class="home-side__footer">
+                <ui:Button name="credits-button" text="Credits" class="title-quiet-action" />
+                <ui:Button name="quit-button" text="Quit" class="title-quiet-action" />
             </ui:VisualElement>
-            <ui:VisualElement class="title-model-stage" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="home-bottom">
+            <ui:VisualElement class="home-bottom__spacer" picking-mode="Ignore" />
+            <ui:VisualElement class="home-dock">
+                <ui:Button name="mode-button" class="button home-mode">
+                    <ui:VisualElement name="mode-icon" class="toy-icon toy-icon--elimination home-mode__icon" picking-mode="Ignore" />
+                    <ui:VisualElement class="home-mode__copy" picking-mode="Ignore">
+                        <ui:Label name="mode-name" text="Elimination" class="home-mode__name" picking-mode="Ignore" />
+                        <ui:Label name="mode-detail" text="Fog of war on" class="home-mode__detail" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="toy-icon toy-icon--chevron-down home-mode__chevron" picking-mode="Ignore" />
+                </ui:Button>
+                <ui:Button name="play-button" class="button button--primary home-battle">
+                    <ui:Label text="Battle" class="toy-button__label home-battle__label" picking-mode="Ignore" />
+                </ui:Button>
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="settings-modal" class="modal-shade hidden">
@@ -89,6 +117,88 @@
                 </ui:VisualElement>
                 <ui:Button name="credits-close-button" text="Close" class="button button--primary modal-close" />
             </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="mode-modal" class="modal-shade hidden">
+            <ui:VisualElement class="modal home-mode-panel" focusable="true" tabindex="-1">
+                <ui:Label text="Mode" class="title-lg" picking-mode="Ignore" />
+                <ui:VisualElement class="divider" picking-mode="Ignore" />
+                <ui:Button name="mode-elimination" class="button home-mode-option">
+                    <ui:VisualElement class="toy-icon toy-icon--elimination" picking-mode="Ignore" />
+                    <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
+                        <ui:Label text="Elimination" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
+                        <ui:Label text="Knock out the other crew." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="mode-king" class="button home-mode-option">
+                    <ui:VisualElement class="toy-icon toy-icon--hill" picking-mode="Ignore" />
+                    <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
+                        <ui:Label text="King of the Hill" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
+                        <ui:Label text="Hold the middle." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:Button name="mode-escort" class="button home-mode-option">
+                    <ui:VisualElement class="toy-icon toy-icon--escort" picking-mode="Ignore" />
+                    <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
+                        <ui:Label text="Escort the President" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
+                        <ui:Label text="Walk him across. Then swap sides." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:Button>
+                <ui:VisualElement class="home-fog-row">
+                    <ui:VisualElement class="toy-icon toy-icon--fog" picking-mode="Ignore" />
+                    <ui:Toggle name="fog-toggle" text="Fog of war" value="true" class="toggle" />
+                </ui:VisualElement>
+                <ui:Button name="mode-close-button" text="Done" class="button button--primary modal-close" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="crew-modal" class="modal-shade hidden">
+            <ui:VisualElement class="modal home-crew-panel" focusable="true" tabindex="-1">
+                <ui:VisualElement class="modal__header">
+                    <ui:Label text="Crew" class="title-lg" picking-mode="Ignore" />
+                    <ui:Label name="crew-hint" text="Pick a slot, then a unit." class="label label--muted" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="crew-slots" class="home-crew-slots" />
+                <ui:VisualElement class="divider" picking-mode="Ignore" />
+                <ui:ScrollView name="crew-roster-scroll" mode="Vertical" class="home-crew-roster-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
+                    <ui:VisualElement name="crew-roster" class="home-crew-roster" />
+                </ui:ScrollView>
+                <ui:Button name="crew-close-button" text="Done" class="button button--primary modal-close" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="road-modal" class="modal-shade hidden">
+            <ui:VisualElement class="modal home-road-panel" focusable="true" tabindex="-1">
+                <ui:VisualElement class="modal__header">
+                    <ui:Label text="Trophy road" class="title-lg" picking-mode="Ignore" />
+                    <ui:VisualElement class="home-road-total" picking-mode="Ignore">
+                        <ui:VisualElement class="toy-icon toy-icon--trophy" picking-mode="Ignore" />
+                        <ui:Label name="road-total" text="0" class="home-road-total__count" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Label text="Win +30 · Loss −15 · Units stay unlocked" class="label label--muted home-road-rules" picking-mode="Ignore" />
+                <ui:ScrollView name="road-scroll" mode="Horizontal" class="home-road-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
+                    <ui:VisualElement name="road-track" class="home-road-track">
+                        <ui:VisualElement class="home-road-rail" picking-mode="Ignore">
+                            <ui:VisualElement name="road-fill" class="home-road-rail__fill" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="road-nodes" class="home-road-nodes" />
+                    </ui:VisualElement>
+                </ui:ScrollView>
+                <ui:Button name="road-close-button" text="Close" class="button button--primary modal-close" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="unlock-overlay" class="home-unlock hidden">
+            <ui:VisualElement name="unlock-burst" class="home-unlock__burst" picking-mode="Ignore" />
+            <ui:VisualElement name="unlock-rays" class="home-unlock__rays" picking-mode="Ignore" />
+            <ui:Label name="unlock-eyebrow" text="New unit unlocked" class="section-label home-unlock__eyebrow" picking-mode="Ignore" />
+            <ui:VisualElement name="unlock-card" class="home-unlock__card" picking-mode="Ignore">
+                <ui:VisualElement name="unlock-portrait" class="home-unlock__portrait" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:Label name="unlock-name" text="Soldier" class="home-unlock__name" picking-mode="Ignore" />
+            <ui:Label name="unlock-class" text="Assault" class="home-unlock__class" picking-mode="Ignore" />
+            <ui:Button name="unlock-continue-button" text="Continue" class="button button--primary home-unlock__continue" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

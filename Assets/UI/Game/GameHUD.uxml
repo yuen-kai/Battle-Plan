@@ -177,6 +177,7 @@
                     <ui:VisualElement name="results-mark" class="results-mark" picking-mode="Ignore" />
                     <ui:Label name="results-headline" text="Match complete" class="results-headline" picking-mode="Ignore" />
                     <ui:Label name="results-status" text="Match complete" class="results-status" picking-mode="Ignore" />
+                    <ui:Label name="results-trophies" class="results-trophies hidden" picking-mode="Ignore" />
                     <ui:VisualElement name="results-divider" class="divider hidden" picking-mode="Ignore" />
                     <ui:Label name="report-empty" text="No rounds were recorded for this match." class="report-empty hidden" picking-mode="Ignore" />
                     <ui:VisualElement name="report-reveal" class="report-reveal hidden">
@@ -220,7 +221,7 @@
                 <ui:VisualElement class="results-actions">
                     <ui:Button name="play-again-button" text="Play again" class="button button--primary results-button" />
                     <ui:Button name="watch-replay-button" text="Watch replay" class="button results-button hidden" />
-                    <ui:Button name="main-menu-button" text="Main menu" class="button results-button" />
+                    <ui:Button name="main-menu-button" text="Home" class="button results-button" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
