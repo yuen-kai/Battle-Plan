@@ -10,11 +10,13 @@ public class Unit : NetworkBehaviour
     private readonly NetworkVariable<int> teamIndex = new(-1);
     private readonly NetworkVariable<int> rosterSlot = new(-1);
     private readonly NetworkVariable<int> abilityCooldownRoundsRemaining = new(0);
+    private readonly NetworkVariable<byte> cosmeticLevel = new(0);
 
     private readonly NetworkVariable<StunState> stunState = new();
 
     public int TeamIndex => teamIndex.Value;
     public int RosterSlot => rosterSlot.Value;
+    public int CosmeticLevel => cosmeticLevel.Value;
     public int ConfiguredAbilityCooldownRounds =>
         GetConfiguredAbilityCooldownRounds(GetUnitData(), GetComponent<Ability>() != null);
     public int AbilityCooldownRoundsRemaining => abilityCooldownRoundsRemaining.Value;
@@ -47,6 +49,11 @@ public class Unit : NetworkBehaviour
 
         stunState.OnValueChanged += OnStunStateChanged;
         RefreshStunPresentation(stunState.Value);
+
+        cosmeticLevel.OnValueChanged += OnCosmeticLevelChanged;
+        RefreshCosmetics();
+        if (IsOwner && !IsServer)
+            ReportCosmeticLevelServerRpc((byte)PlayerProfile.GetUnitLevel(GetUnitData()));
     }
 
     public override void OnNetworkDespawn()
@@ -54,6 +61,7 @@ public class Unit : NetworkBehaviour
         teamIndex.OnValueChanged -= OnTeamIndexChanged;
         abilityCooldownRoundsRemaining.OnValueChanged -= OnAbilityCooldownRoundsChanged;
         stunState.OnValueChanged -= OnStunStateChanged;
+        cosmeticLevel.OnValueChanged -= OnCosmeticLevelChanged;
         base.OnNetworkDespawn();
     }
 
@@ -88,6 +96,30 @@ public class Unit : NetworkBehaviour
         }
 
         rosterSlot.Value = value;
+    }
+
+    public void SetCosmeticLevel(int level)
+    {
+        if (!IsServer)
+            return;
+        cosmeticLevel.Value = (byte)Mathf.Clamp(level, 0, PlayerProfile.MaxUnitLevel);
+        RefreshCosmetics();
+    }
+
+    [ServerRpc]
+    private void ReportCosmeticLevelServerRpc(byte level)
+    {
+        SetCosmeticLevel(level);
+    }
+
+    private void OnCosmeticLevelChanged(byte previous, byte current)
+    {
+        RefreshCosmetics();
+    }
+
+    private void RefreshCosmetics()
+    {
+        UnitCosmetics.Apply(gameObject, cosmeticLevel.Value);
     }
 
     public void ApplyStun(float duration)

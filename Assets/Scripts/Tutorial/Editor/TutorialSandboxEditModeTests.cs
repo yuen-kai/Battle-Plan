@@ -152,54 +152,36 @@ public class TutorialSandboxEditModeTests
     }
 
     [Test]
-    public void CoachingCopyReadsAsPlainInstructions()
+    public void LessonCaptionsAreShortLabelsUnderTheirDiagrams()
     {
-        string[] instructions =
-        {
-            TutorialDirector.DrawRoutePrompt,
-            TutorialDirector.MoveCloserPrompt,
-            TutorialDirector.LockInPrompt,
-            TutorialDirector.UseAbilityPrompt,
-            TutorialDirector.PickTargetPrompt,
-            TutorialDirector.DodgeNowPrompt,
-        };
         string[] lessons =
         {
             TutorialDirector.AutoShootLesson,
             TutorialDirector.EnemyDodgedLesson,
             TutorialDirector.ClosingLesson,
         };
-        string[] copy = instructions.Concat(lessons).ToArray();
 
-        foreach (string line in copy)
+        foreach (string line in lessons)
         {
             Assert.That(line, Is.Not.Empty);
+            Assert.That(line.Trim(), Is.EqualTo(line));
             Assert.That(
                 line,
-                Does.Not.Contain("—").And.Not.Contain("–"),
-                "Tutorial copy is written without dashes for asides."
+                Does.Not.Contain("—").And.Not.Contain("–").And.Not.EndWith("."),
+                "A caption names the diagram above it; it is not a sentence to read."
             );
-            Assert.That(line.Trim(), Is.EqualTo(line));
+            Assert.That(
+                line.Split(' ').Length,
+                Is.LessThanOrEqualTo(6),
+                "The diagram carries the lesson, so its caption stays a glance long."
+            );
         }
 
-        Assert.That(copy.Distinct().Count(), Is.EqualTo(copy.Length));
+        Assert.That(lessons.Distinct().Count(), Is.EqualTo(lessons.Length));
         Assert.That(
-            instructions.Intersect(lessons),
-            Is.Empty,
-            "A line is either the instruction on the dock or a lesson on the card, never both."
-        );
-
-        // The card is named twice and only twice: where the student is asked to press it, and in
-        // the closing line that generalises the dock to a full crew. It used to be named once,
-        // because an ability was reached by clicking the unit a second time and the card was a
-        // detail that could wait for real matches. Pressing the card is now the way an ability is
-        // ordered, so it is the lesson rather than the footnote.
-        Assert.That(TutorialDirector.UseAbilityPrompt, Does.Contain("card"));
-        Assert.That(TutorialDirector.ClosingLesson, Does.Contain("card"));
-        Assert.That(
-            copy.Count(line => line.Contains("card")),
-            Is.EqualTo(2),
-            "Only the ability prompt and the closing lesson should talk about ability cards."
+            TutorialDirector.ClosingLesson,
+            Does.Contain(RosterRules.UnitsPerPlayer.ToString()),
+            "The closing card states the real crew size, which follows the roster rule."
         );
     }
 

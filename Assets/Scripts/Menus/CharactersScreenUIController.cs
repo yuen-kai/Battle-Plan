@@ -5,9 +5,10 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// Read-only gallery of the whole roster: a class rail on the left, the roster itself on a
-/// turntable in the middle, and a dossier on the right that follows whichever unit is facing the
-/// camera. Nothing here picks a crew, so the screen stays off the network entirely.
+/// Gallery of the whole roster: a class rail on the left, the roster itself on a turntable in the
+/// middle, and a dossier on the right that follows whichever unit is facing the camera. The only
+/// thing bought here is a unit's cosmetic level, and nothing here picks a crew, so the screen
+/// stays off the network entirely.
 /// </summary>
 [RequireComponent(typeof(UIDocument))]
 public class CharactersScreenUIController : MonoBehaviour
@@ -40,6 +41,13 @@ public class CharactersScreenUIController : MonoBehaviour
     private Label abilityNameLabel;
     private Label abilityCooldownLabel;
     private Label abilityDetailLabel;
+    private Label bucksBalanceLabel;
+    private Label levelLookLabel;
+    private VisualElement levelPips;
+    private Button upgradeButton;
+    private VisualElement upgradeIcon;
+    private Label upgradeLabel;
+    private IVisualElementScheduledItem balanceTicker;
 
     private UnitClass? activeFilter;
     private bool callbacksRegistered;
@@ -89,6 +97,12 @@ public class CharactersScreenUIController : MonoBehaviour
         abilityNameLabel = RequireElement<Label>("ability-name");
         abilityCooldownLabel = RequireElement<Label>("ability-cooldown");
         abilityDetailLabel = RequireElement<Label>("ability-detail");
+        bucksBalanceLabel = RequireElement<Label>("bucks-balance");
+        levelLookLabel = RequireElement<Label>("level-look");
+        levelPips = RequireElement<VisualElement>("level-pips");
+        upgradeButton = RequireElement<Button>("level-upgrade-button");
+        upgradeIcon = RequireElement<VisualElement>("level-upgrade-icon");
+        upgradeLabel = RequireElement<Label>("level-upgrade-label");
     }
 
     private T RequireElement<T>(string elementName)
@@ -115,6 +129,8 @@ public class CharactersScreenUIController : MonoBehaviour
             prevButton.clicked += SelectPrevious;
         if (nextButton != null)
             nextButton.clicked += SelectNext;
+        if (upgradeButton != null)
+            upgradeButton.clicked += BuyLevel;
         if (carousel != null)
             carousel.FocusChanged += OnFocusChanged;
 
@@ -143,6 +159,8 @@ public class CharactersScreenUIController : MonoBehaviour
             prevButton.clicked -= SelectPrevious;
         if (nextButton != null)
             nextButton.clicked -= SelectNext;
+        if (upgradeButton != null)
+            upgradeButton.clicked -= BuyLevel;
         if (carousel != null)
             carousel.FocusChanged -= OnFocusChanged;
 
@@ -326,6 +344,67 @@ public class CharactersScreenUIController : MonoBehaviour
                 rounds == 1 ? "Every other round" : $"Every {rounds + 1} rounds";
             abilityCooldownLabel.EnableInClassList("hidden", !hasAbility);
         }
+
+        ShowLevel(data);
+    }
+
+    private void ShowLevel(UnitData data)
+    {
+        int level = PlayerProfile.GetUnitLevel(data);
+        int cost = PlayerProfile.UpgradeCost(level);
+        int bucks = PlayerProfile.Bucks;
+
+        if (balanceTicker == null || !balanceTicker.isActive)
+            CurrencyTicker.Run(bucksBalanceLabel, bucks, bucks);
+        if (levelLookLabel != null)
+            levelLookLabel.text = UnitCosmetics.LookName(level);
+
+        if (levelPips != null)
+        {
+            for (int index = 0; index < levelPips.childCount; index++)
+            {
+                levelPips[index].style.backgroundColor = index < level
+                    ? new StyleColor(UnitCosmetics.LookColor(index + 1))
+                    : new StyleColor(StyleKeyword.Null);
+            }
+        }
+
+        if (upgradeButton == null)
+            return;
+        bool owned = IsOwned(data);
+        bool maxed = cost < 0;
+        upgradeIcon?.EnableInClassList("toy-icon--lock", !owned);
+        upgradeIcon?.EnableInClassList("toy-icon--bucks", owned);
+        upgradeIcon?.EnableInClassList("hidden", owned && maxed);
+        if (upgradeLabel != null)
+        {
+            upgradeLabel.text = !owned ? string.Empty : maxed ? "MAX" : CurrencyTicker.Format(cost);
+            upgradeLabel.EnableInClassList("hidden", !owned);
+        }
+        upgradeButton.tooltip = !owned ? "Unlock on the trophy road" : maxed ? "Max level" : "Upgrade";
+        upgradeButton.EnableInClassList("level-upgrade--short", owned && !maxed && bucks < cost);
+        upgradeButton.SetEnabled(owned && !maxed && bucks >= cost);
+    }
+
+    private bool IsOwned(UnitData data)
+    {
+        return data != null
+            && allUnits?.units != null
+            && PlayerProfile.IsSelectable(allUnits.units, allUnits.units.IndexOf(data));
+    }
+
+    private void BuyLevel()
+    {
+        UnitData data = carousel != null ? carousel.FocusUnit : null;
+        if (!IsOwned(data) || !PlayerProfile.TryBuyLevel(data))
+            return;
+
+        int spent = PlayerProfile.UpgradeCost(PlayerProfile.GetUnitLevel(data) - 1);
+        AudioManager.Instance?.PlayButtonClick();
+        carousel.RefreshCosmetics(data, celebrate: true);
+        balanceTicker?.Pause();
+        balanceTicker = CurrencyTicker.Run(bucksBalanceLabel, PlayerProfile.Bucks + spent, PlayerProfile.Bucks, 0, 0.5f);
+        ShowLevel(data);
     }
 
     private void OnStagePointerDown(PointerDownEvent evt)

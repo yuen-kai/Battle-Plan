@@ -108,7 +108,12 @@ public class JoinGameUIController : MonoBehaviour
         CacheTransportDefaults();
         RegisterCallbacks();
         ConfigureInitialState();
-        if (!TryStartTutorialMatch() && !TryStartSandboxMatch() && !TryStartReplayCopyMatch())
+        if (
+            !TryStartTutorialMatch()
+            && !TryStartBattleMatch()
+            && !TryStartSandboxMatch()
+            && !TryStartReplayCopyMatch()
+        )
             ShowPanel(PanelState.Create, true);
     }
 
@@ -133,6 +138,23 @@ public class JoinGameUIController : MonoBehaviour
 
         TutorialSession.HostStartRequested = true;
         StartDirectHostMatch(TutorialSession.BuildMatchOptions(), () => TutorialSession.IsActive);
+        return true;
+    }
+
+    private bool TryStartBattleMatch()
+    {
+        if (!BattleSession.IsActive)
+            return false;
+
+        if (BattleSession.HostStartRequested)
+        {
+            BattleSession.End();
+            SceneManager.LoadScene("Title Screen");
+            return true;
+        }
+
+        BattleSession.HostStartRequested = true;
+        StartDirectHostMatch(BattleSession.Options, () => BattleSession.IsActive);
         return true;
     }
 
@@ -424,7 +446,13 @@ public class JoinGameUIController : MonoBehaviour
 
     private void ConfigureInitialState()
     {
-        pendingOptions = MatchOptions.Current.Sanitized();
+        pendingOptions = new MatchOptions
+        {
+            gameMode = PlayerProfile.GameMode,
+            opponentType = OpponentType.Player,
+            fogOfWar = PlayerProfile.FogOfWar,
+            mapId = MatchOptions.Current.mapId,
+        }.Sanitized();
 
         eliminationButton?.SetEnabled(true);
         kingButton?.SetEnabled(true);

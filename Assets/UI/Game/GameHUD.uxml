@@ -55,6 +55,7 @@
             <ui:VisualElement class="hud-hatch" picking-mode="Ignore" />
             <ui:VisualElement name="lesson-popup" class="lesson-popup toybox-ui hidden" picking-mode="Ignore">
                 <ui:VisualElement class="lesson-popup__card toy-panel" picking-mode="Ignore">
+                    <ui:VisualElement name="lesson-popup-figure" class="lesson-popup__figure hidden" picking-mode="Ignore" />
                     <ui:Label name="lesson-popup-label" class="lesson-popup__copy" picking-mode="Ignore" />
                     <ui:Button name="lesson-popup-button" text="Got it" class="button button--primary lesson-popup__button" />
                 </ui:VisualElement>
@@ -104,6 +105,8 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <ui:VisualElement name="tutorial-guide" class="tutorial-guide hidden" picking-mode="Ignore" />
+
         <ui:VisualElement name="deployment-overlay" class="deployment-overlay toybox-ui" focusable="true" tabindex="-1">
             <ui:VisualElement class="toy-hatch" picking-mode="Ignore" />
             <ui:VisualElement class="toy-vignette" picking-mode="Ignore" />
@@ -131,6 +134,18 @@
             </ui:VisualElement>
             <ui:VisualElement name="escort-briefing-stage" class="escort-briefing__stage" picking-mode="Ignore">
                 <ui:Label name="escort-briefing-coin-face" class="escort-briefing__coin-face" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="match-intro" class="match-intro toybox-ui hidden" picking-mode="Ignore">
+            <ui:VisualElement class="match-intro__band" picking-mode="Ignore">
+                <ui:VisualElement class="match-intro__side match-intro__side--enemy" picking-mode="Ignore">
+                    <ui:Label name="match-intro-opponent" text="Bot" class="match-intro__name" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="VS" class="match-intro__versus" picking-mode="Ignore" />
+                <ui:VisualElement class="match-intro__side match-intro__side--friendly" picking-mode="Ignore">
+                    <ui:Label text="You" class="match-intro__name" picking-mode="Ignore" />
+                </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
 
@@ -177,6 +192,18 @@
                     <ui:VisualElement name="results-mark" class="results-mark" picking-mode="Ignore" />
                     <ui:Label name="results-headline" text="Match complete" class="results-headline" picking-mode="Ignore" />
                     <ui:Label name="results-status" text="Match complete" class="results-status" picking-mode="Ignore" />
+                    <ui:VisualElement class="results-rewards" picking-mode="Ignore">
+                        <ui:VisualElement name="results-trophies" class="results-reward toy-currency toy-currency--trophy hidden" picking-mode="Ignore">
+                            <ui:VisualElement class="toy-icon toy-icon--trophy results-reward__icon" picking-mode="Ignore" />
+                            <ui:Label name="results-trophies-value" text="0" class="toy-currency__value results-reward__value" picking-mode="Ignore" />
+                            <ui:Label name="results-trophies-delta" text="+0" class="results-reward__delta" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="results-bucks" class="results-reward toy-currency toy-currency--bucks hidden" picking-mode="Ignore">
+                            <ui:VisualElement class="toy-icon toy-icon--bucks results-reward__icon" picking-mode="Ignore" />
+                            <ui:Label name="results-bucks-value" text="0" class="toy-currency__value results-reward__value" picking-mode="Ignore" />
+                            <ui:Label name="results-bucks-delta" text="+0" class="results-reward__delta" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                     <ui:VisualElement name="results-divider" class="divider hidden" picking-mode="Ignore" />
                     <ui:Label name="report-empty" text="No rounds were recorded for this match." class="report-empty hidden" picking-mode="Ignore" />
                     <ui:VisualElement name="report-reveal" class="report-reveal hidden">
@@ -220,7 +247,7 @@
                 <ui:VisualElement class="results-actions">
                     <ui:Button name="play-again-button" text="Play again" class="button button--primary results-button" />
                     <ui:Button name="watch-replay-button" text="Watch replay" class="button results-button hidden" />
-                    <ui:Button name="main-menu-button" text="Main menu" class="button results-button" />
+                    <ui:Button name="main-menu-button" text="Home" class="button results-button" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

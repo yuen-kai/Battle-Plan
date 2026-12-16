@@ -8,11 +8,11 @@
                 <ui:VisualElement class="join-header">
                     <ui:Button name="title-button" class="button button--flat join-back-button">
                         <ui:VisualElement class="toy-icon toy-icon--back" picking-mode="Ignore" />
-                        <ui:Label text="Title" class="toy-button__label join-back-label" picking-mode="Ignore" />
+                        <ui:Label text="Home" class="toy-button__label join-back-label" picking-mode="Ignore" />
                     </ui:Button>
                     <ui:VisualElement class="join-heading" picking-mode="Ignore">
-                        <ui:Label text="Match setup" class="section-label join-eyebrow" />
-                        <ui:Label text="Set up a match" class="title-xl join-title" />
+                        <ui:Label text="Play a friend" class="section-label join-eyebrow" />
+                        <ui:Label text="Friendly battle" class="title-xl join-title" />
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="join-rule" picking-mode="Ignore" />
@@ -32,8 +32,8 @@
 
                     <ui:ScrollView name="join-content" mode="Vertical" class="join-content" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Auto">
                         <ui:VisualElement name="create-panel" class="join-panel">
-                            <ui:Label text="Mode" class="section-label join-section-label join-section-label--first" picking-mode="Ignore" />
-                            <ui:VisualElement class="mode-row">
+                            <ui:Label text="Mode" class="section-label join-section-label join-section-label--first hidden" picking-mode="Ignore" />
+                            <ui:VisualElement class="mode-row hidden">
                                 <ui:Button name="elimination-button" class="button button--selected mode-option">
                                     <ui:VisualElement class="toy-icon toy-icon--elimination mode-option__icon" picking-mode="Ignore" />
                                     <ui:VisualElement class="option-copy" picking-mode="Ignore">
@@ -57,13 +57,13 @@
                                 </ui:Button>
                             </ui:VisualElement>
 
-                            <ui:Label text="Board" class="section-label join-section-label" picking-mode="Ignore" />
+                            <ui:Label text="Board" class="section-label join-section-label join-section-label--first" picking-mode="Ignore" />
                             <ui:VisualElement name="map-row" class="map-row" />
                             <ui:VisualElement name="map-preview" class="map-preview" picking-mode="Ignore" />
                             <ui:Label name="map-caption" class="label label--muted map-caption-line" picking-mode="Ignore" />
 
-                            <ui:Label text="Opponent" class="section-label join-section-label" picking-mode="Ignore" />
-                            <ui:VisualElement class="opponent-row">
+                            <ui:Label text="Opponent" class="section-label join-section-label hidden" picking-mode="Ignore" />
+                            <ui:VisualElement class="opponent-row hidden">
                                 <ui:Button name="player-opponent-button" class="button button--selected opponent-option">
                                     <ui:VisualElement class="toy-icon toy-icon--player opponent-option__icon" picking-mode="Ignore" />
                                     <ui:VisualElement class="option-copy" picking-mode="Ignore">
@@ -80,7 +80,7 @@
                                 </ui:Button>
                             </ui:VisualElement>
 
-                            <ui:VisualElement class="option-strip fog-row">
+                            <ui:VisualElement class="option-strip fog-row hidden">
                                 <ui:VisualElement class="toy-icon toy-icon--fog option-strip__icon" picking-mode="Ignore" />
                                 <ui:VisualElement class="option-strip__copy fog-copy">
                                     <ui:Toggle name="fog-toggle" text="Fog of war" value="true" class="toggle fog-toggle" />

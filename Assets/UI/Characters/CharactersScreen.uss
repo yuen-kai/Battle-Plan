@@ -273,6 +273,85 @@
     white-space: normal;
 }
 
+/* Level */
+
+.level-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-left: -12px;
+}
+
+.characters-dossier .level-head .section-label {
+    margin-left: 0;
+    margin-bottom: 0;
+}
+
+.toybox-ui .level-head__bucks-icon {
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
+}
+
+.level-head__bucks-value {
+    font-size: 22px;
+}
+
+.level-block {
+    margin-top: var(--toy-space-md);
+}
+
+.level-block__head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: var(--toy-space-md);
+}
+
+.level-pips {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-right: var(--toy-space-md);
+}
+
+.level-pip {
+    width: 22px;
+    height: 8px;
+    margin-right: 4px;
+    border-width: var(--toy-stroke-thin);
+    border-color: var(--toy-text);
+    background-color: var(--toy-transparent);
+}
+
+.level-block__look {
+    flex-grow: 1;
+    min-width: 0;
+    white-space: normal;
+}
+
+.toybox-ui.characters-screen .level-upgrade {
+    margin: 0;
+    min-height: var(--toy-target-compact);
+    justify-content: center;
+    -unity-text-align: middle-center;
+}
+
+.toybox-ui.characters-screen .level-upgrade > .level-upgrade__icon {
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    margin-right: 6px;
+    -unity-background-image-tint-color: var(--toy-text-on-primary);
+}
+
+.level-upgrade__label {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: 22px;
+}
+
+.toybox-ui.characters-screen .level-upgrade--short .level-upgrade__label {
+    color: var(--toy-danger-copy);
+}
+
 /* Breakpoints.
 
    The breakpoint class goes on the UIDocument's root, not on #screen: every controller does

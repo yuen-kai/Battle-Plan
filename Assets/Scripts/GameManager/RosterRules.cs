@@ -65,7 +65,7 @@ public static class RosterRules
     /// Authoritative player roster size. Change this value to alter the number of units each
     /// player controls; roster validation, selection UI, and match spawning consume this value.
     /// </summary>
-    public const int UnitsPerPlayer = 5;
+    public const int UnitsPerPlayer = 4;
 
     /// <summary>
     /// Builds a configured roster from a preference seed. Preferred indices are used first, then
@@ -106,7 +106,8 @@ public static class RosterRules
     public static int[] BuildRandomRoster(
         IReadOnlyList<UnitData> unitCatalog,
         System.Random random,
-        int maxPerClass = 2
+        int maxPerClass = 2,
+        System.Predicate<int> include = null
     )
     {
         if (random == null)
@@ -115,7 +116,7 @@ public static class RosterRules
         List<int> pool = new();
         for (int unitIndex = 0; unitCatalog != null && unitIndex < unitCatalog.Count; unitIndex++)
         {
-            if (IsUnitEligible(unitCatalog, unitIndex))
+            if (IsUnitEligible(unitCatalog, unitIndex) && (include == null || include(unitIndex)))
                 pool.Add(unitIndex);
         }
         for (int i = pool.Count - 1; i > 0; i--)

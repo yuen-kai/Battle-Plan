@@ -72,7 +72,12 @@ public class GameHUDController : MonoBehaviour
     private Coroutine escortBriefingCoroutine;
     private Coroutine deploymentHandoffCoroutine;
     private Label deploymentStatus;
+    private VisualElement matchIntro;
+    private Label matchIntroOpponent;
+    private IVisualElementScheduledItem matchIntroStep;
     private Label resultsStatus;
+    private VisualElement resultsTrophies;
+    private VisualElement resultsBucks;
     private Label targetFeedbackLabel;
     private VisualElement coachPrompt;
     private Label coachPromptLabel;
@@ -80,6 +85,8 @@ public class GameHUDController : MonoBehaviour
     private Label lessonPopupLabel;
     private Button lessonPopupButton;
     private Action lessonDismissAction;
+    private TutorialLessonFigure lessonFigure;
+    private TutorialGuide tutorialGuide;
     private VisualElement planningCommit;
     private Label planningCommitStatus;
     private Button lockInButton;
@@ -133,6 +140,10 @@ public class GameHUDController : MonoBehaviour
     public string EscortStatusText =>
         $"{escortStatusKey?.text ?? string.Empty} · {escortStatusLabel?.text ?? string.Empty}";
     public string RejoinNoticeText => rejoinNoticeStatus?.text ?? string.Empty;
+    public TutorialGuide TutorialGuide => tutorialGuide;
+    public VisualElement LockInButton => lockInButton;
+    public VisualElement LessonDismissButton => lessonPopupButton;
+    public bool LessonPopupVisible => lessonPopup != null && !lessonPopup.ClassListContains("hidden");
 
     private void OnEnable()
     {
@@ -189,8 +200,13 @@ public class GameHUDController : MonoBehaviour
             rejoinNoticeCoroutine = null;
         }
         HideEscortRoleBriefing();
+        HideMatchIntro();
         escortBriefing?.Dispose();
         escortBriefing = null;
+        tutorialGuide?.Dispose();
+        tutorialGuide = null;
+        lessonFigure?.Dispose();
+        lessonFigure = null;
         HideResults();
         matchVerdict?.Dispose();
         matchVerdict = null;
@@ -246,9 +262,13 @@ public class GameHUDController : MonoBehaviour
         rejoinNoticeTitle = RequireElement<Label>("rejoin-notice-title");
         rejoinNoticeStatus = RequireElement<Label>("rejoin-notice-status");
         deploymentStatus = RequireElement<Label>("deployment-status");
+        matchIntro = RequireElement<VisualElement>("match-intro");
+        matchIntroOpponent = RequireElement<Label>("match-intro-opponent");
         resultsDecider = RequireElement<Label>("results-decider");
         resultsHeadline = RequireElement<Label>("results-headline");
         resultsStatus = RequireElement<Label>("results-status");
+        resultsTrophies = RequireElement<VisualElement>("results-trophies");
+        resultsBucks = RequireElement<VisualElement>("results-bucks");
         playAgainButton = RequireElement<Button>("play-again-button");
         mainMenuButton = RequireElement<Button>("main-menu-button");
         reportReveal = RequireElement<VisualElement>("report-reveal");
@@ -266,6 +286,8 @@ public class GameHUDController : MonoBehaviour
         lessonPopup = root.Q<VisualElement>("lesson-popup");
         lessonPopupLabel = root.Q<Label>("lesson-popup-label");
         lessonPopupButton = root.Q<Button>("lesson-popup-button");
+        lessonFigure = new TutorialLessonFigure(root.Q<VisualElement>("lesson-popup-figure"));
+        tutorialGuide = new TutorialGuide(RequireElement<VisualElement>("tutorial-guide"), boardCamera);
         planningCommit = root.Q<VisualElement>("planning-commit");
         planningCommitStatus = root.Q<Label>("planning-commit-status");
         lockInButton = root.Q<Button>("lock-in-button");
@@ -663,11 +685,16 @@ public class GameHUDController : MonoBehaviour
     }
 
     /// <summary>
-    /// Shows a tutorial lesson, the larger card used for the points worth stopping to read, as
-    /// opposed to the instruction line telling the player what to do right now. The card has no
-    /// timer: it stays up until <paramref name="onDismiss"/> is triggered from its own button.
+    /// Shows a tutorial lesson: a looping diagram of the point being made with a short caption
+    /// under it. The card has no timer: it stays up until <paramref name="onDismiss"/> is
+    /// triggered from its own button.
     /// </summary>
-    public void SetLessonPopup(string message, string dismissLabel = "Got it", Action onDismiss = null)
+    public void SetLessonPopup(
+        string message,
+        string dismissLabel = "Got it",
+        Action onDismiss = null,
+        TutorialLessonFigure.Kind figure = TutorialLessonFigure.Kind.None
+    )
     {
         if (lessonPopup == null || lessonPopupLabel == null)
             return;
@@ -675,6 +702,7 @@ public class GameHUDController : MonoBehaviour
         bool visible = !string.IsNullOrWhiteSpace(message);
         lessonDismissAction = visible ? onDismiss : null;
         lessonPopupLabel.text = visible ? message : string.Empty;
+        lessonFigure?.Show(visible ? figure : TutorialLessonFigure.Kind.None);
         lessonPopup.EnableInClassList("hidden", !visible);
         lessonPopup.EnableInClassList("lesson-popup--visible", visible);
         if (lessonPopupButton != null)
@@ -717,6 +745,11 @@ public class GameHUDController : MonoBehaviour
             cards[i]?.Root?.EnableInClassList("hidden", i >= fieldedCount);
         for (int i = 0; i < enemyCards.Length; i++)
             enemyCards[i]?.Root?.EnableInClassList("hidden", i >= enemyCount);
+    }
+
+    public VisualElement GetCardElement(int cardIndex)
+    {
+        return TryGetCard(cardIndex, out UnitCardElement card) ? card.Root : null;
     }
 
     public void SetCardDisabled(int cardIndex, bool disabled)
@@ -1158,8 +1191,63 @@ public class GameHUDController : MonoBehaviour
 
     public void HideDeployment()
     {
+        bool wasDeploying = deploymentOverlay != null && !deploymentOverlay.ClassListContains("hidden");
         deploymentOverlay?.AddToClassList("hidden");
         ClearActiveOverlay(deploymentOverlay, null);
+        if (wasDeploying)
+            PlayMatchIntro();
+    }
+
+    private const long MatchIntroEnterMilliseconds = 120;
+    private const long MatchIntroHoldMilliseconds = 2500;
+    private const long MatchIntroExitMilliseconds = 500;
+
+    private void PlayMatchIntro()
+    {
+        MatchOptions options = GameLoop.Instance != null ? GameLoop.Instance.Options : MatchOptions.Current;
+        if (
+            matchIntro == null
+            || options.IsEscort
+            || TutorialSession.IsActive
+            || SandboxSession.IsActive
+            || ReplayCopySession.IsActive
+        )
+            return;
+
+        HideMatchIntro();
+        if (matchIntroOpponent != null)
+            matchIntroOpponent.text = options.IsBotMatch ? "Bot" : "Opponent";
+        matchIntro.RemoveFromClassList("hidden");
+        matchIntro.RegisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+    }
+
+    private void OnMatchIntroLaidOut(GeometryChangedEvent evt)
+    {
+        matchIntro.UnregisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+        matchIntroStep = matchIntro.schedule
+            .Execute(() =>
+            {
+                matchIntro.AddToClassList("match-intro--in");
+                matchIntroStep = matchIntro.schedule
+                    .Execute(() =>
+                    {
+                        matchIntro.RemoveFromClassList("match-intro--in");
+                        matchIntroStep = matchIntro.schedule
+                            .Execute(HideMatchIntro)
+                            .StartingIn(MatchIntroExitMilliseconds);
+                    })
+                    .StartingIn(MatchIntroHoldMilliseconds);
+            })
+            .StartingIn(MatchIntroEnterMilliseconds);
+    }
+
+    private void HideMatchIntro()
+    {
+        matchIntroStep?.Pause();
+        matchIntroStep = null;
+        matchIntro?.UnregisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+        matchIntro?.RemoveFromClassList("match-intro--in");
+        matchIntro?.AddToClassList("hidden");
     }
 
     public void ShowResults(
@@ -1176,6 +1264,48 @@ public class GameHUDController : MonoBehaviour
             result.GetReasonForTeam(localTeamIndex),
             onPlayAgain,
             onMainMenu
+        );
+    }
+
+    private const long RewardTickDelayMilliseconds = 900;
+
+    public void ShowTrophyChange(int? change)
+    {
+        ShowReward(resultsTrophies, change, PlayerProfile.Trophies);
+    }
+
+    public void ShowBucksEarned(int? earned)
+    {
+        ShowReward(resultsBucks, earned, PlayerProfile.Bucks);
+    }
+
+    private static void ShowReward(VisualElement chip, int? change, int total)
+    {
+        if (chip == null)
+            return;
+        chip.EnableInClassList("hidden", !change.HasValue);
+        if (!change.HasValue)
+            return;
+
+        int delta = change.Value;
+        chip.EnableInClassList("results-reward--gain", delta > 0);
+        chip.EnableInClassList("results-reward--loss", delta < 0);
+
+        Label deltaLabel = chip.Q<Label>(className: "results-reward__delta");
+        if (deltaLabel != null)
+        {
+            deltaLabel.text = delta > 0 ? $"+{delta}" : delta < 0 ? $"\u2212{-delta}" : "0";
+            deltaLabel.RemoveFromClassList("results-reward__delta--shown");
+            deltaLabel.schedule
+                .Execute(() => deltaLabel.AddToClassList("results-reward__delta--shown"))
+                .StartingIn(RewardTickDelayMilliseconds - 200);
+        }
+
+        CurrencyTicker.Run(
+            chip.Q<Label>(className: "results-reward__value"),
+            total - delta,
+            total,
+            RewardTickDelayMilliseconds
         );
     }
 

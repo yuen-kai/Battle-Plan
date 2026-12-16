@@ -235,10 +235,10 @@ public class GameplayNetworkEditModeTests
         );
     }
 
-    [TestCase(5, 30f)]
-    [TestCase(4, 24f)]
-    [TestCase(3, 18f)]
-    [TestCase(2, 12f)]
+    [TestCase(5, 45f)]
+    [TestCase(4, 36f)]
+    [TestCase(3, 27f)]
+    [TestCase(2, 18f)]
     [TestCase(1, 12f)]
     [TestCase(0, 12f)]
     public void PlanningDuration_ScalesDownWithLivingCrew(int livingUnits, float expectedSeconds)

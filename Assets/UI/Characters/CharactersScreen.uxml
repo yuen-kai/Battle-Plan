@@ -10,7 +10,7 @@
             <ui:VisualElement class="class-bar">
                 <ui:Button name="title-button" class="button button--flat characters-back">
                     <ui:VisualElement class="toy-icon toy-icon--back" picking-mode="Ignore" />
-                    <ui:Label text="Title" class="toy-button__label" picking-mode="Ignore" />
+                    <ui:Label text="Home" class="toy-button__label" picking-mode="Ignore" />
                 </ui:Button>
                 <ui:Label text="Characters" class="title-lg class-bar__title" picking-mode="Ignore" />
                 <ui:VisualElement name="class-filters" class="class-filters" />
@@ -43,6 +43,29 @@
                             <ui:Label name="ability-cooldown" text="Every 4 rounds" class="toy-chip toy-chip--info ability-block__cooldown" picking-mode="Ignore" />
                         </ui:VisualElement>
                         <ui:Label name="ability-detail" text="Toss a timed area blast to pressure space or start a fight." class="label ability-block__detail" picking-mode="Ignore" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement class="divider" picking-mode="Ignore" />
+                    <ui:VisualElement class="level-head" picking-mode="Ignore">
+                        <ui:Label text="Level" class="section-label level-head__label" picking-mode="Ignore" />
+                        <ui:VisualElement class="toy-currency toy-currency--bucks level-head__bucks" picking-mode="Ignore">
+                            <ui:VisualElement class="toy-icon toy-icon--bucks level-head__bucks-icon" picking-mode="Ignore" />
+                            <ui:Label name="bucks-balance" text="0" class="toy-currency__value level-head__bucks-value" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="level-block">
+                        <ui:VisualElement class="level-block__head" picking-mode="Ignore">
+                            <ui:VisualElement name="level-pips" class="level-pips" picking-mode="Ignore">
+                                <ui:VisualElement class="level-pip" picking-mode="Ignore" />
+                                <ui:VisualElement class="level-pip" picking-mode="Ignore" />
+                                <ui:VisualElement class="level-pip" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:Label name="level-look" text="Standard issue" class="title-md level-block__look" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:Button name="level-upgrade-button" class="button button--primary level-upgrade toy-currency" tooltip="Upgrade">
+                            <ui:VisualElement name="level-upgrade-icon" class="toy-icon toy-icon--bucks level-upgrade__icon" picking-mode="Ignore" />
+                            <ui:Label name="level-upgrade-label" text="50" class="toy-button__label level-upgrade__label" picking-mode="Ignore" />
+                        </ui:Button>
                     </ui:VisualElement>
                 </ui:ScrollView>
             </ui:VisualElement>

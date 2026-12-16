@@ -200,6 +200,14 @@ public class NetworkHandler : NetworkBehaviour
             return;
         }
 
+        if (BattleSession.IsActive)
+        {
+            BattleSession.ConfigureTeams(NetworkManager.ServerClientId);
+            sceneLoadRequested = true;
+            NetworkManager.SceneManager.LoadScene("Game", LoadSceneMode.Single);
+            return;
+        }
+
         if (SandboxSession.IsActive)
         {
             // The sandbox composes both crews itself, so it goes straight to the board rather than

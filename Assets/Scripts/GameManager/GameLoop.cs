@@ -845,13 +845,15 @@ public class GameLoop : NetworkBehaviour
 
     // Room left between the board's edge and the viewport's, as a fraction of each half-extent. Wide
     // enough that the phase tab hanging into the top of the view never covers the far row.
-    private const float BoardFramingMargin = 0.08f;
+    private const float BoardFramingMargin = 0.06f;
+    private const float BoardContentHeight = 4.5f;
 
     private int framedCameraTeamIndex = -1;
     private Vector3 framedCameraPosition;
+    private bool matchBucksAwarded;
 
     // Game Settings
-    const float planningTimePerUnit = 6f;
+    const float planningTimePerUnit = 9f;
     const float minimumPlanningTime = 12f;
     // How long both crews stay locked in before the round resolves, leaving a last window to
     // unlock. The tutorial keeps the same beat so the pause a student learns here is the one they
@@ -1325,6 +1327,17 @@ public class GameLoop : NetworkBehaviour
     }
 
     /// <summary>
+    /// The host's own units wear the host's levels and the bot dresses at random. A remote
+    /// player's units start plain and are raised by that player's own report once they spawn.
+    /// </summary>
+    private int CosmeticLevelFor(ulong participantId, UnitData data)
+    {
+        if (IsBotParticipant(participantId))
+            return Random.Range(0, PlayerProfile.MaxUnitLevel + 1);
+        return participantId == NetworkManager.ServerClientId ? PlayerProfile.GetUnitLevel(data) : 0;
+    }
+
+    /// <summary>
     /// Repoints an already configured team at a new participant ID, keeping its roster. Reconnects
     /// arrive with a fresh NGO client ID, and the crew that is already on the board belongs to the
     /// seat rather than to the connection that used to hold it.
@@ -1509,7 +1522,9 @@ public class GameLoop : NetworkBehaviour
             cameraRotations[teamIndex],
             view != null ? view.fieldOfView : 60f,
             view != null ? view.aspect : 16f / 9f,
-            BoardFramingMargin
+            BoardFramingMargin,
+            BoardContentHeight,
+            cellSize * 0.5f
         );
     }
 
@@ -1668,6 +1683,9 @@ public class GameLoop : NetworkBehaviour
                 throw new System.InvalidOperationException($"{unit.name} is missing Unit.");
             unitIdentity.SetTeamIndex(teamIndex);
             unitIdentity.SetRosterSlot(i);
+            unitIdentity.SetCosmeticLevel(
+                CosmeticLevelFor(participantId, allUnits.units[catalogIndex])
+            );
 
             Vector3 heightOffset = Helper.heightOffset(unit.transform);
             unit.transform.position += heightOffset;
@@ -6095,6 +6113,10 @@ public class GameLoop : NetworkBehaviour
         matchEnded = true;
         LastMatchResult = result;
         currentPhase = Phase.Idle;
+        BattleSession.RecordResult(
+            result.HasWinner && result.WinningTeamIndex == HostTeamIndex,
+            !result.HasWinner
+        );
         Time.timeScale = 1f;
 
         // Whatever the player does from the results overlay is an ordinary match, so the sandbox
@@ -6131,6 +6153,33 @@ public class GameLoop : NetworkBehaviour
     {
         LastMatchResult = result;
         GameHUDController.Instance?.ShowResults(result, LocalTeamIndex, PlayAgain, ExitToMainMenu);
+        GameHUDController.Instance?.ShowTrophyChange(
+            BattleSession.IsActive ? BattleSession.LastTrophyChange : null
+        );
+        GameHUDController.Instance?.ShowBucksEarned(AwardMatchBucks(result));
+    }
+
+    /// <summary>
+    /// Pays this seat for a finished match: more for a win, something for having played it out.
+    /// Every peer pays itself, since bucks live in each player's own profile. Practice boards and
+    /// a match left early earn nothing.
+    /// </summary>
+    private int? AwardMatchBucks(MatchResult result)
+    {
+        if (
+            matchBucksAwarded
+            || LocalTeamIndex < 0
+            || result.Reason == MatchResultReason.TutorialComplete
+            || TutorialSession.IsActive
+            || SandboxSession.IsActive
+            || ReplayCopySession.IsActive
+        )
+        {
+            return null;
+        }
+
+        matchBucksAwarded = true;
+        return PlayerProfile.AwardBucks(result.HasWinner && result.WinningTeamIndex == LocalTeamIndex);
     }
 
     void PlayAgain()
@@ -6174,6 +6223,14 @@ public class GameLoop : NetworkBehaviour
         bool replaySandbox = sandboxDirector != null;
         ResetMatchState();
         NetworkHelper.CleanupAllNetworkObjects();
+
+        if (BattleSession.IsActive)
+        {
+            BattleSession.Begin(allUnits.units);
+            BattleSession.ConfigureTeams(NetworkManager.ServerClientId);
+            NetworkManager.SceneManager.LoadScene("Game", LoadSceneMode.Single);
+            return;
+        }
 
         // "Play again" after the tutorial means the tutorial, not a crew-selection screen the
         // student has never been shown. The host is still up, so the sandbox is simply rebuilt.
@@ -6354,6 +6411,9 @@ public class GameLoop : NetworkBehaviour
         // EndMatch instead, because it always reaches a result; the sandbox is exited by hand.)
         SandboxSession.End();
         ReplayCopySession.End();
+        if (!matchEnded)
+            BattleSession.RecordResult(false, false);
+        BattleSession.End();
         GameHUDController.Instance?.SetResultButtonsEnabled(false, false);
         ReconnectSession.Clear();
         NetworkManager networkManager = NetworkManager.Singleton;
@@ -6379,6 +6439,7 @@ public class GameLoop : NetworkBehaviour
     private static void ReturnToTitleScreen()
     {
         ReplayCopySession.End();
+        BattleSession.End();
         MatchOptions.Reset();
         EscortSeries.End();
         ResetMatchState();

@@ -12,7 +12,7 @@ using UnityEngine.UIElements;
 /// <summary>
 /// Drives the sandboxed tutorial end to end from the title screen: launches it, plays the three
 /// scripted lessons by writing plans straight into the client planner, and checks that each
-/// coaching prompt appeared at the moment it was meant to. Self-stopping, so a verification run
+/// coaching gesture appeared at the moment it was meant to. Self-stopping, so a verification run
 /// never leaves the editor sitting in Play mode.
 /// </summary>
 public static class DevTutorialE2ETest
@@ -180,6 +180,24 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         return HudRoot()?.Q<Label>("coach-prompt-label")?.text ?? string.Empty;
     }
 
+    private static TutorialDirector.Cue Cue()
+    {
+        return TutorialDirector.Current != null
+            ? TutorialDirector.Current.ActiveCue
+            : TutorialDirector.Cue.None;
+    }
+
+    private static bool GuideVisible()
+    {
+        VisualElement guide = HudRoot()?.Q<VisualElement>("tutorial-guide");
+        return guide != null && !guide.ClassListContains("hidden");
+    }
+
+    private static bool Showing(TutorialDirector.Cue cue)
+    {
+        return Cue() == cue && GuideVisible();
+    }
+
     private static string LessonText()
     {
         return HudRoot()?.Q<Label>("lesson-popup-label")?.text ?? string.Empty;
@@ -286,6 +304,19 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         return true;
     }
 
+    private static bool SubmitDive()
+    {
+        PlanMovement planner = PlanMovement.Instance;
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        FieldInfo version = typeof(PlanMovement).GetField("planningSessionVersion", flags);
+        MethodInfo submit = typeof(PlanMovement).GetMethod("SubmitCurrentPlan", flags);
+        if (planner == null || version == null || submit == null)
+            return false;
+
+        submit.Invoke(planner, new object[] { version.GetValue(planner) });
+        return true;
+    }
+
     private IEnumerator WaitForPhase(GameLoop.Phase phase, float timeoutSeconds)
     {
         yield return WaitFor(
@@ -367,14 +398,19 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
 
         // === Lesson one: draw a route, then lock in ===
-        // Prompts are pushed from the director's own Update, so every prompt assertion waits a
-        // beat rather than sampling the exact frame a phase flipped.
+        // Cues are pushed from the director's own Update, so every cue assertion waits a beat
+        // rather than sampling the exact frame a phase flipped.
         yield return WaitFor(
-            () => CoachText() == TutorialDirector.DrawRoutePrompt,
+            () => Showing(TutorialDirector.Cue.DrawRoute),
             5f,
-            "the opening prompt"
+            "the opening gesture"
         );
-        Check(!timedOut, "opens by asking for a route", CoachText());
+        Check(!timedOut, "opens by demonstrating a route drag", Cue().ToString());
+        Check(
+            HudRoot()?.Q<VisualElement>("tutorial-hand") != null,
+            "the demonstration is performed by the ghost hand"
+        );
+        Check(string.IsNullOrEmpty(CoachText()), "no written instruction accompanies it", CoachText());
 
         Vector2Int lane = TutorialSession.PlayerSpawn;
         SetMovementPlan(
@@ -383,13 +419,8 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             new Vector2Int(lane.x, lane.y + 2),
             new Vector2Int(lane.x, lane.y + 3)
         );
-        yield return null;
-        yield return null;
-        Check(
-            CoachText() == TutorialDirector.LockInPrompt,
-            "a drawn route asks for the lock-in",
-            CoachText()
-        );
+        yield return WaitFor(() => Showing(TutorialDirector.Cue.LockIn), 5f, "the lock-in tap");
+        Check(!timedOut, "a drawn route moves the hand to the lock-in", Cue().ToString());
 
         Check(PlanMovement.Instance.TryLockIn(), "orders submitted");
         yield return WaitForPhase(GameLoop.Phase.Executing, 60f);
@@ -404,9 +435,10 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
         Check(!timedOut, "automatic fire is explained on the lesson card while it happens");
         Check(
-            CoachText() != TutorialDirector.AutoShootLesson,
-            "lessons stay on the card instead of the instruction line"
+            HudRoot()?.Q<VisualElement>("lesson-popup-figure")?.ClassListContains("hidden") == false,
+            "the lesson card shows its diagram"
         );
+        Check(!GuideVisible(), "the hand stands down while the round plays out");
         Check(LessonDismissLabel() == "Got it", "the card is dismissed by the player, not a clock");
 
         Check(DismissLesson(), "the lesson card can be dismissed");
@@ -419,22 +451,28 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         if (timedOut)
             yield break;
 
-        yield return null;
-        Check(
-            CoachText() == TutorialDirector.UseAbilityPrompt,
-            "the second round asks for the ability",
-            CoachText()
+        yield return WaitFor(
+            () => Showing(TutorialDirector.Cue.UseAbility),
+            5f,
+            "the ability card tap"
         );
+        Check(!timedOut, "the second round taps the ability card", Cue().ToString());
 
         Vector2Int enemyCellBeforeThrow = Cell(enemy);
-        SetAbilityPlan(player, enemyCellBeforeThrow);
-        yield return null;
-        yield return null;
-        Check(
-            CoachText() == TutorialDirector.LockInPrompt,
-            "a targeted ability asks for the lock-in",
-            CoachText()
+        PlanMovement.Instance.plans[player] = (
+            true,
+            new List<Vector3> { GameLoop.gridCoordToWorld(Cell(player)) }
         );
+        yield return WaitFor(
+            () => Showing(TutorialDirector.Cue.PickTarget),
+            5f,
+            "the target tap"
+        );
+        Check(!timedOut, "an armed ability moves the hand onto the target", Cue().ToString());
+
+        SetAbilityPlan(player, enemyCellBeforeThrow);
+        yield return WaitFor(() => Showing(TutorialDirector.Cue.LockIn), 5f, "the lock-in tap");
+        Check(!timedOut, "a targeted ability moves the hand to the lock-in", Cue().ToString());
         Check(PlanMovement.Instance.TryLockIn(), "ability orders submitted");
 
         yield return WaitFor(
@@ -492,6 +530,9 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             $"{dive}, reach {abilityReach}"
         );
 
+        yield return WaitFor(() => Showing(TutorialDirector.Cue.LockIn), 5f, "the lock-in tap");
+        Check(!timedOut, "the round before the throw only asks for a lock-in", Cue().ToString());
+
         SetMovementPlan(player);
         Check(PlanMovement.Instance.TryLockIn(), "holding orders submitted");
 
@@ -513,15 +554,18 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
 
         yield return WaitFor(
-            () => CoachText() == TutorialDirector.DodgeNowPrompt,
+            () => Showing(TutorialDirector.Cue.Dodge),
             30f,
-            "the dodge instruction"
+            "the dodge gesture"
         );
-        Check(!timedOut, "the dodge instruction appeared inside the window");
+        Check(!timedOut, "the hand drags the unit clear inside the window", Cue().ToString());
 
         // Answer the alert the way a player would: the dodge session takes a movement path for the
         // alerted unit and submits it when the window closes.
         Check(TryDive(player, enemy), "a dive was drawn away from the blast");
+        // The tutorial window is open for minutes and closes on the release of a real drag, which
+        // a plan written straight into the planner never has, so the release is stood in for here.
+        Check(SubmitDive(), "the dive was committed as a release would commit it");
 
         // === The sandbox closes itself once the last lesson has been read ===
         yield return WaitFor(
@@ -600,11 +644,11 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             "the replay redeploys the one-unit board"
         );
         yield return WaitFor(
-            () => CoachText() == TutorialDirector.DrawRoutePrompt,
+            () => Showing(TutorialDirector.Cue.DrawRoute),
             5f,
-            "the replayed opening prompt"
+            "the replayed opening gesture"
         );
-        Check(!timedOut, "the replay starts the script from the beginning", CoachText());
+        Check(!timedOut, "the replay starts the script from the beginning", Cue().ToString());
     }
 }
 #endif
