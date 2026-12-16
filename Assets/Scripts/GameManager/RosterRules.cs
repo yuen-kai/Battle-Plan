@@ -65,7 +65,7 @@ public static class RosterRules
     /// Authoritative player roster size. Change this value to alter the number of units each
     /// player controls; roster validation, selection UI, and match spawning consume this value.
     /// </summary>
-    public const int UnitsPerPlayer = 5;
+    public const int UnitsPerPlayer = 4;
 
     /// <summary>
     /// Builds a configured roster from a preference seed. Preferred indices are used first, then

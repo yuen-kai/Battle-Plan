@@ -853,7 +853,7 @@ public class GameLoop : NetworkBehaviour
     private bool matchBucksAwarded;
 
     // Game Settings
-    const float planningTimePerUnit = 6f;
+    const float planningTimePerUnit = 9f;
     const float minimumPlanningTime = 12f;
     // How long both crews stay locked in before the round resolves, leaving a last window to
     // unlock. The tutorial keeps the same beat so the pause a student learns here is the one they
