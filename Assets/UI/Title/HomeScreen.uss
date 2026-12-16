@@ -227,27 +227,41 @@
 
 .home-plate {
     position: absolute;
-    width: 150px;
+    min-width: 150px;
     margin: 0;
+    padding: 0;
+    align-items: center;
+    justify-content: flex-end;
+    translate: -50% 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+}
+
+.home-plate:hover,
+.home-plate:focus,
+.home-plate:active {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.home-plate__card {
+    width: 150px;
     padding: 5px 8px;
     align-items: center;
-    translate: -50% 0;
     background-color: var(--toy-panel);
-    border-width: 0;
     border-bottom-width: var(--toy-accent-rule);
     border-bottom-color: var(--toy-team-friendly);
-    border-radius: 0;
     transition-property: background-color, translate;
     transition-duration: var(--toy-motion-fast);
 }
 
-.home-plate:hover,
-.home-plate:focus {
+.home-plate:hover .home-plate__card,
+.home-plate:focus .home-plate__card {
     background-color: var(--toy-select);
-    translate: -50% -3px;
+    translate: 0 -3px;
 }
 
-.home-plate:active {
+.home-plate:active .home-plate__card {
     background-color: var(--toy-select-pressed);
 }
 
@@ -469,6 +483,64 @@
     font-size: var(--toy-type-label);
     -unity-font-style: bold;
     color: var(--toy-text-on-deep);
+}
+
+.home-crew-center {
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--toy-curtain);
+    opacity: 0;
+    scale: 0.7 0.7;
+    transition-property: opacity, scale;
+    transition-duration: var(--toy-motion-fast);
+}
+
+.home-slot__portrait > .home-crew-center {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+}
+
+.toybox-ui .home-crew-center .toy-icon {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    margin: 0;
+    -unity-background-image-tint-color: var(--toy-text-on-deep);
+}
+
+.toybox-ui .home-slot--swap .home-crew-center {
+    opacity: 1;
+    scale: 1 1;
+}
+
+.toybox-ui .home-slot--swap {
+    border-color: var(--toy-select);
+    background-color: rgb(214, 228, 245);
+}
+
+.toybox-ui .home-slot--held {
+    translate: 0 -8px;
+    border-color: var(--toy-select);
+}
+
+.home-slot--dragging .home-slot__portrait,
+.home-slot--dragging .home-slot__name {
+    opacity: 0.3;
+}
+
+.home-slot-ghost {
+    position: absolute;
+    background-color: var(--toy-warm);
+    -unity-background-scale-mode: scale-and-crop;
+    border-width: 2px;
+    border-color: var(--toy-select);
+    rotate: -3deg;
+    scale: 1.05 1.05;
 }
 
 /* -------------------------------------------------------------- trophy road */
@@ -819,6 +891,10 @@
 }
 
 .phone .home-plate {
+    min-width: 100px;
+}
+
+.phone .home-plate__card {
     width: 100px;
     padding: 3px 4px;
 }

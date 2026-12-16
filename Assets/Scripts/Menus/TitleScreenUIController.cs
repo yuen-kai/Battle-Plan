@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
+using UnityEngine.UIElements.Experimental;
 
 /// <summary>
 /// The home screen. Crew, mode and fog are picked here ahead of time and kept in
@@ -12,6 +13,10 @@ public class TitleScreenUIController : MonoBehaviour
 {
     private const float RoadNodeWidth = 190f;
     private const float RoadPadding = 30f;
+    private const float PlateGap = 10f;
+    private const float SlotAnimationStartScale = 0.88f;
+    private const int SlotAnimationMilliseconds = 340;
+    private const float SlotDragThreshold = 12f;
     private const float BurstSeconds = 0.7f;
     private const float RaysDegreesPerSecond = 9f;
     private const long CountUpDelayMilliseconds = 350;
@@ -81,6 +86,8 @@ public class TitleScreenUIController : MonoBehaviour
     private Button unlockContinueButton;
 
     private readonly List<Button> slotButtons = new();
+    private readonly Dictionary<int, ValueAnimation<float>> slotAnimations = new();
+    private readonly Dictionary<int, Button> rosterCards = new();
     private readonly List<Button> plateButtons = new();
     private IVisualElementScheduledItem plateTracker;
     private IVisualElementScheduledItem trophyTicker;
@@ -92,6 +99,14 @@ public class TitleScreenUIController : MonoBehaviour
     private float raysAngle;
     private int[] crew;
     private int activeSlot;
+    private int heldSlot = -1;
+    private int swapTarget = -1;
+    private int dragSlot = -1;
+    private int dragPointer = PointerId.invalidPointerId;
+    private Vector2 dragOrigin;
+    private Vector2 dragGrabOffset;
+    private VisualElement dragGhost;
+    private bool suppressSlotSelect;
     private bool callbacksRegistered;
 
     private IReadOnlyList<UnitData> Catalog => allUnits != null ? allUnits.units : null;
@@ -264,6 +279,7 @@ public class TitleScreenUIController : MonoBehaviour
         fogToggle?.RegisterValueChangedCallback(OnFogChanged);
         PlayerProfile.Changed += RefreshHome;
 
+        roadScroll?.RegisterCallback<WheelEvent>(OnRoadWheel, TrickleDown.TrickleDown);
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
         root.RegisterCallback<KeyDownEvent>(OnKeyDown, TrickleDown.TrickleDown);
         callbacksRegistered = true;
@@ -303,6 +319,7 @@ public class TitleScreenUIController : MonoBehaviour
         fogToggle?.UnregisterValueChangedCallback(OnFogChanged);
         PlayerProfile.Changed -= RefreshHome;
 
+        roadScroll?.UnregisterCallback<WheelEvent>(OnRoadWheel, TrickleDown.TrickleDown);
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
         root.UnregisterCallback<KeyDownEvent>(OnKeyDown, TrickleDown.TrickleDown);
         callbacksRegistered = false;
@@ -408,12 +425,15 @@ public class TitleScreenUIController : MonoBehaviour
             UnitData data = UnitAt(saved[slot]);
             Button plate = new(() => OpenCrewAt(slotIndex)) { name = $"crew-plate-{slot}", tooltip = "Edit crew" };
             plate.AddToClassList("home-plate");
+            VisualElement card = new() { pickingMode = PickingMode.Ignore };
+            card.AddToClassList("home-plate__card");
             Label index = new($"Slot {slot + 1}") { pickingMode = PickingMode.Ignore };
             index.AddToClassList("home-plate__slot");
             Label name = new(data != null ? data.unitName : "Empty") { pickingMode = PickingMode.Ignore };
             name.AddToClassList("home-plate__name");
-            plate.Add(index);
-            plate.Add(name);
+            card.Add(index);
+            card.Add(name);
+            plate.Add(card);
             plate.clicked += PlayClick;
             plate.style.visibility = Visibility.Hidden;
             crewPlates.Add(plate);
@@ -429,7 +449,14 @@ public class TitleScreenUIController : MonoBehaviour
         if (root?.panel == null || cam == null)
             return;
 
-        for (int slot = 0; slot < plateButtons.Count; slot++)
+        int count = plateButtons.Count;
+        float[] centers = new float[count];
+        for (int slot = 0; slot < count; slot++)
+            centers[slot] = crewStage.TryGetFootPosition(slot, out Vector3 foot)
+                ? RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, foot, cam).x
+                : float.NaN;
+
+        for (int slot = 0; slot < count; slot++)
         {
             Button plate = plateButtons[slot];
             if (!crewStage.TryGetFootPosition(slot, out Vector3 foot))
@@ -438,10 +465,45 @@ public class TitleScreenUIController : MonoBehaviour
                 continue;
             }
             Vector2 point = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, foot, cam);
+            float cardTop = point.y + PlateGap;
+            float top = cardTop;
+            float halfWidth = 0f;
+            if (crewStage.TryGetFigureBounds(slot, out Bounds figure))
+            {
+                foreach (Vector3 corner in Corners(figure))
+                {
+                    Vector2 projected = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, corner, cam);
+                    top = Mathf.Min(top, projected.y);
+                    halfWidth = Mathf.Max(halfWidth, Mathf.Abs(projected.x - point.x));
+                }
+            }
+            halfWidth = Mathf.Min(halfWidth, HalfGapToNeighbour(centers, slot));
             plate.style.left = point.x;
-            plate.style.top = point.y + 10f;
+            plate.style.top = top;
+            plate.style.width = halfWidth * 2f;
+            plate.style.paddingTop = cardTop - top;
             plate.style.visibility = Visibility.Visible;
         }
+    }
+
+    private static float HalfGapToNeighbour(float[] centers, int slot)
+    {
+        float half = float.MaxValue;
+        foreach (int neighbour in new[] { slot - 1, slot + 1 })
+        {
+            if (neighbour >= 0 && neighbour < centers.Length && !float.IsNaN(centers[neighbour]))
+                half = Mathf.Min(half, Mathf.Abs(centers[neighbour] - centers[slot]) * 0.5f);
+        }
+        return half;
+    }
+
+    private static IEnumerable<Vector3> Corners(Bounds bounds)
+    {
+        for (int corner = 0; corner < 8; corner++)
+            yield return new Vector3(
+                (corner & 1) == 0 ? bounds.min.x : bounds.max.x,
+                (corner & 2) == 0 ? bounds.min.y : bounds.max.y,
+                (corner & 4) == 0 ? bounds.min.z : bounds.max.z);
     }
 
     private void RefreshMode()
@@ -557,6 +619,9 @@ public class TitleScreenUIController : MonoBehaviour
         if (crewSlots == null || crewRoster == null || crew == null)
             return;
 
+        EndSlotDrag();
+        heldSlot = -1;
+        swapTarget = -1;
         crewSlots.Clear();
         slotButtons.Clear();
         for (int slot = 0; slot < crew.Length; slot++)
@@ -571,6 +636,7 @@ public class TitleScreenUIController : MonoBehaviour
             index.AddToClassList("home-slot__index");
             VisualElement portrait = new() { name = "portrait", pickingMode = PickingMode.Ignore };
             portrait.AddToClassList("home-slot__portrait");
+            portrait.Add(BuildSwapIcon());
             Label name = new() { name = "name", pickingMode = PickingMode.Ignore };
             name.AddToClassList("toy-button__label");
             name.AddToClassList("home-slot__name");
@@ -578,11 +644,17 @@ public class TitleScreenUIController : MonoBehaviour
             button.Add(portrait);
             button.Add(name);
             button.clicked += PlayClick;
+            button.RegisterCallback<PointerDownEvent>(evt => PressSlot(slotIndex, evt), TrickleDown.TrickleDown);
+            button.RegisterCallback<PointerMoveEvent>(evt => DragSlot(slotIndex, evt), TrickleDown.TrickleDown);
+            button.RegisterCallback<PointerUpEvent>(evt => ReleaseSlot(slotIndex, evt), TrickleDown.TrickleDown);
+            button.RegisterCallback<PointerCaptureOutEvent>(_ => DropSlot(-1));
+            button.RegisterCallback<FocusInEvent>(_ => AimHeldSlot(slotIndex));
             crewSlots.Add(button);
             slotButtons.Add(button);
         }
 
         crewRoster.Clear();
+        rosterCards.Clear();
         IReadOnlyList<UnitData> catalog = Catalog;
         for (int unitIndex = 0; catalog != null && unitIndex < catalog.Count; unitIndex++)
         {
@@ -612,9 +684,21 @@ public class TitleScreenUIController : MonoBehaviour
             button.Add(unitClass);
             if (unlocked)
                 button.clicked += PlayClick;
+            rosterCards[unitIndex] = button;
             crewRoster.Add(button);
         }
         RefreshCrewEditor();
+    }
+
+    private static VisualElement BuildSwapIcon()
+    {
+        VisualElement center = new() { pickingMode = PickingMode.Ignore };
+        center.AddToClassList("home-crew-center");
+        VisualElement icon = new() { pickingMode = PickingMode.Ignore };
+        icon.AddToClassList("toy-icon");
+        icon.AddToClassList("toy-icon--swap");
+        center.Add(icon);
+        return center;
     }
 
     private static VisualElement BuildLockBadge(int trophies)
@@ -640,7 +724,13 @@ public class TitleScreenUIController : MonoBehaviour
             SetPortrait(button.Q<VisualElement>("portrait"), data);
             button.Q<Label>("name").text = data != null ? data.unitName : "Empty";
             button.EnableInClassList("button--selected", slot == activeSlot);
+            button.EnableInClassList("home-slot--swap", slot == swapTarget);
+            button.EnableInClassList("home-slot--held", slot == heldSlot);
+            button.EnableInClassList("home-slot--dragging", dragGhost != null && slot == dragSlot);
         }
+
+        foreach (KeyValuePair<int, Button> entry in rosterCards)
+            entry.Value.EnableInClassList("hidden", System.Array.IndexOf(crew, entry.Key) >= 0);
     }
 
     private void OpenCrew()
@@ -659,22 +749,191 @@ public class TitleScreenUIController : MonoBehaviour
 
     private void SelectSlot(int slot)
     {
+        if (suppressSlotSelect)
+            return;
+
+        if (heldSlot >= 0)
+        {
+            int held = heldSlot;
+            heldSlot = -1;
+            swapTarget = -1;
+            if (slot != held)
+                SwapSlots(held, slot, PortraitPosition(held));
+            else
+                RefreshCrewEditor();
+            return;
+        }
+
+        if (ConsoleUiNavigation.IsEnabled && slot == activeSlot)
+            heldSlot = slot;
         activeSlot = slot;
         RefreshCrewEditor();
     }
 
-    private void AssignUnit(int unitIndex)
+    private bool CancelHeldSlot()
     {
-        if (crew == null || !PlayerProfile.IsSelectable(Catalog, unitIndex))
+        if (heldSlot < 0)
+            return false;
+        heldSlot = -1;
+        swapTarget = -1;
+        RefreshCrewEditor();
+        return true;
+    }
+
+    private void AimHeldSlot(int slot)
+    {
+        if (heldSlot < 0)
+            return;
+        swapTarget = slot == heldSlot ? -1 : slot;
+        RefreshCrewEditor();
+    }
+
+    private void PressSlot(int slot, PointerDownEvent evt)
+    {
+        if (!evt.isPrimary || evt.button != 0 || heldSlot >= 0)
+            return;
+        EndSlotDrag();
+        dragSlot = slot;
+        dragPointer = evt.pointerId;
+        dragOrigin = evt.position;
+    }
+
+    private void DragSlot(int slot, PointerMoveEvent evt)
+    {
+        if (slot != dragSlot || evt.pointerId != dragPointer)
             return;
 
-        int existing = System.Array.IndexOf(crew, unitIndex);
-        if (existing >= 0)
-            crew[existing] = crew[activeSlot];
-        crew[activeSlot] = unitIndex;
-        activeSlot = (activeSlot + 1) % crew.Length;
+        Vector2 pointer = evt.position;
+        if (dragGhost == null)
+        {
+            if (Vector2.Distance(pointer, dragOrigin) < SlotDragThreshold)
+                return;
+            LiftSlot(slot);
+        }
+        Vector2 local = crewModal.WorldToLocal(pointer + dragGrabOffset);
+        dragGhost.style.left = local.x;
+        dragGhost.style.top = local.y;
+
+        int target = -1;
+        for (int other = 0; other < slotButtons.Count; other++)
+        {
+            if (other != slot && slotButtons[other].worldBound.Contains(pointer))
+                target = other;
+        }
+        if (target != swapTarget)
+        {
+            swapTarget = target;
+            RefreshCrewEditor();
+        }
+    }
+
+    private void LiftSlot(int slot)
+    {
+        VisualElement portrait = slotButtons[slot].Q<VisualElement>("portrait");
+        Rect bounds = portrait.worldBound;
+        dragGrabOffset = bounds.position - dragOrigin;
+        dragGhost = new VisualElement { pickingMode = PickingMode.Ignore };
+        dragGhost.AddToClassList("home-slot-ghost");
+        dragGhost.style.width = bounds.width;
+        dragGhost.style.height = bounds.height;
+        dragGhost.style.backgroundImage = new StyleBackground(portrait.resolvedStyle.backgroundImage);
+        crewModal.Add(dragGhost);
+        slotButtons[slot].CapturePointer(dragPointer);
+        RefreshCrewEditor();
+    }
+
+    private void ReleaseSlot(int slot, PointerUpEvent evt)
+    {
+        if (slot != dragSlot || evt.pointerId != dragPointer)
+            return;
+        if (dragGhost != null)
+        {
+            suppressSlotSelect = true;
+            root.schedule.Execute(() => suppressSlotSelect = false);
+        }
+        DropSlot(swapTarget);
+    }
+
+    private void DropSlot(int target)
+    {
+        if (dragSlot < 0)
+            return;
+
+        int from = dragSlot;
+        bool lifted = dragGhost != null;
+        Vector2 dropped = lifted ? dragGhost.worldBound.position : Vector2.zero;
+        EndSlotDrag();
+        if (!lifted)
+            return;
+        if (target >= 0)
+            SwapSlots(from, target, dropped);
+        else
+            AnimateSlot(from, dropped - PortraitPosition(from));
+    }
+
+    private void EndSlotDrag()
+    {
+        dragGhost?.RemoveFromHierarchy();
+        dragGhost = null;
+        dragSlot = -1;
+        dragPointer = PointerId.invalidPointerId;
+        swapTarget = -1;
+        if (crew != null)
+            RefreshCrewEditor();
+    }
+
+    private void SwapSlots(int from, int to, Vector2 fromShownAt)
+    {
+        Vector2 fromAt = PortraitPosition(from);
+        Vector2 toAt = PortraitPosition(to);
+        (crew[from], crew[to]) = (crew[to], crew[from]);
         PlayerProfile.SetCrew(crew);
         RefreshCrewEditor();
+        AnimateSlot(to, fromShownAt - toAt);
+        AnimateSlot(from, toAt - fromAt);
+    }
+
+    private Vector2 PortraitPosition(int slot)
+    {
+        return slotButtons[slot].Q<VisualElement>("portrait").layout.position
+            + slotButtons[slot].worldBound.position;
+    }
+
+    private void AssignUnit(int unitIndex)
+    {
+        if (crew == null || !PlayerProfile.IsSelectable(Catalog, unitIndex) || System.Array.IndexOf(crew, unitIndex) >= 0)
+            return;
+
+        crew[activeSlot] = unitIndex;
+        PlayerProfile.SetCrew(crew);
+        RefreshCrewEditor();
+        slotButtons[activeSlot].Focus();
+        AnimateSlot(activeSlot, Vector2.zero);
+    }
+
+    private void AnimateSlot(int slot, Vector2 fromOffset)
+    {
+        if (slot < 0 || slot >= slotButtons.Count)
+            return;
+
+        Button button = slotButtons[slot];
+        VisualElement[] parts = { button.Q<VisualElement>("portrait"), button.Q<Label>("name") };
+        if (slotAnimations.TryGetValue(slot, out ValueAnimation<float> running) && running.isRunning)
+            running.Stop();
+        slotAnimations[slot] = button.experimental.animation
+            .Start(0f, 1f, SlotAnimationMilliseconds, (_, progress) =>
+            {
+                Vector2 offset = fromOffset * (1f - progress);
+                Translate translate = new(offset.x, offset.y);
+                Scale scale = new(Vector2.one * Mathf.LerpUnclamped(SlotAnimationStartScale, 1f, progress));
+                foreach (VisualElement part in parts)
+                {
+                    part.style.translate = translate;
+                    part.style.scale = scale;
+                }
+            })
+            .Ease(Easing.OutBack)
+            .KeepAlive();
     }
 
     // === TROPHY ROAD ===
@@ -684,6 +943,16 @@ public class TitleScreenUIController : MonoBehaviour
         BuildRoad();
         ShowModal(roadModal, roadCloseButton, trophyButton);
         root.schedule.Execute(ScrollRoadToPlayer).ExecuteLater(30);
+    }
+
+    private void OnRoadWheel(WheelEvent evt)
+    {
+        evt.StopImmediatePropagation();
+        Scroller scroller = roadScroll.horizontalScroller;
+        scroller.value = Mathf.Clamp(
+            scroller.value - evt.delta.x * roadScroll.mouseWheelScrollSize,
+            scroller.lowValue,
+            scroller.highValue);
     }
 
     private void BuildRoad()
@@ -971,6 +1240,12 @@ public class TitleScreenUIController : MonoBehaviour
 
         if (activeModal == null)
             return;
+
+        if (CancelHeldSlot())
+        {
+            evt.StopImmediatePropagation();
+            return;
+        }
 
         CloseModal(true);
         evt.StopImmediatePropagation();

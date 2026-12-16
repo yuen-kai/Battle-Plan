@@ -378,6 +378,10 @@
     background-image: url("project://database/Assets/UI/Shared/Icons/lock.svg");
 }
 
+.toybox-ui .toy-icon--swap {
+    background-image: url("project://database/Assets/UI/Shared/Icons/swap.svg");
+}
+
 .toybox-ui .toy-icon--bucks {
     background-image: url("project://database/Assets/UI/Shared/Icons/bucks.svg");
 }

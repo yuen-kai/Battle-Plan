@@ -43,6 +43,7 @@ public class HomeCrewStage : MonoBehaviour
 
     private readonly List<Transform> slots = new();
     private readonly List<float> groundOffsets = new();
+    private readonly List<Bounds> figureBounds = new();
     private int[] shownCrew;
     private Vector2Int fittedScreen;
     private float fittedScale = 1f;
@@ -65,6 +66,7 @@ public class HomeCrewStage : MonoBehaviour
             UnitData data = crew[slot] >= 0 && crew[slot] < catalog.Count ? catalog[crew[slot]] : null;
             slots.Add(BuildSlot(slot, data));
             groundOffsets.Add(0f);
+            figureBounds.Add(default);
         }
         fittedScreen = Vector2Int.zero;
         Fit();
@@ -83,6 +85,7 @@ public class HomeCrewStage : MonoBehaviour
         }
         slots.Clear();
         groundOffsets.Clear();
+        figureBounds.Clear();
         shownCrew = null;
     }
 
@@ -93,6 +96,16 @@ public class HomeCrewStage : MonoBehaviour
         if (slot < 0 || slot >= slots.Count || slots[slot] == null)
             return false;
         world = slots[slot].position;
+        return true;
+    }
+
+    /// <summary>The world-space box around a standing unit, for sizing its tap area.</summary>
+    public bool TryGetFigureBounds(int slot, out Bounds bounds)
+    {
+        bounds = default;
+        if (slot < 0 || slot >= figureBounds.Count || figureBounds[slot].size == Vector3.zero)
+            return false;
+        bounds = figureBounds[slot];
         return true;
     }
 
@@ -174,7 +187,25 @@ public class HomeCrewStage : MonoBehaviour
             groundOffsets[slot] = GroundOffset(holder);
             if (holder.childCount > 0)
                 holder.GetChild(0).localPosition = new Vector3(0f, groundOffsets[slot], 0f);
+            figureBounds[slot] = RendererBounds(holder);
         }
+    }
+
+    private static Bounds RendererBounds(Transform holder)
+    {
+        Bounds bounds = default;
+        bool found = false;
+        foreach (Renderer renderer in holder.GetComponentsInChildren<Renderer>(false))
+        {
+            if (!renderer.enabled)
+                continue;
+            if (found)
+                bounds.Encapsulate(renderer.bounds);
+            else
+                bounds = renderer.bounds;
+            found = true;
+        }
+        return bounds;
     }
 
     private static float GroundOffset(Transform holder)
