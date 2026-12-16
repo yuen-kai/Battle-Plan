@@ -137,6 +137,18 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <ui:VisualElement name="match-intro" class="match-intro toybox-ui hidden" picking-mode="Ignore">
+            <ui:VisualElement class="match-intro__band" picking-mode="Ignore">
+                <ui:VisualElement class="match-intro__side match-intro__side--enemy" picking-mode="Ignore">
+                    <ui:Label name="match-intro-opponent" text="Bot" class="match-intro__name" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:Label text="VS" class="match-intro__versus" picking-mode="Ignore" />
+                <ui:VisualElement class="match-intro__side match-intro__side--friendly" picking-mode="Ignore">
+                    <ui:Label text="You" class="match-intro__name" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
         <ui:VisualElement name="settings-overlay" class="modal-shade settings-overlay toybox-ui hidden">
             <ui:VisualElement name="settings-panel" class="modal settings-panel" focusable="true" tabindex="-1">
                 <ui:Label text="Settings" class="title-lg" picking-mode="Ignore" />

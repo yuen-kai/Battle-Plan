@@ -2418,3 +2418,107 @@
     height: 92px;
     transform-origin: 28px 5px;
 }
+
+.match-intro {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--toy-scrim);
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.25s;
+    transition-delay: 0.2s;
+    transition-timing-function: ease-out;
+}
+
+.match-intro--in {
+    opacity: 1;
+    transition-duration: 0.2s;
+    transition-delay: 0s;
+}
+
+.match-intro__band {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+}
+
+.match-intro__side {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    padding-top: var(--toy-space-md);
+    padding-bottom: var(--toy-space-md);
+    transition-property: translate;
+    transition-duration: 0.34s;
+    transition-timing-function: ease-in-cubic;
+}
+
+.match-intro__side--enemy {
+    justify-content: flex-end;
+    padding-right: var(--toy-space-xl);
+    background-color: var(--toy-team-enemy-deep);
+    translate: -100% 0;
+}
+
+.match-intro__side--friendly {
+    justify-content: flex-start;
+    padding-left: var(--toy-space-xl);
+    background-color: var(--toy-team-friendly-deep);
+    translate: 100% 0;
+}
+
+.match-intro--in .match-intro__side {
+    translate: 0 0;
+    transition-duration: 1s;
+    transition-timing-function: ease-out-sine;
+}
+
+.match-intro--in .match-intro__side--friendly {
+    transition-delay: 0.35s;
+}
+
+.match-intro__name {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
+    font-size: 76px;
+    color: var(--toy-text-on-team);
+    letter-spacing: var(--toy-track-display);
+    white-space: nowrap;
+}
+
+.match-intro__versus {
+    width: 128px;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
+    font-size: 64px;
+    -unity-text-align: middle-center;
+    color: var(--toy-primary);
+    text-shadow: 0 4px 20px var(--toy-shadow-stage);
+    opacity: 0;
+    scale: 2.4 2.4;
+    transition-property: opacity, scale;
+    transition-duration: 0.16s, 0.3s;
+    transition-timing-function: ease-out, ease-out-back;
+}
+
+.match-intro--in .match-intro__versus {
+    opacity: 1;
+    scale: 1 1;
+    transition-delay: 1.3s, 1.3s;
+}
+
+.narrow .match-intro__name {
+    font-size: 60px;
+}
+
+.phone .match-intro__name {
+    font-size: 40px;
+}
+
+.phone .match-intro__versus {
+    width: 76px;
+    font-size: 40px;
+}

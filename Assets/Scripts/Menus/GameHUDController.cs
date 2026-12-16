@@ -72,6 +72,9 @@ public class GameHUDController : MonoBehaviour
     private Coroutine escortBriefingCoroutine;
     private Coroutine deploymentHandoffCoroutine;
     private Label deploymentStatus;
+    private VisualElement matchIntro;
+    private Label matchIntroOpponent;
+    private IVisualElementScheduledItem matchIntroStep;
     private Label resultsStatus;
     private VisualElement resultsTrophies;
     private VisualElement resultsBucks;
@@ -197,6 +200,7 @@ public class GameHUDController : MonoBehaviour
             rejoinNoticeCoroutine = null;
         }
         HideEscortRoleBriefing();
+        HideMatchIntro();
         escortBriefing?.Dispose();
         escortBriefing = null;
         tutorialGuide?.Dispose();
@@ -258,6 +262,8 @@ public class GameHUDController : MonoBehaviour
         rejoinNoticeTitle = RequireElement<Label>("rejoin-notice-title");
         rejoinNoticeStatus = RequireElement<Label>("rejoin-notice-status");
         deploymentStatus = RequireElement<Label>("deployment-status");
+        matchIntro = RequireElement<VisualElement>("match-intro");
+        matchIntroOpponent = RequireElement<Label>("match-intro-opponent");
         resultsDecider = RequireElement<Label>("results-decider");
         resultsHeadline = RequireElement<Label>("results-headline");
         resultsStatus = RequireElement<Label>("results-status");
@@ -1185,8 +1191,63 @@ public class GameHUDController : MonoBehaviour
 
     public void HideDeployment()
     {
+        bool wasDeploying = deploymentOverlay != null && !deploymentOverlay.ClassListContains("hidden");
         deploymentOverlay?.AddToClassList("hidden");
         ClearActiveOverlay(deploymentOverlay, null);
+        if (wasDeploying)
+            PlayMatchIntro();
+    }
+
+    private const long MatchIntroEnterMilliseconds = 120;
+    private const long MatchIntroHoldMilliseconds = 2500;
+    private const long MatchIntroExitMilliseconds = 500;
+
+    private void PlayMatchIntro()
+    {
+        MatchOptions options = GameLoop.Instance != null ? GameLoop.Instance.Options : MatchOptions.Current;
+        if (
+            matchIntro == null
+            || options.IsEscort
+            || TutorialSession.IsActive
+            || SandboxSession.IsActive
+            || ReplayCopySession.IsActive
+        )
+            return;
+
+        HideMatchIntro();
+        if (matchIntroOpponent != null)
+            matchIntroOpponent.text = options.IsBotMatch ? "Bot" : "Opponent";
+        matchIntro.RemoveFromClassList("hidden");
+        matchIntro.RegisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+    }
+
+    private void OnMatchIntroLaidOut(GeometryChangedEvent evt)
+    {
+        matchIntro.UnregisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+        matchIntroStep = matchIntro.schedule
+            .Execute(() =>
+            {
+                matchIntro.AddToClassList("match-intro--in");
+                matchIntroStep = matchIntro.schedule
+                    .Execute(() =>
+                    {
+                        matchIntro.RemoveFromClassList("match-intro--in");
+                        matchIntroStep = matchIntro.schedule
+                            .Execute(HideMatchIntro)
+                            .StartingIn(MatchIntroExitMilliseconds);
+                    })
+                    .StartingIn(MatchIntroHoldMilliseconds);
+            })
+            .StartingIn(MatchIntroEnterMilliseconds);
+    }
+
+    private void HideMatchIntro()
+    {
+        matchIntroStep?.Pause();
+        matchIntroStep = null;
+        matchIntro?.UnregisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+        matchIntro?.RemoveFromClassList("match-intro--in");
+        matchIntro?.AddToClassList("hidden");
     }
 
     public void ShowResults(
