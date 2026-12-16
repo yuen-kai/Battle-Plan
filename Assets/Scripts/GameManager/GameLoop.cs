@@ -845,7 +845,8 @@ public class GameLoop : NetworkBehaviour
 
     // Room left between the board's edge and the viewport's, as a fraction of each half-extent. Wide
     // enough that the phase tab hanging into the top of the view never covers the far row.
-    private const float BoardFramingMargin = 0.08f;
+    private const float BoardFramingMargin = 0.06f;
+    private const float BoardContentHeight = 4.5f;
 
     private int framedCameraTeamIndex = -1;
     private Vector3 framedCameraPosition;
@@ -1521,7 +1522,9 @@ public class GameLoop : NetworkBehaviour
             cameraRotations[teamIndex],
             view != null ? view.fieldOfView : 60f,
             view != null ? view.aspect : 16f / 9f,
-            BoardFramingMargin
+            BoardFramingMargin,
+            BoardContentHeight,
+            cellSize * 0.5f
         );
     }
 

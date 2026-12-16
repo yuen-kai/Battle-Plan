@@ -331,8 +331,9 @@ public sealed class BoardCameraController : MonoBehaviour
     }
 
     /// <summary>
-    /// Where a camera held at <paramref name="rotation"/> has to stand so the whole board footprint
-    /// sits inside its view with <paramref name="margin"/> left on every side, balanced top to bottom.
+    /// Where a camera held at <paramref name="rotation"/> has to stand so the whole board footprint,
+    /// and anything standing on it up to <paramref name="contentHeight"/> no closer to the edge than
+    /// <paramref name="contentInset"/>, sits inside its view with <paramref name="margin"/> left on every side, balanced top to bottom.
     /// Derived from the view itself rather than authored, so anything that changes how much screen
     /// the board gets — a taller dock, a breakpoint, a different aspect — reframes it for free.
     /// </summary>
@@ -341,7 +342,9 @@ public sealed class BoardCameraController : MonoBehaviour
         Quaternion rotation,
         float verticalFovDegrees,
         float aspect,
-        float margin
+        float margin,
+        float contentHeight = 0f,
+        float contentInset = 0f
     )
     {
         Vector3 forward = rotation * Vector3.forward;
@@ -355,19 +358,23 @@ public sealed class BoardCameraController : MonoBehaviour
         float above = float.MinValue;
         float below = float.MinValue;
         float across = float.MinValue;
-        foreach (float x in new[] { footprint.xMin, footprint.xMax })
+        foreach (float y in new[] { BoardPlaneHeight, BoardPlaneHeight + contentHeight })
         {
-            foreach (float z in new[] { footprint.yMin, footprint.yMax })
+            float inset = y > BoardPlaneHeight ? contentInset : 0f;
+            foreach (float x in new[] { footprint.xMin + inset, footprint.xMax - inset })
             {
-                Vector3 offset = new Vector3(x, BoardPlaneHeight, z) - centre;
-                float depth = Vector3.Dot(offset, forward);
-                float rise = Vector3.Dot(offset, up);
-                above = Mathf.Max(above, rise / halfTanVertical - depth);
-                below = Mathf.Max(below, -rise / halfTanVertical - depth);
-                across = Mathf.Max(
-                    across,
-                    Mathf.Abs(Vector3.Dot(offset, right)) / halfTanHorizontal - depth
-                );
+                foreach (float z in new[] { footprint.yMin + inset, footprint.yMax - inset })
+                {
+                    Vector3 offset = new Vector3(x, y, z) - centre;
+                    float depth = Vector3.Dot(offset, forward);
+                    float rise = Vector3.Dot(offset, up);
+                    above = Mathf.Max(above, rise / halfTanVertical - depth);
+                    below = Mathf.Max(below, -rise / halfTanVertical - depth);
+                    across = Mathf.Max(
+                        across,
+                        Mathf.Abs(Vector3.Dot(offset, right)) / halfTanHorizontal - depth
+                    );
+                }
             }
         }
 
