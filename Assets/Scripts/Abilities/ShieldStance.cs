@@ -2,7 +2,7 @@ using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
-// The shield stays parented and is counter-rotated rather than detached: its footprint scales with the caster, and reparenting would compound the size on every raise.
+// While raised, the shield is pinned in world space where it was raised and no longer follows the caster. It stays parented so its footprint keeps the caster's scale.
 public class ShieldStance : Ability
 {
     public const float AbilityDurationSeconds = ShieldRush.AbilityDurationSeconds;
@@ -16,6 +16,7 @@ public class ShieldStance : Ability
     // NetworkVariables rather than ClientRpc so shield state survives fog NetworkHide/NetworkShow.
     private NetworkVariable<bool> shieldActive = new(false);
     private NetworkVariable<Vector2Int> shieldDirection = new(Vector2Int.zero);
+    private NetworkVariable<Vector3> shieldAnchor = new(Vector3.zero);
 
     public override void OnNetworkSpawn()
     {
@@ -25,6 +26,7 @@ public class ShieldStance : Ability
         EnsureExpandedShieldFootprint();
         shieldActive.OnValueChanged += OnShieldStateChanged;
         shieldDirection.OnValueChanged += OnShieldStateChanged;
+        shieldAnchor.OnValueChanged += OnShieldStateChanged;
         ApplyShieldState(shieldActive.Value);
     }
 
@@ -32,6 +34,7 @@ public class ShieldStance : Ability
     {
         shieldActive.OnValueChanged -= OnShieldStateChanged;
         shieldDirection.OnValueChanged -= OnShieldStateChanged;
+        shieldAnchor.OnValueChanged -= OnShieldStateChanged;
         base.OnNetworkDespawn();
     }
 
@@ -68,6 +71,7 @@ public class ShieldStance : Ability
             );
         }
 
+        shieldAnchor.Value = transform.position;
         shieldDirection.Value = direction;
         shieldActive.Value = true;
         yield return new WaitForSeconds(AbilityDurationSeconds);
@@ -91,19 +95,28 @@ public class ShieldStance : Ability
         Unit identity = GetComponent<Unit>();
         ShieldRush.TryApplyCollisionLayer(shieldTransform, identity != null ? identity.TeamIndex : -1);
 
-        PoseShield(shieldTransform, loweredLocalPosition, loweredLocalRotation, shieldDirection.Value, active);
+        PoseShield(
+            shieldTransform,
+            loweredLocalPosition,
+            loweredLocalRotation,
+            shieldDirection.Value,
+            active,
+            shieldAnchor.Value
+        );
     }
 
     public bool IsShieldRaised => shieldActive.Value;
     public Vector2Int ShieldDirection => shieldDirection.Value;
+    public Vector3 ShieldAnchor => shieldAnchor.Value;
 
-    // Works on the live caster or a replay copy.
+    // Works on the live caster or a replay copy. anchor is the caster's world position when the shield went up.
     public static void PoseShield(
         Transform shieldTransform,
         Vector3 loweredLocalPosition,
         Quaternion loweredLocalRotation,
         Vector2Int direction,
-        bool active
+        bool active,
+        Vector3 anchor
     )
     {
         if (shieldTransform == null)
@@ -118,16 +131,17 @@ public class ShieldStance : Ability
 
             Vector3 worldDirection = new(direction.x, 0f, direction.y);
             facing.worldForward = worldDirection;
-            // The offset is pinned too, or the caster's yaw would orbit the shield around the unit.
-            facing.pinsWorldOffset = true;
-            facing.worldOffset = Quaternion.LookRotation(worldDirection, Vector3.up)
-                * ScaledLoweredOffset(shieldTransform, loweredLocalPosition);
+            facing.pinsWorldPosition = true;
+            facing.worldPosition = anchor
+                + Quaternion.LookRotation(worldDirection, Vector3.up)
+                    * ScaledLoweredOffset(shieldTransform, loweredLocalPosition);
+            facing.Apply();
         }
         else
         {
             FixedWorldFacing facing = shieldTransform.GetComponent<FixedWorldFacing>();
             if (facing != null)
-                facing.pinsWorldOffset = false;
+                facing.pinsWorldPosition = false;
             shieldTransform.localRotation = loweredLocalRotation;
             shieldTransform.localPosition = loweredLocalPosition;
         }

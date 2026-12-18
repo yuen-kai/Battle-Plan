@@ -161,7 +161,7 @@ What was deliberately **not** taken is the costume. The accent is Battle Plan's 
 not the reference's brand orange. The display face is a cut of Oswald, not an impression of Big
 Noodle Too. The health ramp keeps this game's green-amber-red rather than adopting a flat white
 bar. The HUD keeps its own silhouette — two reserved bands and a dock of crew cards — because this
-is a simultaneous-turn tactics game where five units are planned at once, not a shooter with one
+is a simultaneous-turn tactics game where four units are planned at once, not a shooter with one
 hero and an ultimate meter. If a change would only make sense as an imitation of a specific
 Overwatch screen, it does not belong here.
 

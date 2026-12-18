@@ -932,12 +932,21 @@ public class ReplayViewer : MonoBehaviour
             standIn.ring?.SetCharge(sample.cooldown, configured, false);
         }
 
+        bool shieldUp = sample.Has(ReplayStatus.ShieldUp);
+        Vector3 shieldAnchor = standIn.body.transform.position;
+        if (shieldUp)
+        {
+            (float raisedAt, _) = StatusRun(round, unitIndex, frame, ReplayStatus.ShieldUp);
+            if (round.TrySample(unitIndex, raisedAt, out Vector3 raisedFrom, out _, out _))
+                shieldAnchor = raisedFrom;
+        }
         ShieldStance.PoseShield(
             standIn.shield,
             standIn.shieldLoweredPosition,
             standIn.shieldLoweredRotation,
             sample.ShieldFacing,
-            sample.Has(ReplayStatus.ShieldUp)
+            shieldUp,
+            shieldAnchor
         );
 
         int target = sample.lockTarget - 1;

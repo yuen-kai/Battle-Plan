@@ -12,7 +12,7 @@ Players who want quick, readable tactical matches. The current build is desktop-
 
 ## Product Purpose
 
-Battle Plan is a multiplayer tactics game in which players assemble a five-unit crew, issue simultaneous hidden orders, and watch those plans resolve. Setup should move players from the title screen to a readable match configuration and roster with minimal friction.
+Battle Plan is a multiplayer tactics game in which players assemble a four-unit crew, issue simultaneous hidden orders, and watch those plans resolve. Setup should move players from the title screen to a readable match configuration and roster with minimal friction.
 
 ## Positioning
 

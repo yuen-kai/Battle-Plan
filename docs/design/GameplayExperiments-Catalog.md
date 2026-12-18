@@ -51,15 +51,15 @@ shot breakpoints; and rich versus restrained information.
 
 The baseline for every experiment in this dossier is:
 
-- a **15 × 10** logical and visual board (`GridSystem.ColumnCount = 15`,
-`GridSystem.RowCount = 10`);
-- **18 symmetric wall cells**; movement blocks each full cell, while a convex octagonal physics
+- the **11 × 8** Concourse Compact board (`MapCatalog.ConcourseCompact`; `GridSystem.ColumnCount = 11`,
+`GridSystem.RowCount = 8`);
+- **10 symmetric wall cells**; movement blocks each full cell, while a convex octagonal physics
 collider trims 0.4 world units from each corner for bullet-sized diagonal peeks;
-- a centered **twelve-cell hill**, columns 6–8 and rows 3–6 (`GameLoop.KingOfTheHillCells`), won by
+- a centered **twelve-cell hill**, columns 4–6 and rows 2–5 (`GameLoop.KingOfTheHillCells`), won by
 holding sole control for three consecutive rounds (`HillControlRoundsToWin = 3`);
-- production spawns distributed evenly across rows 0 and 9, with a two-column edge inset when
+- production spawns distributed evenly across rows 0 and 7, with a two-column edge inset when
 space permits;
-- exactly **five units per team**, controlled by `RosterRules.UnitsPerPlayer`; repeats are allowed,
+- exactly **four units per team**, controlled by `RosterRules.UnitsPerPlayer`; repeats are allowed,
 so a team may field the same unit in more than one slot;
 - a five-unit eligible roster: Soldier, Shotgunner, Pogo Rider, Sniper, and Commander;
 - fog of war enabled unless an experiment explicitly makes fog the single variable;
@@ -83,8 +83,8 @@ Primary sources:
 
 ### 1.2 Implemented match rules
 
-- The planning deadline is `max(12 seconds, 6 seconds × the largest living team)`: **30 seconds at
-5v5**, then 24/18/12/12 seconds. Lock In is reversible while planning remains open. Once both teams
+- The planning deadline is `max(12 seconds, 9 seconds × the largest living team)`: **36 seconds at
+4v4**, then 27/18/12 seconds. Lock In is reversible while planning remains open. Once both teams
 are locked, a three-second undo window may end planning early; the server accepts final automatic
 submissions through `endTime + 1`, so these are client deadlines rather than strict phase maxima.
 - An ability replaces that unit’s normal movement order for the round.
@@ -174,12 +174,12 @@ actual conversion and must replace these allowances after instrumented playtests
 The user-visible symptoms are short matches, insufficient strategic depth, and uneven ability
 power/counts. Current implementation supports several plausible causes:
 
-1. **Small action budget magnifies every death.** In 5v5, the first death removes one fifth of a
+1. **Small action budget magnifies every death.** In 4v4, the first death removes one quarter of a
   team’s future movement, fire, vision, and ability options. The miss-allowance profile is intended
   to make that loss follow sustained exposure rather than routine first contact.
 2. **Total planning time shrinks as the match gets more consequential.** `GetPlanningDurationSeconds`
-  is `max(12s, 6s × largest living crew)`, so the window falls 30 → 24 → 18 → 12 seconds as pieces
-  disappear. Note the 12-second floor means *per-unit* time actually rises from 6s to 12s, so the
+  is `max(12s, 9s × largest living crew)`, so the window falls 36 → 27 → 18 → 12 seconds as pieces
+  disappear. Note the 12-second floor means *per-unit* time actually rises from 9s to 12s, so the
   pressure is on reading the whole board late, not on issuing each order.
 3. **Ability cadence may be too slow rather than too scarce.** The one-use-per-match economy was
   replaced by round cooldowns (Pogo/Shield/Smoke 2, Grenade 3, Area Lock 4), so kits no longer run
@@ -233,7 +233,9 @@ Older prose contains values and features that are not authoritative:
 - the fog/damage implementation documents preserve the superseded one-clean-magazine profile;
 - older Commander material describes Reroute or an unavailable Commander; the live eligible
 Commander uses Smoke Screen;
-- some historical docs describe the pre-expansion board.
+- some historical docs describe the pre-expansion board, and the experiment entries in §3 were
+drafted on the earlier 15 × 10, 18-wall board with a 5v5 default; their explicit coordinates and
+team-size arms need re-deriving for the current 11 × 8 board and 4v4 crews before use.
 
 `docs/GAME_DESIGN.md` and this dossier describe the current working-tree profile. Historical
 documents remain evidence of earlier decisions, not runtime authority. Reroute remains outside this
@@ -259,7 +261,7 @@ The historical green report is neither an immutable regression artifact nor bala
 
 **Production-parity balance fixture**
 
-- Current 15 × 10 board, 18 walls, twelve-cell hill, production spawns, fog, and 5v5 baseline.
+- Current 11 × 8 board, 10 walls, twelve-cell hill, production spawns, fog, and 4v4 baseline.
 - Mirrored rosters and side swaps.
 - Used for pacing, balance, map, ability, and bot-outcome evidence.
 
@@ -489,7 +491,7 @@ must match. If 1× and fast-forward diverge, all batches use one pinned speed.
 cannot support balance conclusions.
 - **Arms / primary variable:** Keep compact scenarios for mechanics; add a production-parity
 balance fixture. Correct compact spawns to be rotationally symmetric and off-hill.
-- **Controls & evidence:** Production fixture uses current 15 × 10 geometry, production spawns,
+- **Controls & evidence:** Production fixture uses current 11 × 8 geometry, production spawns,
 current mode rules, and explicit rosters.
 - **Metrics:** Spawn symmetry, initial visibility, path length, first legal contact, and fixture ID.
 - **Gate / protocol:** Pure checks prove every spawn is in bounds, open, off-hill, reachable, and
@@ -630,7 +632,7 @@ both teams; opponent picks remain hidden.
 
 **Status:** Deferred
 
-- **Details:** Add a hidden pre-match deployment step where each player places their five units in
+- **Details:** Add a hidden pre-match deployment step where each player places their four units in
 approved back-row cells. Placements reveal only when the match begins, creating opening mind games
 while the server rejects overlaps, walls, and illegal cells.
 - **Problem / defense:** Player-chosen placement could diversify openings, but it introduces a new
@@ -1167,12 +1169,12 @@ nerfs.
 
 **Status:** Prerequisite for multiple layouts
 
-- **Details:** Add a server-selected map profile ID so several immutable 15 × 10 wall/hill/spawn
+- **Details:** Add a server-selected map profile ID so several immutable 11 × 8 wall/hill/spawn
 layouts can coexist safely. This does not itself change the battlefield; it prevents alternate-map
 tests from mutating shared static geometry or disagreeing between clients.
 - **Problem / defense:** Directly mutating static `wallLayout` risks stale state and gives clients no
 stable map identity.
-- **Arms / primary variable:** Bounded map ID selecting immutable 15 × 10 layout snapshots; current
+- **Arms / primary variable:** Bounded map ID selecting immutable 11 × 8 layout snapshots; current
 Industrial layout remains default.
 - **Controls & evidence:** Server locks ID/version/hash before spawn; clients never submit geometry.
 - **Metrics:** Manifest equality, open-cell connectivity, wall/path/fog agreement, and reset leakage.
@@ -1193,8 +1195,8 @@ spawns. Units and walls remain identical, so the test measures how starting dept
 change first contact, hill access, and opening variety.
 - **Problem / defense:** Fixed production spawns may create repetitive openings. Placement can tune
 contact timing without changing board size or stats.
-- **Arms / primary variable:** Current `(2,0),(7,0),(12,0)`; forward row-1 staging; wider
-`(1,0),(7,0),(13,0)`, each with rotational red mirrors.
+- **Arms / primary variable:** Current `(2,0),(4,0),(6,0),(8,0)`; forward row-1 staging; wider
+outer spawns, each with rotational red mirrors.
 - **Controls & evidence:** Walls, hill, roster order, planning, and stats fixed.
 - **Metrics:** Path to hill, first ability influence, first contact/blood, slot survival, lane-use
 entropy, and duration.
@@ -1211,12 +1213,12 @@ set.
 
 **Status:** Viable experiment
 
-- **Details:** First move the existing 18 walls without changing their count, then separately try
+- **Details:** First move the existing 10 walls without changing their count, then separately try
 denser and more open boards. The opposing arms test whether strategy comes from staged
 cover-to-cover advances or from wider rotations and longer power lanes.
 - **Problem / defense:** More cover may create layered approaches; less cover may create rotation
 freedom. Wall count and placement must not be confused.
-- **Arms / primary variable:** Sequence: (1) relocate at fixed **18 walls**; then (2) dense
+- **Arms / primary variable:** Sequence: (1) relocate at fixed **10 walls**; then (2) dense
 `+4/+8`; then (3) open `−2/−4`. Dense and open are opposing arms, not a blend.
 - **Controls & evidence:** Spawns, hill, sightline target, stats, mode, and the 0.4-unit wall-corner
 chamfer stay fixed.
@@ -1227,7 +1229,7 @@ connectivity, no blocked spawn/hill, and documented maximum lane spans; close/lo
 strata follow §2.2.
 - **Dependencies / conflicts:** Conflicts more cover vs open rotations. Pogo and Shotgunner may gain
 from dense cover; Sniper and Smoke may gain from openness.
-- **Owners / files / rollback:** Level + balance; alternate layout snapshots. Current 18-wall set is
+- **Owners / files / rollback:** Level + balance; alternate layout snapshots. Current 10-wall set is
 immutable control.
 
 #### EXP-E04 — Fixed-twelve-cell hill shape
@@ -1241,7 +1243,7 @@ current deep rectangle, a wide bar, or a diagonal split. This changes approach a
 hill cells one ability covers without changing total scoring capacity.
 - **Problem / defense:** Shape controls approach angles and ability coverage independently of total
 hill capacity. Shape should be tested before size.
-- **Arms / primary variable:** Current 3 × 4 rectangle (columns 6–8, rows 3–6); twelve-cell wide bar
+- **Arms / primary variable:** Current 3 × 4 rectangle (columns 4–6, rows 2–5); twelve-cell wide bar
 `{(7,3),(5,4),(6,4),(7,4),(8,4),(9,4),(5,5),(6,5),(7,5),(8,5),(9,5),(7,6)}`; twelve-cell diagonal
 split `{(5,3),(6,3),(7,3),(6,4),(7,4),(8,4),(6,5),(7,5),(8,5),(7,6),(8,6),(9,6)}`, subject to wall
 validation. Every arm is point-symmetric about the board center (7, 4.5).
@@ -1657,7 +1659,7 @@ local effect. Remove the packet/presentation while keeping existing match state.
 
 - [ ] **Select EXP-G07**
 
-**Status:** Dynamic five-unit command dock and public enemy status rail implemented; comparison
+**Status:** Dynamic command dock and public enemy status rail implemented; comparison
 treatment remains viable
 
 - **Details:** Replace incomparable flavor prose with side-by-side mobility, durability, reach,
@@ -1674,7 +1676,7 @@ cards versus tabs + one expanded card.
 and planned orders stay hidden.
 - **Metrics:** Pairwise stat comprehension, coherent roster rationale, selection time, skipped
 orders, dock occlusion, focus order, and workload.
-- **Gate / protocol:** Values derive from `UnitData` and server-authored live state; all five units
+- **Gate / protocol:** Values derive from `UnitData` and server-authored live state; all four units
 and responsive breakpoints; both generated card counts remain coupled to
 `RosterRules.UnitsPerPlayer`.
 - **Dependencies / conflicts:** Team-size probe for dynamic dock. Rich exact values vs restrained

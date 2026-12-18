@@ -157,7 +157,6 @@ particle systems — no VFX Graph):
 | **Grenade** | Prefab arc + particle explosion | Keep arc; add `Alarm`-yellow blinking fuse glow accelerating over the timer, `BP_GroundGlow` disc pulsing on the landing cell (dodge telegraph doubles as anticipation), explosion gains white flash sphere frame + `ImpactShockwave` + shake |
 | **Shield Rush** | Transparent cube toggles on | Shield materializes: `ImpactShockwave` ring at activation, hex/bevel shield face with fresnel-ish additive edge (Shield.mat upgrade or `BP_GroundGlow` on the shield quad), team-blue emissive rim; blocked-shot feedback = brief flash + spark at block point |
 | **Pogo Jump** | Bare transform hop | Launch: crouch squash (Animator) + ground ring; flight: short `BeamVFX` streak trail; landing: `ImpactShockwave` + dust puff + small shake. Backstab hits get a `TeamRed` slash flash on the victim |
-| **Commander Override** (when re-enabled) | none | Team-colored `BP_GroundGlow` pulse from Commander to each rerouted ally along the ground, allies hit-flash team-blue once when their path swaps |
 
 **Bullets & deaths** (cheap, huge juice-per-effort):
 - Muzzle flash: 2-frame additive quad + tiny point-light pop (Bullet Echo's firefight sparkle).

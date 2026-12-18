@@ -7,6 +7,8 @@
 > **Deliverable 2 (damage rebalance) was never shipped as written** and is superseded by the
 > miss-allowance profile in `docs/GAME_DESIGN.md` §4/§9. Do not implement any number below §"Deliverable 2".
 > For current combat values read `Assets/UnitStats/*.asset`; for current rules read `docs/GAME_DESIGN.md`.
+> The §1.1 vision rationale was written for the earlier 15×10, 18-wall board; the game now ships one
+> 11×8 board (Concourse Compact, 10 walls).
 
 **Scope:** Two features for Battle-Plan (Unity 6000.3.1f1, Netcode for GameObjects, host-based 1v1).
 **Author role:** Design/interpretation lead. A coding agent implements from this doc.
@@ -19,8 +21,8 @@ These were verified by reading the code; the implementer should not re-litigate 
 
 | Fact | Where |
 |---|---|
-| Grid is 15×10 cells (x: 0–14, y: 0–9), `cellSize = 2.7` | `GridSystem.ColumnCount/RowCount`, `GameLoop.cellSize`, `GameLoop.gridBounds` |
-| 18 static wall cells in `GameLoop.wallLayout` (a `static HashSet<Vector2Int>`); walls never change during a match | `GameLoop.wallLayout`, spawned in `GameLoop.StartGame()` on layer `"Walls"` |
+| Grid is 11×8 cells (x: 0–10, y: 0–7), `cellSize = 2.7` | `GridSystem.ColumnCount/RowCount`, `GameLoop.cellSize`, `GameLoop.gridBounds` |
+| 10 wall cells in `GameLoop.wallLayout` (a `static HashSet<Vector2Int>`) | `GameLoop.wallLayout`, spawned in `GameLoop.StartGame()` on layer `"Walls"` |
 | Round loop: planning timer → `ExecuteMoves()` → shooting loop, all in `GameLoop.GameLoopTemp()` (server coroutine) | `GameLoop.GameLoopTemp()` |
 | Both players plan **simultaneously**; plan path visuals are **purely local** (`Instantiate` in `PlanMovement`/`PathSelection`, never networked). Enemy plans are already invisible — fog does not need to hide them | `PlanMovement.InitializeVisuals()`, `PathSelection.AddPathSectionVisual()` |
 | Unit prefab has a `NetworkTransform` → **positions replicate to every client by default**. Hiding renderers alone would still leak positions in network traffic | `Assets/Prefabs/Units/Unit.prefab` |
@@ -30,7 +32,7 @@ These were verified by reading the code; the implementer should not re-litigate 
 | Server-side auto-targeting already does physics LoS raycasts vs `"Walls"` + enemy-team layer, capped at `targetRange * cellSize` | `Shooting.lineOfSight()`, `Shooting.FindNearestEnemy()` |
 | Sniper's weapon target-lock laser is rendered from `NetworkVariable`s on the sniper's own object (`isLaserEnabled`, `laserStartPos`, …) → automatically hidden/resynced with `NetworkShow/NetworkHide` | `Shooting.cs` laser NetworkVariables |
 | Area Lock's telegraph is `ShowLaserClientRpc` **on the sniper's own NetworkObject** → will be dropped for a client the sniper is hidden from (§1.7) | `AreaLock.ShowLaserClientRpc()` |
-| ~~The **ability activation flow is currently disabled**~~ — **no longer true.** Ability selection is live end to end: plans carry a target square, `SanitizeAbilityPlan` validates them, and `CollectAbilityActivations` / `RunDodgePhase` / `RunAbility` execute them. `ActivateAbility.cs` and `Reroute.cs` remain commented out as history and are not part of the path. The §1.7 ability–fog rules describe shipped behavior, not future behavior | `GameLoop.CollectAbilityActivations`, `SanitizeAbilityPlan`, `RunDodgePhase` |
+| ~~The **ability activation flow is currently disabled**~~ — **no longer true.** Ability selection is live end to end: plans carry a target square, `SanitizeAbilityPlan` validates them, and `CollectAbilityActivations` / `RunDodgePhase` / `RunAbility` execute them. `ActivateAbility.cs` and `Reroute.cs` have since been deleted. The §1.7 ability–fog rules describe shipped behavior, not future behavior | `GameLoop.CollectAbilityActivations`, `SanitizeAbilityPlan`, `RunDodgePhase` |
 | Overlay pattern to reuse: `GridSystem.DisplayGridRange(pos, dist, prefab)` draws a **Manhattan diamond** of instantiated tile prefabs | `GridSystem.DisplayGridRange()` |
 | Per-team perspective: each client's `TeamCamera` is placed by `InitializeCameraPositionClientRpc(teamIndex)`; team index = index into `GameLoop.allTeamUnits` | `GameLoop.InitializeCameraPosition()` |
 | Project convention: gameplay logic preferentially added to `GameLoop.cs`; grid math helpers live in `GridSystem.cs` | `.cursor/rules/unity-csharp-conventions.mdc` |
@@ -43,7 +45,7 @@ These were verified by reading the code; the implementer should not re-litigate 
 
 **Hybrid: per-unit vision radius (Manhattan diamond) ∩ grid line-of-sight blocked by `wallLayout`, unioned per team.**
 
-- **Radius shape: Manhattan diamond**, matching movement range and `GridSystem.DisplayGridRange`. Everything else in this game (move range, ability square range in the commented `ActivateAbility.HandleMouseClick`) is Manhattan — consistency beats a marginally rounder circle.
+- **Radius shape: Manhattan diamond**, matching movement range and `GridSystem.DisplayGridRange`. Everything else in this game (move range, ability square range) is Manhattan — consistency beats a marginally rounder circle.
 - **LoS: grid-based (supercover/Bresenham line over `wallLayout`)**, *not* physics raycasts. Rationale:
   - `wallLayout` is a plain static `HashSet<Vector2Int>` available identically on server and clients → deterministic, cheap, and lets clients compute their own team's vision locally with zero information leak (a client only needs its *own* units' positions, which it already has).
   - Physics raycasts vs the `"Walls"` layer would also work but couple vision to collider sizes and can't run before wall objects spawn; keep raycasts for *bullets* (existing behavior), grid-LoS for *vision*.
@@ -63,7 +65,7 @@ Add `public int visionRange` to `UnitData` (new `[Header("=== VISION PARAMETERS 
 | PogoRider | 7 | **7** | Scout/flanker; equal to weapon range. Jump behind lines doubles as vision denial-breaking. |
 | Commander | 5 | **6** | Support awareness; sees more than he can shoot so Override (when re-enabled) has information to work with. |
 
-The map is small (max Manhattan corner-to-corner ≈ 17, spawn lines 9 rows apart), so fog's strategic value comes primarily from **wall shadows and the short-vision units**, not from vast unexplored space. These numbers are the primary tuning knob — see §3.
+The map is small (max Manhattan corner-to-corner 17, spawn lines 7 rows apart), so fog's strategic value comes primarily from **wall shadows and the short-vision units**, not from vast unexplored space. These numbers are the primary tuning knob — see §3.
 
 ## 1.2 What is hidden vs revealed (defaults)
 
@@ -158,8 +160,7 @@ Reminder: the activation flow is currently commented out (§0); implement these 
 - **Grenade:** no fog changes. Grenade object is an independent NetworkObject (visible); blind-throws into fog are allowed and intended. `ExplodeGrenade` damage raycast is unaffected by fog (server sees all).
 - **Pogo Jump:** no special case. Dynamic recompute (§1.3) reveals the rider while airborne through visible cells and re-hides on landing in fog. Combined with the backstab buff (§2), Jump-into-fog-behind-lines is the marquee fog play; do NOT force-reveal on landing (that's the reward).
 - **Shield Rush:** no special case beyond the §1.5 stale-visual note.
-- **Commander Override/Reroute:** re-planning UI is local; the rerouted allies are the commander's own (always visible to their owner). No fog interaction. When re-enabling `Reroute.cs`, ensure it doesn't broadcast ally paths (current commented code doesn't).
-- **Dodge/response phase** (commented `ActivateAbility` flow): defenders move their own units — always visible to themselves. No change.
+- **Dodge/response phase** (`GameLoop.RunDodgePhase`): defenders move their own units — always visible to themselves. No change.
 - **Auto-targeting consistency:** guaranteed by `visionRange >= targetRange` (§1.1); no change to `Shooting.FindNearestEnemy` needed. If vision ranges are later tuned below `targetRange`, add a team-visibility check there — flagged in code comment.
 
 ## 1.8 Scope & phasing
@@ -258,7 +259,7 @@ Design target: **being caught in the open for roughly one enemy magazine (~1 sec
 2. **Shotgunner durability.** At 200 HP it's now the only unit that survives every single-source burst (sniper shot, shotgun burst, backstab burst). As the Initiator that's coherent, but watch for "unkillable brawler" — lever: 200 → 150 (dies to 2 sniper shots *or* one full point-blank mirror burst + 2 pellets).
 3. **Pogo + fog synergy.** Jump (any distant tile, ignoring terrain) + backstab 60/shot + fog concealment is the strongest combo introduced here. Kept in check by 3-round mags and 100 HP (a spotted Pogo dies in 0.9 s to a Soldier). Watch win rates; lever: `backstabMultiplier` 2 → 1.75.
 4. **Simultaneous-plan double-kills.** Higher lethality means more rounds where both players lose a unit in the crossfire. That's the tension of the genre (it rewards planning around corners/fog) — not a bug, but note it in playtest observations.
-5. **Commander irrelevance.** 12 damage keeps him weak while Override is disabled (`Reroute.cs` commented out). If Override stays disabled for a while, he's a strictly worse pick; consider excluding him from the roster until then (out of scope here).
+5. ~~**Commander irrelevance.**~~ Superseded: the Commander now ships Smoke Screen (`docs/CommanderReworkSpec.md`).
 6. **Values the user may want to tune:** Sniper 110 vs 90 (risk 1), Shotgun pellet 18 (range 15–20), Grenade 80 (range 70–100), all `visionRange` values (§1.1 — especially Sniper 8 vs 7, Shotgunner 3 vs 4).
 
 ---
@@ -273,7 +274,7 @@ Ordered; steps 1–2 are prerequisites.
 | 2 | `Assets/Scripts/Units/UnitData.cs` | Add `public int visionRange` with tooltip + header. |
 | 3 | `Assets/UnitStats/{Soldier,Shotgunner,Sniper,PogoRider,Commander}.asset` | `visionRange`: 5/3/8/7/6. `damage`: 25/18/110/30/12 (§2.2). Edit via Unity Inspector or careful YAML edit; **do not touch GUIDs/meta files**. |
 | 4 | `Assets/Scripts/GameManager/GridSystem.cs` | Add `static bool HasGridLineOfSight(Vector2Int, Vector2Int)` (supercover vs `GameLoop.wallLayout`, permissive corners) and `static HashSet<Vector2Int> ComputeVisibleCells(IEnumerable<(Vector2Int, int)>)` (Manhattan diamond ∩ LoS, clamped to grid 0–14 × 0–9). |
-| 5 | `Assets/Scripts/GameManager/GameLoop.cs` | Server: visibility coroutine (0.15 s tick) with `NetworkShow/NetworkHide` per enemy client + host-local `SetUnitVisualsLocal` renderer/UnitCanvas toggle; `forceRevealUntil` table + `ForceReveal(unit, clientId, seconds)`; initial pass after `StartGame()`; stop loop at `EndGame()` (re-show everything). Client: pooled 150-tile fog overlay updated from local team vision (`fogOverlayCellPrefab` serialized field); overlay active from `OnNetworkSpawn` until end-game UI. |
+| 5 | `Assets/Scripts/GameManager/GameLoop.cs` | Server: visibility coroutine (0.15 s tick) with `NetworkShow/NetworkHide` per enemy client + host-local `SetUnitVisualsLocal` renderer/UnitCanvas toggle; `forceRevealUntil` table + `ForceReveal(unit, clientId, seconds)`; initial pass after `StartGame()`; stop loop at `EndGame()` (re-show everything). Client: pooled fog overlay, one tile per board cell, updated from local team vision (`fogOverlayCellPrefab` serialized field); overlay active from `OnNetworkSpawn` until end-game UI. |
 | 6 | `Assets/Scripts/Units/Shooting.cs` | Sniper target-lock hook: when `targetLockDuration > 0` lock begins on a new target, call `GameLoop.Instance.ForceReveal(gameObject, targetOwnerClientId, unitData.targetLockDuration + 0.5f)` (§1.7). |
 | 7 | `Assets/Scripts/Abilities/AreaLock.cs` | At `ExecuteAbility` start, force-reveal caster to all enemy clients for `abilityTime + 1f` **before** `ShowLaserClientRpc` (§1.7). |
 | 8 | `Assets/Scripts/Abilities/Grenade.cs` | `damage = 50f` → `80f`. |
@@ -287,4 +288,3 @@ Ordered; steps 1–2 are prerequisites.
 - Walls are the only vision blockers; units do NOT block vision (they don't block movement paths either).
 - No exploration memory: terrain always visible, no "unexplored black" tier — a two-tier fog (visible / dimmed) fits the small fixed map.
 - Spectators/late-joiners don't exist (relay capped at 2 connections).
-- The ability activation flow will be re-enabled largely as written in the commented `ActivateAbility.cs`; §1.7 rules assume that shape.

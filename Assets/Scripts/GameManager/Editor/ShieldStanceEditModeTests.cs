@@ -137,6 +137,32 @@ public class ShieldStanceEditModeTests
         routine.MoveNext();
 
         Assert.That(GetShieldDirection(), Is.EqualTo(new Vector2Int(1, 0)));
+        Assert.That(
+            shieldStance.ShieldAnchor,
+            Is.EqualTo(unitObject.transform.position).Using(Vector3EqualityComparer.Instance)
+        );
+    }
+
+    [Test]
+    public void ApplyShieldState_LeavesTheRaisedShieldWhereItWasRaisedWhenTheCasterMoves()
+    {
+        unitObject.transform.position = GameLoop.gridCoordToWorld(new Vector2Int(3, 3));
+        shieldChild.localPosition = new Vector3(0f, 0.3f, 1.5f);
+        SetShieldAnchor(unitObject.transform.position);
+        SetShieldDirection(new Vector2Int(1, 0));
+
+        InvokeApplyShieldState(true);
+        Vector3 raisedPosition = shieldChild.position;
+        Quaternion raisedRotation = shieldChild.rotation;
+
+        unitObject.transform.SetPositionAndRotation(
+            GameLoop.gridCoordToWorld(new Vector2Int(5, 6)),
+            Quaternion.Euler(0f, 135f, 0f)
+        );
+        shieldChild.GetComponent<FixedWorldFacing>().Apply();
+
+        Assert.That(shieldChild.position, Is.EqualTo(raisedPosition).Using(Vector3EqualityComparer.Instance));
+        Assert.That(Quaternion.Angle(shieldChild.rotation, raisedRotation), Is.LessThan(0.01f));
     }
 
     [Test]
@@ -217,14 +243,15 @@ public class ShieldStanceEditModeTests
             Is.True
         );
 
+        SetShieldAnchor(unitObject.transform.position);
         SetShieldDirection(new Vector2Int(1, 0));
         InvokeApplyShieldState(true);
         FixedWorldFacing facing = shieldChild.GetComponent<FixedWorldFacing>();
         Assert.That(
             slab.Position,
-            Is.EqualTo(unitObject.transform.position + facing.worldOffset)
+            Is.EqualTo(facing.worldPosition)
                 .Using(Vector3EqualityComparer.Instance),
-            "A preview that does not stand on the shield's own pinned offset promises cover "
+            "A preview that does not stand where the raised shield is pinned promises cover "
                 + "somewhere the slab will not be."
         );
         Assert.That(
@@ -487,6 +514,16 @@ public class ShieldStanceEditModeTests
         var shieldDirection = (NetworkVariable<Vector2Int>)GetShieldDirectionField()
             .GetValue(shieldStance);
         shieldDirection.Value = direction;
+    }
+
+    private void SetShieldAnchor(Vector3 anchor)
+    {
+        FieldInfo field = typeof(ShieldStance).GetField(
+            "shieldAnchor",
+            BindingFlags.Instance | BindingFlags.NonPublic
+        );
+        Assert.That(field, Is.Not.Null, "Missing private field shieldAnchor.");
+        ((NetworkVariable<Vector3>)field.GetValue(shieldStance)).Value = anchor;
     }
 
     private static FieldInfo GetShieldDirectionField()

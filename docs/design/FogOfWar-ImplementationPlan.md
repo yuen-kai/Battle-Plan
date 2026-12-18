@@ -5,6 +5,8 @@
 > was **not** executed as specified — the project adopted the miss-allowance profile in
 > `docs/GAME_DESIGN.md` §4/§9 instead of the one-magazine numbers. The Phase 2 fog list is still open
 > work: last-known-position ghosts, reveal linger, reveal-on-fire, and bullet visibility filtering.
+> Board coordinates below were written for the earlier 15×10 board; the game now ships one 11×8
+> board (Concourse Compact).
 
 **Prepared:** 2026-07-17  
 **Target:** Unity 6000.3.1f1, Netcode for GameObjects 2.7.0, host-based 1v1.
@@ -19,7 +21,7 @@ they stood at implementation time. Deviations from the approved design are calle
 
 | Spec statement or omission | Current code | Phase 2 resolution |
 |---|---|---|
-| Ability activation is disabled; `PlanMovement.AbilitySelection` is a TODO. | Ability selection is live. Plans use `(true, [startCell, targetSquare])`; `SanitizeAbilityPlan` validates them; `CollectAbilityActivations`, `RunDodgePhase`, and `RunAbility` execute them. | Treat abilities as shipping behavior. Fog integration and RPC auditing cover the complete live path. Do not edit the commented historical `ActivateAbility.cs` or `Reroute.cs`. |
+| Ability activation is disabled; `PlanMovement.AbilitySelection` is a TODO. | Ability selection is live. Plans use `(true, [startCell, targetSquare])`; `SanitizeAbilityPlan` validates them; `CollectAbilityActivations`, `RunDodgePhase`, and `RunAbility` execute them. | Treat abilities as shipping behavior. Fog integration and RPC auditing cover the complete live path. `ActivateAbility.cs` and `Reroute.cs` have since been deleted. |
 | Dodge/response is only a future interaction. | `RunDodgePhase` telegraphs every activation, identifies threatened units, enables their `UnitCanvas/Alert`, accepts sanitized dive paths, replaces planned movement, and cancels a dodger’s own ability. | Keep all telegraphs fog-piercing. Defender-owned dodge objects remain network-visible to that defender. Add no fog gate to dodge path submission or validation. |
 | Area Lock is the only important new ability RPC audit. | `Shield.ToggleShieldClientRpc`, three live Area Lock ClientRpcs, GameLoop’s telegraph/dodge ClientRpcs, and NetworkHelper’s alert RPC are all active. | Convert Shield state to a NetworkVariable; force-reveal Area Lock long enough for all three object-scoped RPCs; leave the GameLoop/NetworkHelper scene-object RPCs in place after verifying reference resolution rules. |
 | `Shooting` laser NetworkVariables automatically self-heal after `NetworkShow`. | The state is networked, but the `LineRenderer` is created in `Start`. A newly shown object receives initial NetworkVariable values around `OnNetworkSpawn`; initial synchronization is not safely handled by the current callbacks, and callback order can encounter a null renderer. | Move network-dependent setup into `OnNetworkSpawn`, create/cache the renderer before subscribing, and explicitly apply all current values on spawn. |
@@ -1264,7 +1266,6 @@ records every reconciliation.
 - `NetworkHelper.cs`: scene-object setup/alert RPCs remain; no death call remains.
 - `Unit.cs`: `OnNetworkSpawn` restores owner-relative indicator materials.
 - `BaseAbility.cs`, `Pogo.cs`: no fog-specific state change needed.
-- `ActivateAbility.cs`, `Reroute.cs`: historical/commented; do not revive.
 - `AllUnits.asset`, all `.meta` GUIDs, `ProjectSettings/TimeManager.asset`, and the temporary MPPM
   join script: no change.
 
@@ -1351,7 +1352,7 @@ steps when resumed:
 
 Run on the main editor with no Play-mode dependency where possible:
 
-- `ComputeVisibleCells` returns exactly cells inside the 15×10 board.
+- `ComputeVisibleCells` returns exactly cells inside the active board.
 - A viewer at `(7,4)` with range 0 sees `(7,4)` only.
 - Manhattan distance `range + 1` is absent.
 - A known wall strictly between viewer/target blocks.

@@ -10,9 +10,9 @@ why Smoke Screen behaves the way it does; sections describing rules (§§1–12,
 per-kit round cooldowns. Smoke Screen starts a **2-full-round cooldown** after a valid post-dodge
 activation. Historical references to one-use charges are superseded by §§2, 10, 13, 16, and 17.
 
-**Roster update (July 28, 2026):** crews are **five units and repeats are allowed**, so a side may
+**Roster update (July 28, 2026):** crews are **four units and repeats are allowed**, so a side may
 field more than one Commander. This is intended and is not treated as a balance risk (§14). The
-original spec assumed three distinct units per crew; wherever that assumption appears below, five
+original spec assumed three distinct units per crew; wherever that assumption appears below, four
 with repeats is the current rule.
 
 **Duration update (August 20, 2026):** Smoke Screen's cloud now persists for **two rounds** instead
@@ -30,7 +30,7 @@ superseded by §§3, 4, 9, 13 (scenarios 9 and 12), and 14.
 Pre-rework baseline, verified against source when this spec was written:
 
 - The Commander had **no functional ability**. Its concept scripts were fully commented out
-  (`Assets/Scripts/Abilities/Reroute.cs`, `Assets/Scripts/Abilities/ActivateAbility.cs`), the
+  (`Assets/Scripts/Abilities/Reroute.cs`, `Assets/Scripts/Abilities/ActivateAbility.cs`, both since deleted), the
   `Commander.prefab` carried no `Ability`-derived component, and `Commander.asset` advertised a
   dead `abilityName: Reroute` with `selectAbilitySquare: 0`, `uses: 1`, and the lowest weapon
   `damage: 12`. Result: fielding it is a strictly dominated, move-only trap pick that violates
@@ -253,8 +253,8 @@ edit-mode tests; no reliance on human feel.
 **Roster (current rules — the original eligibility-gate scenarios are retired):**
 
 1. **Selectable:** the Commander appears in character select and any slot can be filled with it.
-2. **Repeats accepted:** a roster is valid when it holds `RosterRules.UnitsPerPlayer` (5) eligible
-   indices, including duplicates; a five-Commander roster (`[0,0,0,0,0]`) is accepted server-side.
+2. **Repeats accepted:** a roster is valid when it holds `RosterRules.UnitsPerPlayer` (4) eligible
+   indices, including duplicates; a four-Commander roster (`[0,0,0,0]`) is accepted server-side.
 
 **Reworked ability:**
 
@@ -374,4 +374,4 @@ from real matches, which depends on match telemetry rather than on anything in t
 - The Commander keeps a light pistol for self-defense but is defined by utility; final stats are
   systems-balance's call (§12).
 - "Eligible roster" = all five characters — Commander, Pogostick rider, Shotgunner, Sniper, Soldier —
-  and a crew is five picks with repeats allowed.
+  and a crew is four picks with repeats allowed.

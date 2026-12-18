@@ -27,8 +27,7 @@ you control big-picture movement, not the characters"*.
   current combat profile (§4, §9).
 - **Game modes:** Elimination and King of the Hill, and nothing else. No third mode is designed or
   committed. Capture the Flag was dropped in July 2026 — the enum value, the disabled Join button,
-  and its tests are gone rather than left as a promise. Reroute is retained only as design history;
-  Smoke Screen is the Commander's live ability.
+  and its tests are gone rather than left as a promise. Smoke Screen is the Commander's live ability.
 
 The original 1-sheet pitch lived in `BattlePlan 1 Sheet Pitch.txt` (deleted from working tree, in
 git history) and a pitch-level roster summary lives in `Overview.md` at the repo root. **Treat both
@@ -40,8 +39,8 @@ The authoritative flow is `GameLoop.GameLoopTemp()` in `Assets/Scripts/GameManag
 a server-side coroutine started from `OnNetworkSpawn` on the host. Per round:
 
 1. **Planning phase**
-   - Server computes a shared deadline: `max(12s, 6s × largest living team size)`, producing
-     30/24/18/12/12 seconds for teams of 5/4/3/2/1.
+   - Server computes a shared deadline: `max(12s, 9s × largest living team size)`, producing
+     36/27/18/12 seconds for teams of 4/3/2/1.
    - `StartPlanningClientRpc` starts `PlanMovement.StartPlanning` on every client. Each client
      drag-draws per-unit paths with the mouse (`PathSelection`): click your unit's cell to start,
      drag through adjacent cells (4-directional, no diagonals, no walls, no revisits, max
@@ -165,14 +164,12 @@ Either mode can also end in `MatchResultReason.DisconnectForfeit` when a peer dr
 `MatchOptions.Sanitized()` folds any unrecognized mode id back to Elimination, which is what keeps
 a peer on a stale build from starting a mode this one cannot run.
 
-**Design history:** abilities were originally meant to activate mid-execution (the commented-out
-`ActivateAbility.cs` pipeline). That was reworked (July 2026) into the implemented model above:
-the move-or-ability choice happens **during planning**, and the enemy dodge/response window runs
-**at the start of execution**. `ActivateAbility.cs` remains commented out as a historical
-reference; the live pipeline is in `GameLoop` (`RunDodgePhase`, `CollectAbilityActivations`,
-`SanitizeAbilityPlan`, `RunAbility`) and `PlanMovement.AbilitySelection`. `Reroute.cs` remains
-disabled history because a mid-execution re-plan conflicts with plan-then-execute; the Commander
-now uses Smoke Screen.
+**Design history:** abilities were originally meant to activate mid-execution. That was reworked
+(July 2026) into the implemented model above: the move-or-ability choice happens **during
+planning**, and the enemy dodge/response window runs **at the start of execution**. The live
+pipeline is in `GameLoop` (`RunDodgePhase`, `CollectAbilityActivations`, `SanitizeAbilityPlan`,
+`RunAbility`) and `PlanMovement.AbilitySelection`. The Commander's old mid-execution re-plan was
+dropped because it conflicts with plan-then-execute; the Commander now uses Smoke Screen.
 
 ## 3. Grid & Coordinate System
 
@@ -288,13 +285,13 @@ Everything lives in `Assets/Scripts` with **no namespaces** (project convention 
 ### GameManager/
 | Script | Responsibility |
 |---|---|
-| `GameLoop.cs` | **The intentionally-monolithic central controller** (singleton `GameLoop.Instance`, server-driven). Owns: `TESTING` flag, dev-mode flags (`devMode`, `devSpeedMultiplier`, `currentPhase`), grid constants (`cellSize`, `gridBounds`, `wallLayout`), spawns, team setup (`allTeamUnits`, `allTeamUnitObjects`, tags/layers `BlueTeam`/`RedTeam`), the round loop, path + ability-plan sanitization (`SanitizePaths`, `SanitizeAbilityPlan`), the ability dodge phase (`RunDodgePhase`, telegraphs, alert icons), public enemy-card status snapshots, **fog of war** (server visibility loop with `NetworkShow/NetworkHide` + host visual suppression, `ForceReveal` table, client-local pooled 150-tile fog overlay — §6), per-team camera placement, overlay text/flash UI RPCs, end-game UI. **Prefer adding methods here over new manager classes** (project rule). |
+| `GameLoop.cs` | **The intentionally-monolithic central controller** (singleton `GameLoop.Instance`, server-driven). Owns: `TESTING` flag, dev-mode flags (`devMode`, `devSpeedMultiplier`, `currentPhase`), grid constants (`cellSize`, `gridBounds`, `wallLayout`), spawns, team setup (`allTeamUnits`, `allTeamUnitObjects`, tags/layers `BlueTeam`/`RedTeam`), the round loop, path + ability-plan sanitization (`SanitizePaths`, `SanitizeAbilityPlan`), the ability dodge phase (`RunDodgePhase`, telegraphs, alert icons), public enemy-card status snapshots, **fog of war** (server visibility loop with `NetworkShow/NetworkHide` + host visual suppression, `ForceReveal` table, client-local pooled one-tile-per-cell fog overlay — §6), per-team camera placement, overlay text/flash UI RPCs, end-game UI. **Prefer adding methods here over new manager classes** (project rule). |
 | `DevInput.cs` | **Dev/agent no-mouse input API** (static; everything gated on `GameLoop.devMode`, which is opt-in at runtime — a human pressing Play gets the normal manual flow). `StartMatch()` turns dev mode on and hosts (the MPPM clone auto-joins via `TempMppmAutoJoin`); `SetPath`/`SetAbility`/`SetDodgePath` queue plans as grid cells; `SubmitPlans()`/`SubmitDodge()` end the (otherwise indefinite) dev planning/dodge waits; `SetSpeed` fast-forwards via `Time.timeScale`; `Dump()` snapshots phase/units/HP. Also hosts the editor-only `DevAutoHost` runner. |
 | `BotPlayer.cs` | Server-only, fog-bounded planning for every unit on the bot team. The bot intentionally spends at most one unit ability per planning phase regardless of roster size; this is a match rule/balance budget, not a roster-capacity limit. |
 | `DevE2ETest.cs` | **The checked-in end-to-end gameplay test** (editor-only). Menu item *Battle Plan ▸ Run End-To-End Test* (or `DevE2ETest.Run()` in Play mode) drives a full 2-client match through movement, illegal-move rejection, configured ability scenarios, dodge phases, damage/death, speed control, and a win condition, logging `[E2E][PASS/FAIL]` per step; poll `DevE2ETest.Report` for the aggregate. Screenshots land in `Assets/Screenshots/e2e/`. |
 | `PlanMovement.cs` | Client-side planning-phase controller (singleton). Collects per-unit paths into a `PathsDict` (a network-serializable `Dictionary<GameObject,(bool abilityFlag, List<Vector3> path)>`), manages unit selection via cards, move-range/path visuals, countdown text, and reversible early Lock In. |
 | `PathSelection.cs` | Mouse path-drawing mechanics: start/extend/undo path, client-side validation (adjacency, bounds, walls, moveDist), path node/edge visuals. |
-| `GridSystem.cs` | Static grid math helpers + `DisplayGridRange` overlay instantiation. Also the pure fog vision math shared by server and clients: `HasGridLineOfSight` (supercover line vs `wallLayout`, permissive corners) and `ComputeVisibleCells` (Manhattan diamond ∩ LoS, clamped to the 15×10 board). |
+| `GridSystem.cs` | Static grid math helpers + `DisplayGridRange` overlay instantiation. Also the pure fog vision math shared by server and clients: `HasGridLineOfSight` (supercover line vs `wallLayout`, permissive corners) and `ComputeVisibleCells` (Manhattan diamond ∩ LoS, clamped to the active board). |
 
 ### Units/
 | Script | Responsibility |
@@ -312,9 +309,7 @@ Everything lives in `Assets/Scripts` with **no namespaces** (project convention 
 | Script | Responsibility |
 |---|---|
 | `BaseAbility.cs` | `abstract class Ability : NetworkBehaviour` with `ExecuteAbility(square, radius)` coroutine. |
-| `Grenade/Shield/Pogo/AreaLock/Smoke.cs` | Implementations (see §4). Live; invoked by `GameLoop.RunAbility` when a unit's plan is flagged as an ability (§2). |
-| `ActivateAbility.cs` | **Entirely commented out — historical.** The original mid-execution activation pipeline; superseded (July 2026) by the planning-phase choice + execution-start dodge window living in `GameLoop` (§2). |
-| `Reroute.cs` | **Entirely commented out — historical.** Smoke Screen replaced the abandoned Commander re-plan. |
+| `Grenade`, `ShieldRush`, `ShieldStance`, `Pogo`, `AreaLock`, `Smoke`, `ArcSurge`, `Blast`, `BunkerBuster`, `DashRush`, `PresidentialRecall`, `ShatterLeap`, `SuppressingFire`, `TripleVolley` | Implementations (see §4). A raised `ShieldStance` shield is pinned in world space where it went up. Live; invoked by `GameLoop.RunAbility` when a unit's plan is flagged as an ability (§2). |
 
 ### Multiplayer/
 | Script | Responsibility |
@@ -334,7 +329,7 @@ Everything lives in `Assets/Scripts` with **no namespaces** (project convention 
 | `Menus/CharacterSelection.cs` | `HomeScreen` roster pick (`RosterRules.UnitsPerPlayer` generated slots per player), server collects both, then loads `Game`. Bypassed in TESTING. |
 | `Menus/CardHandler.cs`, `UnitCardContainer.cs` | Unit/ability card UI widgets (image/text/button/interactable/disabled state). |
 | `Menus/QualityScript.cs`, `Uisoundeffects.cs` | Graphics quality dropdown; UI SFX. |
-| `Helper.cs` | Misc statics: collider height offset, ranged tag queries, GameObject creation. Also contains a `TempMcpBootstrap` editor-only class (MCP-for-Unity bridge auto-start — dev tooling, safe to delete later). |
+| `Helper.cs` | Misc statics: collider height offset, ranged tag queries, GameObject creation. |
 
 Scenes: `Title Screen` → `JoinGame` (has NetworkManager; host/join) → `HomeScreen` (character
 select; skipped in TESTING) → `Game` (the match; contains GameManager object with
@@ -364,7 +359,7 @@ Physics layers that matter: `BlueTeam`, `RedTeam`, `Walls`, `Grid`, `PathNode`, 
      orders and `Game` loads immediately at 2 connections.
   3. Spawns: mid-map, adjacent (combat from round 1) instead of opposite back ranks.
   4. Planning waits indefinitely for explicit `DevInput.SubmitPlans()` so automation is not
-     wall-clock limited; normal play uses the 12–30 second adaptive deadline and early Lock In.
+     wall-clock limited; normal play uses the 12–36 second adaptive deadline and early Lock In.
 - **Per-team view:** each client's camera rig (`teamCameraParent`) is positioned by
   `InitializeCameraPositionClientRpc` to one of two fixed poses — blue looks north, red looks
   south, so each player sees the board from their own side.
@@ -381,7 +376,7 @@ Physics layers that matter: `BlueTeam`, `RedTeam`, `Walls`, `Grid`, `PathNode`, 
     presentation only (`Renderer.forceRenderingOff` + `UnitCanvas` canvas toggle — preserves
     Shield/laser/variant renderer states); host memory inherently has all data (accepted for
     client-hosted).
-  - **Client overlay:** each client darkens out-of-vision cells with a pooled 150-tile overlay
+  - **Client overlay:** each client darkens out-of-vision cells with a pooled overlay, one tile per board cell
     (`Prefabs/Visuals/FogOverlayCell`, no collider, Ignore Raycast layer), computed locally from
     its own units only — zero server traffic, zero leak.
   - **Public combat status:** enemy cards always show roster identity, current/max HP, alive state,
@@ -455,7 +450,7 @@ damage work) should be checked against these:
 Code-level (from reading, not speculation):
 - ~~The entire ability activation pipeline is disabled.~~ **Implemented July 2026** as the
   planning-phase move-or-ability choice + execution-start dodge window (see §2). The Commander
-  now uses Smoke Screen; `Reroute.cs` and `ActivateAbility.cs` remain commented-out history.
+  now uses Smoke Screen.
 - ~~Server path sanitizer doesn't check walls.~~ Fixed: `SanitizePaths` now rejects wall cells
   server-side, matching the client's `PathSelection.ValidMove`.
 - ~~`Health.TakeDamage` reads `currentHealth` immediately after `SetHealthClientRpc` (host-inline
@@ -464,7 +459,7 @@ Code-level (from reading, not speculation):
 - `GameLoop.getWinner()` maps a team name to a client by dictionary insertion-order index —
   fragile but correct for the current 2-team flow.
 - Per-frame `GameObject.FindGameObjectsWithTag` in `CheckStillMoving`/`CheckStillShooting`/
-  `teamSize` (contradicts the project's own convention; fine at 6 units, worth caching someday).
+  `teamSize` (contradicts the project's own convention; fine at 8 units, worth caching someday).
 - ~~`Shooting` uses `Start()` (not `OnNetworkSpawn`) for its server gate.~~ Fixed July 2026
   (moved to `OnNetworkSpawn` so fog `NetworkShow` re-runs setup; `enemyTeam` resolves lazily
   because team tags are assigned after spawn). `Grenade.damage` (now 80) is still serialized on
@@ -472,9 +467,6 @@ Code-level (from reading, not speculation):
 - A re-shown (fog) unit re-runs client `OnNetworkSpawn`, but one-time setup RPCs
   (`SetGroupLayerClientRpc`) are not replayed — harmless today because clients don't rely on
   enemy team layers; would need networked team identity if that changes.
-- `GridSystem.gridWidth/gridHeight` (15×10) are dead serialized fields kept in sync for Inspector
-  clarity; the authoritative size comes from `GridSystem.ColumnCount/RowCount` and
-  `GameLoop.gridBounds`.
 - `AudioManager.cs` carries `musicSource`, `SFXSource`, and a `buttonClick` clip but has no logic —
   `Start`/`Update` are empty and nothing binds volume, so there is no audio settings surface.
 - Pitch/Overview.md drift: Sniper's "Target Lock" is implemented as `targetLockDuration`. Overview's

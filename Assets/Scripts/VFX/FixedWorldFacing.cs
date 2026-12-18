@@ -1,22 +1,21 @@
 using UnityEngine;
 
-// Lives on the pinned object so it keeps running on peers where the controlling Ability is disabled. A child's
-// local position still rotates with its parent, so anything that must stay put while its parent turns needs
-// the offset pinned as well.
+// Lives on the pinned object so it keeps running on peers where the controlling Ability is disabled.
 [DisallowMultipleComponent]
 public class FixedWorldFacing : MonoBehaviour
 {
     public Vector3 worldForward = Vector3.forward;
 
-    public bool pinsWorldOffset;
+    public bool pinsWorldPosition;
 
-    // Already rotated into world space by whoever assigned it.
-    public Vector3 worldOffset;
+    public Vector3 worldPosition;
 
-    private void LateUpdate()
+    private void LateUpdate() => Apply();
+
+    public void Apply()
     {
-        if (pinsWorldOffset && transform.parent != null)
-            transform.position = transform.parent.position + worldOffset;
+        if (pinsWorldPosition)
+            transform.position = worldPosition;
 
         Vector3 flattened = new(worldForward.x, 0f, worldForward.z);
         if (flattened.sqrMagnitude < 0.0001f)
