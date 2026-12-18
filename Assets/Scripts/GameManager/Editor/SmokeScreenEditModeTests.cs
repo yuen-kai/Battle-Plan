@@ -22,6 +22,18 @@ public class SmokeScreenEditModeTests
 
     // === Footprint: exact deterministic interior 3x3 ===
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
+    [TearDown]
+    public void RestoreTheShippedBoard()
+    {
+        MatchOptions.Reset();
+    }
+
     [Test]
     public void SmokeFootprint_RadiusEncodesTheNineCellContract()
     {

@@ -32,9 +32,9 @@ public class EscortSeriesEditModeTests
     }
 
     [SetUp]
-    public void UseTheDefaultBoard()
+    public void UseTheConcourseTestBoard()
     {
-        MapCatalog.SetActive(MapId.Concourse);
+        MapCatalog.SetActive(TestBoards.Concourse);
         EscortSeries.End();
     }
 
@@ -42,6 +42,7 @@ public class EscortSeriesEditModeTests
     public void CloseTheSeries()
     {
         EscortSeries.End();
+        MatchOptions.Reset();
     }
 
     // === WHO ESCORTS ===
@@ -407,9 +408,9 @@ public class EscortSeriesEditModeTests
     [Test]
     public void EveryBoardDeploysBothCrewsOnOpenGround()
     {
-        foreach (MapDefinition map in MapCatalog.All)
+        foreach (MapDefinition map in MapCatalog.All.Append(TestBoards.Concourse))
         {
-            MapCatalog.SetActive(map.Id);
+            MapCatalog.SetActive(map);
             for (int leg = 1; leg <= EscortSeries.DeciderLeg; leg++)
             {
                 List<Vector2Int[]> layout = EscortSeries.CreateSpawnLayout(leg);
@@ -562,9 +563,9 @@ public class EscortSeriesEditModeTests
     [Test]
     public void NeitherRoleEverNamesCoverOrGroundOffTheBoard()
     {
-        foreach (MapDefinition map in MapCatalog.All)
+        foreach (MapDefinition map in MapCatalog.All.Append(TestBoards.Concourse))
         {
-            MapCatalog.SetActive(map.Id);
+            MapCatalog.SetActive(map);
             for (int team = 0; team < GameLoop.TeamCount; team++)
             {
                 foreach (int row in new[] { 0, 4, GridSystem.RowCount - 1 })

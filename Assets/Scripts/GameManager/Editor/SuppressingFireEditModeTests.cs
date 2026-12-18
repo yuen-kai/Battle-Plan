@@ -21,6 +21,18 @@ public class SuppressingFireEditModeTests
         return (T)field.GetValue(null);
     }
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
+    [TearDown]
+    public void RestoreTheShippedBoard()
+    {
+        MatchOptions.Reset();
+    }
+
     [Test]
     public void PiercingUsesSweptTransformMotionWithoutARigidbody()
     {

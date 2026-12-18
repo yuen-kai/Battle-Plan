@@ -19,7 +19,7 @@ using UnityEngine.SceneManagement;
 /// can be King of the Hill only and tinted by whoever holds it.
 ///
 /// Grid geometry is gameplay. The three values this file must never contradict are
-/// <c>GameLoop.cellSize</c> (2.7), <c>GridSystem.ColumnCount/RowCount</c> (15 × 10), and the
+/// <c>GameLoop.cellSize</c> (2.7), <c>GridSystem.ColumnCount/RowCount</c> (11 × 8), and the
 /// 2.7 × 2.0 × 2.7 wall envelope with its convex octagonal collider. They are asserted at the top
 /// of every build.
 /// </summary>
@@ -27,15 +27,15 @@ public static class ArenaBuilder
 {
     // ---------------------------------------------------------------- gameplay-derived geometry
     internal const float Cell = 2.7f;
-    private const int Columns = 15;
-    private const int Rows = 10;
+    private const int Columns = 11;
+    private const int Rows = 8;
 
-    private const float BoardMinX = -Cell * 0.5f;                    // -1.35
-    private const float BoardMaxX = (Columns - 0.5f) * Cell;         //  39.15
-    private const float BoardMinZ = -Cell * 0.5f;                    // -1.35
-    private const float BoardMaxZ = (Rows - 0.5f) * Cell;            //  25.65
-    private const float BoardCentreX = (Columns - 1) * Cell * 0.5f;  //  18.9
-    private const float BoardCentreZ = (Rows - 1) * Cell * 0.5f;     //  12.15
+    private const float BoardMinX = -Cell * 0.5f;
+    private const float BoardMaxX = (Columns - 0.5f) * Cell;
+    private const float BoardMinZ = -Cell * 0.5f;
+    private const float BoardMaxZ = (Rows - 0.5f) * Cell;
+    private const float BoardCentreX = (Columns - 1) * Cell * 0.5f;
+    private const float BoardCentreZ = (Rows - 1) * Cell * 0.5f;
 
     private const float YCellSeparator = 0.000f;
 

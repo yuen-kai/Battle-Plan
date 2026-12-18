@@ -117,7 +117,6 @@ public class GameHUDController : MonoBehaviour
     private int reportLocalTeamIndex;
     private Button exitMatchButton;
     private Button settingsButton;
-    private Button rotateButton;
     private VisualElement settingsOverlay;
     private VisualElement settingsPanel;
     private Button settingsCloseButton;
@@ -307,7 +306,6 @@ public class GameHUDController : MonoBehaviour
         watchReplayButton = root.Q<Button>("watch-replay-button");
         exitMatchButton = root.Q<Button>("exit-match-button");
         settingsButton = root.Q<Button>("settings-button");
-        rotateButton = root.Q<Button>("rotate-button");
         settingsOverlay = RequireElement<VisualElement>("settings-overlay");
         settingsPanel = RequireElement<VisualElement>("settings-panel");
         settingsCloseButton = RequireElement<Button>("settings-close-button");
@@ -344,8 +342,6 @@ public class GameHUDController : MonoBehaviour
             exitMatchButton.clicked += OnExitMatchClicked;
         if (settingsButton != null)
             settingsButton.clicked += ShowSettingsOverlay;
-        if (rotateButton != null)
-            rotateButton.clicked += MobileDisplay.ToggleOrientation;
         if (settingsCloseButton != null)
             settingsCloseButton.clicked += HideSettingsOverlay;
         settings.Bind();
@@ -399,8 +395,6 @@ public class GameHUDController : MonoBehaviour
             exitMatchButton.clicked -= OnExitMatchClicked;
         if (settingsButton != null)
             settingsButton.clicked -= ShowSettingsOverlay;
-        if (rotateButton != null)
-            rotateButton.clicked -= MobileDisplay.ToggleOrientation;
         if (settingsCloseButton != null)
             settingsCloseButton.clicked -= HideSettingsOverlay;
         settings.Unbind();
@@ -2157,16 +2151,16 @@ public class GameHUDController : MonoBehaviour
     /// Keeps HUD content clear of a display cutout without insetting the bars themselves. The
     /// opaque dock and enemy strip must keep reaching the screen edge: <see cref="FitBoardViewport"/>
     /// hands the camera only the band between them, and nothing else paints the edge a shrunken bar
-    /// would uncover. Their contents carry the inset instead. A landscape phone turns both into
-    /// side columns, so each takes only the insets of the edges it touches.
+    /// would uncover. Their contents carry the inset instead. A phone turns both into side columns,
+    /// so each takes only the insets of the edges it touches.
     /// </summary>
     private void ApplySafeAreaInsets(Vector4 insets)
     {
-        bool landscape = root.ClassListContains(MobileDisplay.LandscapeClass);
+        bool handheld = root.ClassListContains(MobileDisplay.HandheldClass);
         if (hudDockRow != null)
         {
-            hudDockRow.style.marginLeft = landscape ? 0f : insets.x;
-            hudDockRow.style.marginTop = landscape ? insets.y : 0f;
+            hudDockRow.style.marginLeft = handheld ? 0f : insets.x;
+            hudDockRow.style.marginTop = handheld ? insets.y : 0f;
             hudDockRow.style.marginRight = insets.z;
             hudDockRow.style.marginBottom = insets.w;
         }
@@ -2175,23 +2169,20 @@ public class GameHUDController : MonoBehaviour
         {
             enemyCardsContainer.style.marginLeft = insets.x;
             enemyCardsContainer.style.marginTop = insets.y;
-            enemyCardsContainer.style.marginRight = landscape ? 0f : insets.z;
+            enemyCardsContainer.style.marginRight = handheld ? 0f : insets.z;
         }
 
-        // A phone lays the objective readouts out beneath the enemy cards rather than over them,
-        // and the cards above have already taken the top inset.
         if (hudTop != null)
         {
-            bool overlaid = !landscape && hudTop.resolvedStyle.position == Position.Absolute;
-            hudTop.style.marginLeft = overlaid || landscape ? insets.x : 0f;
-            hudTop.style.marginTop = overlaid ? insets.y : 0f;
-            hudTop.style.marginRight = overlaid ? insets.z : 0f;
+            hudTop.style.marginLeft = insets.x;
+            hudTop.style.marginTop = handheld ? 0f : insets.y;
+            hudTop.style.marginRight = handheld ? 0f : insets.z;
         }
 
-        // In landscape the feedback line rides the foot of the board, over the home indicator.
+        // On a phone the feedback line rides the foot of the board, over the home indicator.
         if (targetFeedbackLabel != null)
         {
-            targetFeedbackLabel.style.marginBottom = landscape
+            targetFeedbackLabel.style.marginBottom = handheld
                 ? new StyleLength(insets.w)
                 : new StyleLength(StyleKeyword.Null);
         }
@@ -2202,10 +2193,10 @@ public class GameHUDController : MonoBehaviour
     /// <summary>
     /// Gives the board the screen it is not sharing with the HUD by shrinking the camera viewport
     /// to the band between the enemy strip and the dock, so the bars occupy real estate instead of
-    /// covering the grid. A landscape phone stands both up as columns down the sides, so the band
-    /// runs between them at full height instead. Every edge moves with the responsive breakpoints,
-    /// the orientation and the panel's scale factor, so the band is measured from live layout
-    /// rather than authored as a fixed rect in Game.unity. The hanging phase tab and the transient
+    /// covering the grid. A phone stands both up as columns down the sides, so the band runs
+    /// between them at full height instead. Every edge moves with the responsive breakpoints and
+    /// the panel's scale factor, so the band is measured from live layout rather than authored as
+    /// a fixed rect in Game.unity. The hanging phase tab and the transient
     /// target-feedback bar are deliberately left outside this reservation: they are designed to
     /// break the bar edge, and the camera does not clear the strip it does not draw, so reserving a
     /// band the opaque bars do not cover would expose an unpainted gap.
@@ -2219,9 +2210,9 @@ public class GameHUDController : MonoBehaviour
         if (!(panel.width > 0f && panel.height > 0f))
             return;
 
-        bool landscape = root.ClassListContains(MobileDisplay.LandscapeClass);
-        SpanBoardOverlays(landscape);
-        Rect fitted = landscape ? BandBetweenColumns(panel.width) : BandBetweenBars(panel.height);
+        bool handheld = root.ClassListContains(MobileDisplay.HandheldClass);
+        SpanBoardOverlays(handheld);
+        Rect fitted = handheld ? BandBetweenColumns(panel.width) : BandBetweenBars(panel.height);
         if (fitted.width < MinBoardViewportShare || fitted.height < MinBoardViewportShare)
             return;
 
@@ -2247,14 +2238,14 @@ public class GameHUDController : MonoBehaviour
     }
 
     /// <summary>
-    /// The phase tab hangs off the enemy column on the left and the tutorial cards off the crew column on the right, and in
-    /// landscape only live layout knows how wide the board between them is, so they are spanned
+    /// The phase tab hangs off the enemy column on the left and the tutorial cards off the crew column on the right, and on
+    /// a phone only live layout knows how wide the board between them is, so they are spanned
     /// across it here to centre over the board rather than over the screen.
     /// </summary>
-    private void SpanBoardOverlays(bool landscape)
+    private void SpanBoardOverlays(bool handheld)
     {
         float span =
-            landscape && hudDock != null && enemyStatusStrip != null
+            handheld && hudDock != null && enemyStatusStrip != null
                 ? hudDock.worldBound.xMin - enemyStatusStrip.worldBound.xMax
                 : float.NaN;
         StyleLength width =

@@ -6,7 +6,7 @@ The code remains the source of truth. Update this map in the same change wheneve
 
 ## Architecture at a glance
 
-Battle Plan is a Unity 6000.3 project using Netcode for GameObjects. The server owns match state, validation, movement, abilities, damage, cooldowns, stuns, walls, and smoke. Clients own planning input and presentation, then submit orders to the server.
+Battle Plan is a Unity 6000.6 project using Netcode for GameObjects. The server owns match state, validation, movement, abilities, damage, cooldowns, stuns, walls, and smoke. Clients own planning input and presentation, then submit orders to the server.
 
 | Area | Primary location | Responsibility |
 | --- | --- | --- |
@@ -234,7 +234,12 @@ capsule's world height, so a model sitting at the root hovers over the board by 
 ## Grid, walls, smoke, and visibility
 
 - `GridSystem` owns coordinate conversion and reusable grid math.
-- `MapCatalog.Active` exposes the current `MapDefinition`; `GameLoop.wallLayout` is its live wall-cell set.
+- `MapCatalog.Active` exposes the current `MapDefinition`; `GameLoop.wallLayout` is its live wall-cell set and
+  `GameLoop.KingOfTheHillCells` its hill. The catalog holds one board, Concourse Compact (11x8, 10 walls,
+  12-cell hill); `docs/design/MapPlan.md` has its layout. The lobby's map picker lists the catalog, and
+  `MatchOptions.mapId` replicates the choice so both peers resolve the same board.
+- Grid size is the board's: `GridSystem.ColumnCount`/`RowCount` read `MapCatalog.Active`. `MapDefinition.Scratch`
+  builds an off-catalog 15x10 board for tests and tools. `ArenaBuilder` bakes the arena floor to the shipped board.
 - Objective cells are drawn on the deck by `GameLoop.ObjectiveOutline`, shared by the hill pad and the
   escort extraction zones. It outlines a cell set; it owns no gameplay rule.
 - `CoverVariant` chooses a wall's visual form. It does not own gameplay blocking.
@@ -301,7 +306,7 @@ own two-finger gestures survive a mobile browser.
 
 For ordinary feature work, the current handoff requirement is a successful Unity script compile with zero relevant console errors. The user handles feature testing unless they explicitly request automated or play-mode verification.
 
-Do not enter Play mode merely to validate a code change. If runtime verification is requested later, follow the editor-lease and minimal-Play-mode rules in `AGENTS.md`.
+Do not enter Play mode merely to validate a code change. If runtime verification is requested later, follow the editor-lease and minimal-Play-mode rules in `CLAUDE.md` / `AGENTS.md`.
 
 ## Keeping this useful
 

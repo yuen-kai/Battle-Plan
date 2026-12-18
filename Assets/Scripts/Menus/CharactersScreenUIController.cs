@@ -506,9 +506,8 @@ public class CharactersScreenUIController : MonoBehaviour
     private void OnStageGeometryChanged(GeometryChangedEvent evt) => FrameStage();
 
     /// <summary>
-    /// The scene camera is authored for the desktop columns. A phone stacks or squeezes them, so
-    /// there the front seat is framed into whatever the stage element actually covers, above its
-    /// arrows.
+    /// The scene camera is authored for the desktop columns. A phone squeezes them, so there the
+    /// front seat is framed into whatever the stage element actually covers, above its arrows.
     /// </summary>
     private void FrameStage()
     {

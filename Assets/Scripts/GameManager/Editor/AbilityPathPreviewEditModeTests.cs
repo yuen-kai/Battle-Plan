@@ -86,6 +86,18 @@ public class AbilityPathPreviewEditModeTests
         }
     }
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
+    [TearDown]
+    public void RestoreTheShippedBoard()
+    {
+        MatchOptions.Reset();
+    }
+
     [Test]
     public void SampleLob_LeavesItsEndpointsAloneAndPeaksAtTheApex()
     {

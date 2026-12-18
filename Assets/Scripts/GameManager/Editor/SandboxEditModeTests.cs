@@ -15,8 +15,7 @@ public class SandboxEditModeTests
     [SetUp]
     public void SetUp()
     {
-        // Placement is a function of the live wall layout, and the sandbox always runs on Concourse.
-        MapCatalog.SetActive(MapId.Concourse);
+        MapCatalog.SetActive(SandboxSession.BuildMatchOptions().mapId);
         SandboxSession.FogOfWar = false;
         SandboxSession.ResetAllCrews();
     }
@@ -356,7 +355,7 @@ public class SandboxEditModeTests
     }
 
     [Test]
-    public void BuildMatchOptions_IsASingleClientBotMatchOnConcourse()
+    public void BuildMatchOptions_IsASingleClientBotMatchOnTheShippedBoard()
     {
         MatchOptions options = SandboxSession.BuildMatchOptions();
 
@@ -366,7 +365,7 @@ public class SandboxEditModeTests
             Is.False,
             "A fresh board keeps both crews visible so either can be planned."
         );
-        Assert.That(options.mapId, Is.EqualTo(MapId.Concourse));
+        Assert.That(options.mapId, Is.EqualTo(MapId.ConcourseCompact));
         Assert.That(options.gameMode, Is.EqualTo(GameMode.Elimination));
     }
 

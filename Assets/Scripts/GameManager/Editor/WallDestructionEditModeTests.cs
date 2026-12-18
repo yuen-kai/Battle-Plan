@@ -36,7 +36,7 @@ public class WallDestructionEditModeTests
         }
         spawnedObjects.Clear();
 
-        // MatchOptions.Reset() re-resolves MapCatalog.Active to the canonical Concourse singleton,
+        // MatchOptions.Reset() re-resolves MapCatalog.Active to the canonical catalog singleton,
         // so it also undoes any MapCatalog.SetActive(...) a test above pointed at a Scratch clone.
         GameLoop.ResetMatchState();
         MatchOptions.Reset();
@@ -61,26 +61,26 @@ public class WallDestructionEditModeTests
     [Test]
     public void ApplyWallDestructionLocal_RemovesCellFromActiveMapWithoutTouchingCanonicalSingleton()
     {
-        MapCatalog.SetActive(MapId.Concourse);
-        int canonicalWallCountBefore = MapCatalog.Concourse.Walls.Count;
-        Vector2Int cellToDestroy = MapCatalog.Concourse.Walls.First();
+        MapCatalog.SetActive(MapId.ConcourseCompact);
+        int canonicalWallCountBefore = MapCatalog.ConcourseCompact.Walls.Count;
+        Vector2Int cellToDestroy = MapCatalog.ConcourseCompact.Walls.First();
 
         GameLoop gameLoop = CreateGameLoop();
         InvokePrivate(gameLoop, "ApplyWallDestructionLocal", cellToDestroy);
 
         Assert.That(
-            MapCatalog.Concourse.Walls.Count,
+            MapCatalog.ConcourseCompact.Walls.Count,
             Is.EqualTo(canonicalWallCountBefore),
             "The canonical singleton must never lose a wall."
         );
         Assert.That(
-            MapCatalog.Concourse.Walls.Contains(cellToDestroy),
+            MapCatalog.ConcourseCompact.Walls.Contains(cellToDestroy),
             Is.True,
             "The canonical singleton must still carry the cell that was 'destroyed'."
         );
         Assert.That(
             MapCatalog.Active,
-            Is.Not.SameAs(MapCatalog.Concourse),
+            Is.Not.SameAs(MapCatalog.ConcourseCompact),
             "Destroying a wall must swap MapCatalog.Active to a private clone."
         );
         Assert.That(
@@ -93,12 +93,12 @@ public class WallDestructionEditModeTests
     [Test]
     public void ApplyWallDestructionLocal_SecondCallReusesTheSameCloneInsteadOfMakingAnother()
     {
-        MapCatalog.SetActive(MapId.Concourse);
-        Vector2Int[] cellsToDestroy = MapCatalog.Concourse.Walls.Take(2).ToArray();
+        MapCatalog.SetActive(MapId.ConcourseCompact);
+        Vector2Int[] cellsToDestroy = MapCatalog.ConcourseCompact.Walls.Take(2).ToArray();
         Assert.That(
             cellsToDestroy.Length,
             Is.EqualTo(2),
-            "Precondition: Concourse needs at least two walls."
+            "Precondition: the board needs at least two walls."
         );
 
         GameLoop gameLoop = CreateGameLoop();
@@ -153,8 +153,8 @@ public class WallDestructionEditModeTests
     [Test]
     public void ApplyWallDestructionLocal_SetsServerFogDirty()
     {
-        MapCatalog.SetActive(MapId.Concourse);
-        Vector2Int cellToDestroy = MapCatalog.Concourse.Walls.First();
+        MapCatalog.SetActive(MapId.ConcourseCompact);
+        Vector2Int cellToDestroy = MapCatalog.ConcourseCompact.Walls.First();
 
         GameLoop gameLoop = CreateGameLoop();
         SetPrivateField(gameLoop, "serverFogDirty", false);
@@ -172,8 +172,8 @@ public class WallDestructionEditModeTests
     [Test]
     public void ClearWallDestructionState_ResetsCloneAndRegistryForANewMatch()
     {
-        MapCatalog.SetActive(MapId.Concourse);
-        Vector2Int cellToDestroy = MapCatalog.Concourse.Walls.First();
+        MapCatalog.SetActive(MapId.ConcourseCompact);
+        Vector2Int cellToDestroy = MapCatalog.ConcourseCompact.Walls.First();
         InstantiateWallAtCell(cellToDestroy);
         GameLoop gameLoop = CreateGameLoop();
         InvokePrivate(gameLoop, "ApplyWallDestructionLocal", cellToDestroy);

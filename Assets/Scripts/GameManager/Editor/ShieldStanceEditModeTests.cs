@@ -26,6 +26,7 @@ public class ShieldStanceEditModeTests
     [SetUp]
     public void SetUp()
     {
+        MapCatalog.SetActive(TestBoards.Concourse);
         unitObject = new GameObject("ShieldStanceTestUnit");
         shieldStance = unitObject.AddComponent<ShieldStance>();
 
@@ -51,6 +52,7 @@ public class ShieldStanceEditModeTests
                 Object.DestroyImmediate(spawned);
         }
         spawnedObjects.Clear();
+        MatchOptions.Reset();
     }
 
     [Test]

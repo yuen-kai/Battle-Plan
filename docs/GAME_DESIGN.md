@@ -9,7 +9,7 @@
 ## 1. Game Concept
 
 Battle Plan is a **1v1 simultaneous-turn positional strategy game** ("auto-battler with drawn
-movement paths"). Both players secretly plan movement paths for their five-unit squad on a shared
+movement paths"). Both players secretly plan movement paths for their four-unit squad on a shared
 grid during a timed **planning phase**. When time expires, the round **executes simultaneously**:
 all units follow their paths, then automatically acquire targets and shoot once they stop. A player
 wins by eliminating all enemy units, or — in King of the Hill — by holding the center for three
@@ -154,8 +154,8 @@ future mode but no current mode opts in.
 
 - **Elimination** — wipe the other crew. A simultaneous double wipe is an explicit draw
   (`MatchResultReason.SimultaneousElimination`).
-- **King of the Hill** — `GameLoop.KingOfTheHillCells` is a fixed **12-cell block, columns 6–8 ×
-  rows 3–6**, drawn at runtime only in this mode. After each round `ResolveKingOfTheHillRound`
+- **King of the Hill** — `GameLoop.KingOfTheHillCells` is a fixed **12-cell block, columns 4–6 ×
+  rows 2–5**, drawn at runtime only in this mode. After each round `ResolveKingOfTheHillRound`
   reads presence: one team's units alone in the block is *Controlled*, both teams present is
   *Contested* and resets the streak. **Three consecutive controlled rounds**
   (`HillControlRoundsToWin = 3`) wins. Elimination takes precedence — the loop checks living teams
@@ -176,16 +176,15 @@ now uses Smoke Screen.
 
 ## 3. Grid & Coordinate System
 
-- Logical grid of **15 × 10 cells** (columns x = 0..14, rows y = 0..9), origin at the
-  **bottom-left**. The July 2026 horizontal expansion keeps the 10-row engagement depth while
-  creating distinct left, center, and right lanes: center-to-edge is now seven cells, so flanks
-  and rotations require real commitments instead of every unit covering most of the board.
+- Logical grid of **11 × 8 cells** (columns x = 0..10, rows y = 0..7), origin at the
+  **bottom-left**. The size comes from the one shipped board, Concourse Compact
+  (`docs/design/MapPlan.md`), via `GridSystem.ColumnCount/RowCount`.
 - `GameLoop.cellSize = 2.7` world units per cell. `GameLoop.gridBounds` is a `Rect` from (0,0) to
-  `(14,9) * cellSize` (+0.1 slack), used for bounds checks.
+  `(10,7) * cellSize` (+0.1 slack), used for bounds checks.
 - Conversions in `GridSystem`: `GetNearestGridCell(Vector3)` snaps world → cell-center world pos
   (y=0); `ConvertToGridCoords(Vector3)` → integer `Vector2Int`; `GameLoop.gridCoordToWorld` inverse.
-- **Walls:** `GameLoop.wallLayout` is a static `HashSet<Vector2Int>` of 18 sparse cover cells,
-  mirrored across column 7 and the map's horizontal center line. The layout breaks major
+- **Walls:** `GameLoop.wallLayout` is a static `HashSet<Vector2Int>` of 10 sparse cover cells,
+  point-symmetric (180°) about the board centre. The layout breaks major
   cross-map lanes and sightlines without sealing any region. Wall prefabs are
   network-spawned there at match start and block movement (client path validation), shooting
   line-of-sight (`Walls` physics layer), and grenade splash. Movement still treats each wall as a
@@ -193,7 +192,7 @@ now uses Smoke Screen.
   This lets a bullet-sized projectile diagonally peek one corner without weakening straight faces;
   the same physical corner tolerance applies to Grenade and Area Lock rays.
 - **Spawns:** production spawns are generated from `RosterRules.UnitsPerPlayer`, distributed across
-  the back rank with a two-column edge inset when space permits (blue row 0, red row 9).
+  the back rank with a two-column edge inset when space permits (blue row 0, red row 7).
   `GameLoop.TESTING = true` switches to compact mid-map anchors plus generated fallback cells so
   automated combat still starts immediately at any supported roster size.
 - Movement is 4-directional cell-to-cell; distances in unit stats are in **cells** (ranges are
@@ -361,7 +360,7 @@ Physics layers that matter: `BlueTeam`, `RedTeam`, `Walls`, `Grid`, `PathNode`, 
   The host alone sits waiting; the match auto-starts the moment client #2 connects.
 - **`GameLoop.TESTING` (compile-time const, currently `true`) changes:**
   1. Join flow: no Relay/join codes — Create Game = local host, Join Game = local client.
-  2. Character select skipped: complete five-unit rosters are auto-assigned in scenario-specific
+  2. Character select skipped: complete four-unit rosters are auto-assigned in scenario-specific
      orders and `Game` loads immediately at 2 connections.
   3. Spawns: mid-map, adjacent (combat from round 1) instead of opposite back ranks.
   4. Planning waits indefinitely for explicit `DevInput.SubmitPlans()` so automation is not

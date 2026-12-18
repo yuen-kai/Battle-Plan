@@ -144,11 +144,6 @@
     height: 26px;
 }
 
-/* Only a handset can turn its screen, so only a handset gets the button. */
-.home-rotate {
-    display: none;
-}
-
 /* ---------------------------------------------------------------- side rail */
 
 .home-side {
@@ -940,18 +935,13 @@
 
 /* ----------------------------------------------------------------- handheld
 
-   A phone is laid out against its short side in both orientations, so the chrome keeps one size
-   and only moves. The top bar holds the readouts and the two utility buttons either way. Upright,
-   the four destinations become a strip of icon tiles over a single dock row; on its side they
-   become a rail down the left edge and the dock a column on the right. Whatever is left between
-   them is the crew's, and the controller tells the stage exactly what that is. */
+   A phone is laid out against its short side, held on its side. The top bar holds the readouts
+   and the settings button, the four destinations become a rail of icon tiles down the left edge,
+   and the dock a column in the bottom right corner. Whatever is left between them is the crew's,
+   and the controller tells the stage exactly what that is. */
 
 .handheld .title-scrim {
     display: none;
-}
-
-.handheld .home-scrim-bottom {
-    height: 40%;
 }
 
 .handheld .home-top {
@@ -1014,10 +1004,6 @@
     margin-top: 0;
 }
 
-.handheld .home-rotate {
-    display: flex;
-}
-
 .handheld .toybox-ui.title-screen .home-icon-button {
     width: var(--toy-target-phone);
     min-width: var(--toy-target-phone);
@@ -1039,7 +1025,6 @@
 }
 
 .handheld .toybox-ui.title-screen .home-side__action {
-    min-height: 76px;
     margin: 0;
     padding: 0;
     justify-content: center;
@@ -1063,12 +1048,6 @@
     margin: 0;
 }
 
-.handheld .home-bottom {
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
-}
-
 .handheld .home-bottom__spacer,
 .handheld .home-mode__detail {
     display: none;
@@ -1078,6 +1057,7 @@
     min-height: 76px;
     margin: 0;
     padding: 0 16px;
+    margin-bottom: var(--toy-space-sm);
 }
 
 .handheld .toybox-ui.title-screen .home-mode__icon {
@@ -1122,71 +1102,11 @@
     font-size: var(--toy-type-caption);
 }
 
-/* Upright: four tiles in one strip, and the mode picker shrunk to its marks beside Battle so the
-   two share one row. */
-.handheld-portrait .home-side {
-    top: auto;
-    left: 16px;
-    right: 16px;
-    bottom: 160px;
-    width: auto;
-    flex-direction: row;
-}
-
-.handheld-portrait .toybox-ui.title-screen .home-side__action,
-.handheld-portrait .toybox-ui.title-screen .home-side__action:hover,
-.handheld-portrait .toybox-ui.title-screen .home-side__action:focus,
-.handheld-portrait .toybox-ui.title-screen .home-side__action:active {
-    width: auto;
-    flex-grow: 1;
-    flex-basis: 0;
-    border-left-width: 0;
-    border-right-width: var(--toy-stroke-thin);
-    border-bottom-width: var(--toy-accent-rule);
-    border-right-color: var(--toy-divider);
-}
-
-.handheld-portrait .toybox-ui.title-screen .home-side__action {
-    border-bottom-color: var(--toy-transparent);
-}
-
-.handheld-portrait .toybox-ui.title-screen .home-side__action:hover,
-.handheld-portrait .toybox-ui.title-screen .home-side__action:focus,
-.handheld-portrait .toybox-ui.title-screen .home-side__action:active {
-    border-bottom-color: var(--toy-primary);
-}
-
-.handheld-portrait .toybox-ui.title-screen #tutorial-button {
-    border-right-width: 0;
-}
-
-.handheld-portrait .home-dock {
-    width: auto;
-    flex-grow: 1;
-    flex-direction: row;
-    align-items: stretch;
-}
-
-.handheld-portrait .toybox-ui.title-screen .home-mode {
-    margin-right: var(--toy-space-sm);
-    justify-content: center;
-}
-
-.handheld-portrait .home-mode__copy {
-    display: none;
-}
-
-.handheld-portrait .toybox-ui.title-screen .home-battle {
-    flex-grow: 1;
-}
-
-/* On its side: a rail of tiles under the top bar and a dock column in the bottom right corner,
-   with the crew standing between them. */
-.handheld-landscape .home-scrim-bottom {
+.handheld .home-scrim-bottom {
     height: 34%;
 }
 
-.handheld-landscape .home-side {
+.handheld .home-side {
     top: 96px;
     left: 16px;
     right: auto;
@@ -1195,10 +1115,10 @@
     flex-direction: column;
 }
 
-.handheld-landscape .toybox-ui.title-screen .home-side__action,
-.handheld-landscape .toybox-ui.title-screen .home-side__action:hover,
-.handheld-landscape .toybox-ui.title-screen .home-side__action:focus,
-.handheld-landscape .toybox-ui.title-screen .home-side__action:active {
+.handheld .toybox-ui.title-screen .home-side__action,
+.handheld .toybox-ui.title-screen .home-side__action:hover,
+.handheld .toybox-ui.title-screen .home-side__action:focus,
+.handheld .toybox-ui.title-screen .home-side__action:active {
     width: 100%;
     min-height: 80px;
     border-right-width: 0;
@@ -1207,59 +1127,55 @@
     border-bottom-color: var(--toy-divider);
 }
 
-.handheld-landscape .toybox-ui.title-screen #tutorial-button {
+.handheld .toybox-ui.title-screen #tutorial-button {
     border-bottom-width: 0;
 }
 
-.handheld-landscape .home-bottom {
+.handheld .home-bottom {
     left: auto;
     right: 16px;
     bottom: 12px;
 }
 
-.handheld-landscape .home-dock {
+.handheld .home-dock {
     width: 320px;
     flex-direction: column;
 }
 
-.handheld-landscape .toybox-ui.title-screen .home-mode {
-    margin-bottom: var(--toy-space-sm);
-}
-
 /* The settings panel turns its two groups into two columns, which keeps every row on screen at
    600 units tall. */
-.handheld-landscape .toybox-ui.title-screen .settings-panel {
+.handheld .toybox-ui.title-screen .settings-panel {
     width: 1080px;
 }
 
-.handheld-landscape .title-screen .settings-scroll .unity-scroll-view__content-container {
+.handheld .title-screen .settings-scroll .unity-scroll-view__content-container {
     flex-direction: row;
     align-items: flex-start;
 }
 
-.handheld-landscape .title-screen .settings-group {
+.handheld .title-screen .settings-group {
     flex-grow: 1;
     flex-basis: 0;
     min-width: 0;
 }
 
-.handheld-landscape .title-screen .settings-group--last {
+.handheld .title-screen .settings-group--last {
     margin-left: var(--toy-space-xl);
 }
 
-.handheld-landscape .title-screen .settings-group--last .settings-section-label {
+.handheld .title-screen .settings-group--last .settings-section-label {
     margin-top: 0;
 }
 
-.handheld-landscape .toybox-ui .home-mode-panel {
+.handheld .toybox-ui .home-mode-panel {
     width: 960px;
 }
 
-.handheld-landscape .home-mode-options {
+.handheld .home-mode-options {
     flex-direction: row;
 }
 
-.handheld-landscape .toybox-ui .home-mode-option {
+.handheld .toybox-ui .home-mode-option {
     flex-grow: 1;
     flex-basis: 0;
     min-width: 0;
@@ -1270,45 +1186,45 @@
     padding: 14px 16px;
 }
 
-.handheld-landscape .toybox-ui #mode-escort {
+.handheld .toybox-ui #mode-escort {
     margin-right: 0;
 }
 
-.handheld-landscape .toybox-ui .home-mode-option .toy-icon {
+.handheld .toybox-ui .home-mode-option .toy-icon {
     margin: 0 0 var(--toy-space-sm) 0;
 }
 
-.handheld-landscape .home-mode-option__copy {
+.handheld .home-mode-option__copy {
     width: 100%;
 }
 
-.handheld-landscape .home-mode-option__name,
-.handheld-landscape .home-mode-option__detail {
+.handheld .home-mode-option__name,
+.handheld .home-mode-option__detail {
     white-space: normal;
 }
 
-.handheld-landscape .home-slot__portrait {
+.handheld .home-slot__portrait {
     height: 72px;
 }
 
-.handheld-landscape .home-crew-roster-scroll {
+.handheld .home-crew-roster-scroll {
     max-height: 220px;
 }
 
-.handheld-landscape .home-unlock__card {
+.handheld .home-unlock__card {
     width: 168px;
     height: 196px;
 }
 
-.handheld-landscape .home-unlock__name {
+.handheld .home-unlock__name {
     margin-top: var(--toy-space-md);
     font-size: 46px;
 }
 
-.handheld-landscape .toybox-ui .home-unlock__eyebrow {
+.handheld .toybox-ui .home-unlock__eyebrow {
     margin-bottom: var(--toy-space-md);
 }
 
-.handheld-landscape .toybox-ui .home-unlock__continue {
+.handheld .toybox-ui .home-unlock__continue {
     margin-top: var(--toy-space-lg);
 }

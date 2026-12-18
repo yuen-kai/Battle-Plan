@@ -19,6 +19,12 @@ public class UnitOverlapEditModeTests
 {
     private readonly List<GameObject> spawnedObjects = new();
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
     [TearDown]
     public void TearDown()
     {
@@ -28,6 +34,7 @@ public class UnitOverlapEditModeTests
                 UnityEngine.Object.DestroyImmediate(spawned);
         }
         spawnedObjects.Clear();
+        MatchOptions.Reset();
     }
 
     // === Planning: routes are trimmed until every one of them ends somewhere different ===

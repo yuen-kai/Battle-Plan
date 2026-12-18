@@ -24,36 +24,6 @@ public class GridSystem : MonoBehaviour
     private GameObject cellPrefab; // Public variable for the GameObject prefab
     public static float CellSize => GameLoop.cellSize; // Size of each grid cell
 
-    [SerializeField]
-    private int gridWidth = 15; // Width of the grid
-
-    [SerializeField]
-    private int gridHeight = 10; // Height of the grid
-    GameObject[,] gridArray; // 2D array to hold grid cells
-
-    // Start is called before the first frame update
-    // void Start()
-    // {
-    //     cellSize = cellPrefab.GetComponent<Renderer>().bounds.size.x; // Set cellSize to the width of the cellPrefab
-    //     CreateGrid();
-    // }
-
-    // void CreateGrid()
-    // {
-    //     gridArray = new GameObject[gridWidth, gridHeight];
-    //     GameObject gridParent = new("GridCells"); // Create a parent GameObject for the grid cells
-    //     for (int x = 0; x < gridWidth; x++)
-    //     {
-    //         for (int z = 0; z < gridHeight; z++)
-    //         {
-    //             Vector3 position = new(x * cellSize, 0, z * cellSize);
-    //             GameObject cell = Instantiate(cellPrefab, position, Quaternion.identity); // Instantiate the prefab
-    //             cell.transform.parent = gridParent.transform; // Set the parent of the cell to the gridParent
-    //             gridArray[x, z] = cell; // Store the cell in the grid array
-    //         }
-    //     }
-    // }
-
     /// <summary>
     /// Draws the Manhattan diamond of cells within <paramref name="dist"/> of a position. Aiming an
     /// ability that only uses its square as a direction has no use for the caster's own cell, so
@@ -82,7 +52,7 @@ public class GridSystem : MonoBehaviour
                     currentPos.x + j * cellSize,
                     currentPos.z + i * cellSize
                 );
-                if (IsWorldPointOnBoard(overlayCellPos))
+                if (GameLoop.gridBounds.Contains(overlayCellPos))
                 {
                     GameObject overlayCell = Instantiate(
                         overlayPrefab,
@@ -115,7 +85,7 @@ public class GridSystem : MonoBehaviour
                     currentPos.x + columnOffset * CellSize,
                     currentPos.z + rowOffset * CellSize
                 );
-                if (!IsWorldPointOnBoard(overlayCellPos))
+                if (!GameLoop.gridBounds.Contains(overlayCellPos))
                     continue;
 
                 GameObject overlayCell = Instantiate(
@@ -256,16 +226,8 @@ public class GridSystem : MonoBehaviour
 
     public static bool IsCellInBounds(Vector2Int cell)
     {
-        return cell.x >= 0
-            && cell.x < ColumnCount
-            && cell.y >= 0
-            && cell.y < RowCount
-            && MapCatalog.Active.IsPlayable(cell);
+        return cell.x >= 0 && cell.x < ColumnCount && cell.y >= 0 && cell.y < RowCount;
     }
-
-    public static bool IsWorldPointOnBoard(Vector2 point) =>
-        GameLoop.gridBounds.Contains(point)
-        && IsCellInBounds(ConvertToGridCoords(new Vector3(point.x, 0f, point.y)));
 
     /// <summary>
     /// Returns a square footprint in deterministic row-major order (bottom row to top row,

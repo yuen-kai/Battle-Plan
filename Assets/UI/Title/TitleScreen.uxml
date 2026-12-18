@@ -34,9 +34,6 @@
                 <ui:Label name="bucks-count" text="0" class="toy-currency__value home-bucks__count" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement class="home-top__spacer" picking-mode="Ignore" />
-            <ui:Button name="rotate-button" class="button home-icon-button home-rotate" tooltip="Rotate screen">
-                <ui:VisualElement class="toy-icon toy-icon--rotate" picking-mode="Ignore" />
-            </ui:Button>
             <ui:Button name="settings-button" class="button home-icon-button" tooltip="Settings">
                 <ui:VisualElement class="toy-icon toy-icon--settings" picking-mode="Ignore" />
             </ui:Button>
@@ -111,15 +108,6 @@
                         <ui:VisualElement class="setting-row setting-row--single">
                             <ui:Label text="Quality" class="setting-row__label" picking-mode="Ignore" />
                             <ui:DropdownField name="quality-dropdown" class="quality-dropdown setting-row__control" />
-                        </ui:VisualElement>
-                        <ui:VisualElement class="setting-row setting-row--single setting-row--handheld">
-                            <ui:VisualElement class="setting-row__label setting-row__icon" picking-mode="Ignore">
-                                <ui:VisualElement class="toy-icon toy-icon--rotate" picking-mode="Ignore" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="setting-row__control setting-choice">
-                                <ui:Button name="orientation-portrait-button" text="Portrait" class="button setting-choice__option" />
-                                <ui:Button name="orientation-landscape-button" text="Landscape" class="button setting-choice__option setting-choice__option--last" />
-                            </ui:VisualElement>
                         </ui:VisualElement>
                         <ui:Button name="settings-credits-button" class="button setting-link setting-row--handheld">
                             <ui:VisualElement class="toy-icon toy-icon--credits" picking-mode="Ignore" />

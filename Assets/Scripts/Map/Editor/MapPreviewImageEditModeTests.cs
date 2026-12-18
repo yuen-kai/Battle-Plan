@@ -31,7 +31,7 @@ public class MapPreviewImageEditModeTests
     [TestCaseSource(nameof(HillLessModes))]
     public void ModesWithoutAHillPaintNoPad(GameMode gameMode)
     {
-        using PreviewPixels pixels = new(MapCatalog.Concourse, gameMode);
+        using PreviewPixels pixels = new(MapCatalog.ConcourseCompact, gameMode);
 
         Assert.That(
             pixels.CountMatching(HillPad),
@@ -43,7 +43,7 @@ public class MapPreviewImageEditModeTests
     [Test]
     public void KingOfTheHillPaintsThePad()
     {
-        using PreviewPixels pixels = new(MapCatalog.Concourse, GameMode.KingOfTheHill);
+        using PreviewPixels pixels = new(MapCatalog.ConcourseCompact, GameMode.KingOfTheHill);
 
         Assert.That(pixels.CountMatching(HillPad), Is.GreaterThan(0));
     }
@@ -55,7 +55,7 @@ public class MapPreviewImageEditModeTests
     [Test]
     public void EscortDrawsMarkersOnTheEscortDeployment()
     {
-        foreach (MapDefinition map in MapCatalog.All)
+        foreach (MapDefinition map in MapCatalog.All.Append(TestBoards.Concourse))
         {
             // Deployment is asked of the live board, so the board being previewed has to be the
             // live one while the expected layout is worked out.
@@ -111,7 +111,7 @@ public class MapPreviewImageEditModeTests
     [Test]
     public void EscortPaintsTheExtractionZoneOfWhoeverIsEscorting()
     {
-        foreach (MapDefinition map in MapCatalog.All)
+        foreach (MapDefinition map in MapCatalog.All.Append(TestBoards.Concourse))
         {
             MapCatalog.SetActive(map);
             using PreviewPixels pixels = new(map, GameMode.EscortThePresident);
@@ -206,7 +206,7 @@ public class MapPreviewImageEditModeTests
 
         foreach (GameMode gameMode in System.Enum.GetValues(typeof(GameMode)).Cast<GameMode>())
         {
-            using PreviewPixels pixels = new(MapCatalog.Bastion, gameMode);
+            using PreviewPixels pixels = new(TestBoards.Concourse, gameMode);
         }
 
         Assert.That(MapCatalog.Active, Is.SameAs(activeBefore));

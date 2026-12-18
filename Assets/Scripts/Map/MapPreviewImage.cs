@@ -145,23 +145,19 @@ public static class MapPreviewImage
     {
         Dictionary<Vector2Int, Color32> objective = BuildObjectivePaint(map, gameMode);
 
-        // Cells are drawn inset, so the field underneath is what shows through as grid lines. A
-        // board smaller than the grid is drawn only across its playable cells.
-        RectInt playable = map.PlayableCells;
-        int boardLeft = BoardLeft + playable.xMin * CellSize;
-        int boardBottom = BoardBottom + playable.yMin * CellSize;
+        // Cells are drawn inset, so the field underneath is what shows through as grid lines.
         DrawRect(
             texture,
-            boardLeft,
-            boardBottom,
-            playable.width * CellSize,
-            playable.height * CellSize,
+            BoardLeft,
+            BoardBottom,
+            GridSystem.ColumnCount * CellSize,
+            GridSystem.RowCount * CellSize,
             GridLine
         );
 
-        for (int row = playable.yMin; row < playable.yMax; row++)
+        for (int row = 0; row < GridSystem.RowCount; row++)
         {
-            for (int column = playable.xMin; column < playable.xMax; column++)
+            for (int column = 0; column < GridSystem.ColumnCount; column++)
             {
                 Vector2Int cell = new(column, row);
                 DrawRect(
@@ -187,12 +183,12 @@ public static class MapPreviewImage
         // chrome; the table also gives the bright plate something to end on before the dark margin.
         // Six pixels because the thumbnail is shown at roughly 0.29 scale and four would land under
         // a pixel.
-        int boardWidth = playable.width * CellSize;
-        int boardHeight = playable.height * CellSize;
-        DrawRect(texture, boardLeft - 6, boardBottom - 6, boardWidth + 12, 6, TableRim);
-        DrawRect(texture, boardLeft - 6, boardBottom + boardHeight, boardWidth + 12, 6, TableRim);
-        DrawRect(texture, boardLeft - 6, boardBottom, 6, boardHeight, TableRim);
-        DrawRect(texture, boardLeft + boardWidth, boardBottom, 6, boardHeight, TableRim);
+        int boardWidth = GridSystem.ColumnCount * CellSize;
+        int boardHeight = GridSystem.RowCount * CellSize;
+        DrawRect(texture, BoardLeft - 6, BoardBottom - 6, boardWidth + 12, 6, TableRim);
+        DrawRect(texture, BoardLeft - 6, BoardBottom + boardHeight, boardWidth + 12, 6, TableRim);
+        DrawRect(texture, BoardLeft - 6, BoardBottom, 6, boardHeight, TableRim);
+        DrawRect(texture, BoardLeft + boardWidth, BoardBottom, 6, boardHeight, TableRim);
     }
 
     /// <summary>

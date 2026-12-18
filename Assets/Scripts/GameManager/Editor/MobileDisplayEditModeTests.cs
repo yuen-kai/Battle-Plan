@@ -182,32 +182,4 @@ public class MobileDisplayEditModeTests
 
         Assert.That(insets, Is.EqualTo(Vector4.zero));
     }
-
-    [Test]
-    public void OrientationClass_GivesADesktopNeitherOrientation()
-    {
-        Assert.That(
-            MobileDisplay.OrientationClass(DeviceType.Desktop, new Vector2Int(1920, 1080)),
-            Is.Null
-        );
-    }
-
-    [Test]
-    public void OrientationClass_FollowsTheShapeOfAPhoneScreen()
-    {
-        Assert.That(
-            MobileDisplay.OrientationClass(DeviceType.Handheld, new Vector2Int(1170, 2532)),
-            Is.EqualTo(MobileDisplay.PortraitClass)
-        );
-        Assert.That(
-            MobileDisplay.OrientationClass(DeviceType.Handheld, new Vector2Int(2532, 1170)),
-            Is.EqualTo(MobileDisplay.LandscapeClass)
-        );
-    }
-
-    [Test]
-    public void IsLandscapeShape_TreatsASquareScreenAsPortrait()
-    {
-        Assert.That(MobileDisplay.IsLandscapeShape(new Vector2Int(1000, 1000)), Is.False);
-    }
 }

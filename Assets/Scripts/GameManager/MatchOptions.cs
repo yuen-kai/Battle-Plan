@@ -32,7 +32,7 @@ public struct MatchOptions : INetworkSerializable, IEquatable<MatchOptions>
             gameMode = GameMode.Elimination,
             opponentType = OpponentType.Player,
             fogOfWar = true,
-            mapId = MapId.Concourse,
+            mapId = MapId.ConcourseCompact,
         };
 
     public static MatchOptions Current => current;

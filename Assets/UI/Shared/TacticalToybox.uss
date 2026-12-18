@@ -302,10 +302,6 @@
     background-image: url("project://database/Assets/UI/Shared/Icons/settings.svg");
 }
 
-.toybox-ui .toy-icon--rotate {
-    background-image: url("project://database/Assets/UI/Shared/Icons/rotate.svg");
-}
-
 .toybox-ui .toy-icon--credits {
     background-image: url("project://database/Assets/UI/Shared/Icons/credits.svg");
 }

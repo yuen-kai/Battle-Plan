@@ -25,17 +25,12 @@ public static class UIThemeCapture
 {
     private const string DesktopDirectory = "Captures/OverwatchPass";
     private const string IPhoneDirectory = "Captures/iPhone";
-    private const string IPhoneLandscapeDirectory = "Captures/iPhoneLandscape";
 
-    // An iPhone 13 held upright and on its side: its native pixels, its reported density, and the
-    // edges its camera housing and home indicator take out of the safe area, left/top/right/bottom.
-    private static readonly Vector2Int IPhonePortraitScreen = new(1170, 2532);
-    private static readonly Vector2Int IPhoneLandscapeScreen = new(2532, 1170);
+    // An iPhone 13 held on its side: its native pixels, its reported density, and the edges its
+    // camera housing and home indicator take out of the safe area, left/top/right/bottom.
+    private static readonly Vector2Int IPhoneScreen = new(2532, 1170);
     private const float IPhoneDpi = 460f;
-    private static readonly Vector4 IPhonePortraitInsets = new(0f, 141f, 0f, 102f);
-    private static readonly Vector4 IPhoneLandscapeInsets = new(141f, 0f, 141f, 63f);
-    private static Vector2Int IPhoneScreen = IPhonePortraitScreen;
-    private static Vector4 IPhoneSafeAreaInsets = IPhonePortraitInsets;
+    private static readonly Vector4 IPhoneSafeAreaInsets = new(141f, 0f, 141f, 63f);
 
     private static string OutputDirectory = DesktopDirectory;
     private static int Width = 1920;
@@ -139,12 +134,6 @@ public static class UIThemeCapture
         CaptureIPhone(null);
     }
 
-    [MenuItem("Battle Plan/Capture UI Theme Screenshots (iPhone Landscape)")]
-    public static void CaptureAllIPhoneLandscape()
-    {
-        CaptureIPhoneLandscape(null);
-    }
-
     /// <summary>One shot by name, so iterating on a single screen costs one scene load.</summary>
     public static void Capture(string shotName)
     {
@@ -160,19 +149,10 @@ public static class UIThemeCapture
         Run(shotName, true);
     }
 
-    public static void CaptureIPhoneLandscape(string shotName)
-    {
-        Run(shotName, true, true);
-    }
-
-    private static void Run(string shotName, bool asIPhone, bool landscape = false)
+    private static void Run(string shotName, bool asIPhone)
     {
         handheld = asIPhone;
-        IPhoneScreen = landscape ? IPhoneLandscapeScreen : IPhonePortraitScreen;
-        IPhoneSafeAreaInsets = landscape ? IPhoneLandscapeInsets : IPhonePortraitInsets;
-        OutputDirectory = asIPhone
-            ? landscape ? IPhoneLandscapeDirectory : IPhoneDirectory
-            : DesktopDirectory;
+        OutputDirectory = asIPhone ? IPhoneDirectory : DesktopDirectory;
         Width = asIPhone ? IPhoneScreen.x : 1920;
         Height = asIPhone ? IPhoneScreen.y : 1080;
         Directory.CreateDirectory(OutputDirectory);
@@ -337,7 +317,6 @@ public static class UIThemeCapture
         Vector2Int panel = HandheldPanel();
         capturePanel.referenceResolution = panel;
         root.AddToClassList(MobileDisplay.HandheldClass);
-        root.AddToClassList(panel.x > panel.y ? MobileDisplay.LandscapeClass : MobileDisplay.PortraitClass);
         MobileDisplay.ApplyBreakpoints(root, panel.x, panel.y, root.Q("hud-dock") != null);
     }
 
@@ -349,7 +328,7 @@ public static class UIThemeCapture
     {
         ForceRender();
         Vector4 insets = IPhoneSafeAreaInsets * (HandheldPanel().x / (float)IPhoneScreen.x);
-        if (root.Q("hud-dock") != null && root.ClassListContains(MobileDisplay.LandscapeClass))
+        if (root.Q("hud-dock") != null)
         {
             Margin(root.Q("hud-dock-row"), 0f, insets.y, insets.z, insets.w);
             Margin(root.Q("enemy-unit-cards"), insets.x, insets.y, 0f, 0f);
@@ -365,16 +344,6 @@ public static class UIThemeCapture
                 if (overlay != null)
                     overlay.style.width = boardWidth;
             }
-            return;
-        }
-
-        if (root.Q("hud-dock") != null)
-        {
-            Margin(root.Q("hud-dock-row"), insets.x, 0f, insets.z, insets.w);
-            Margin(root.Q("enemy-unit-cards"), insets.x, insets.y, insets.z, 0f);
-            VisualElement hudTop = root.Q("hud-top");
-            if (hudTop != null && hudTop.resolvedStyle.position == Position.Absolute)
-                Margin(hudTop, insets.x, insets.y, insets.z, 0f);
             return;
         }
 

@@ -7,22 +7,17 @@ using UnityEngine.UIElements;
 /// Fits the shared UI panel to the device it is running on.
 /// <para>
 /// A desktop panel is measured against its authored 1920x1080 reference. A phone is instead given
-/// a panel whose short side is fixed, in either orientation, so the same layout comes out the same on every phone whatever its
+/// a panel whose short side is fixed, so the same layout comes out the same on every phone whatever its
 /// pixel count, density or browser: a native build, a mobile web page that only reports CSS pixels
 /// and the Editor driving Unity Remote all land on one canvas. A tablet is measured by density.
 /// Every handheld panel carries the <c>handheld</c> class, which is where the stylesheets give
-/// text and touch targets their phone sizes, plus one of <c>handheld-portrait</c> or
-/// <c>handheld-landscape</c> for the shape the screen actually has. Registered screens are also
-/// told how much of each edge a display cutout or a home indicator covers, in panel units, so
-/// their content can stay clear of it.
+/// the landscape phone layout its sizes. Registered screens are also told how much of each edge a
+/// display cutout or a home indicator covers, in panel units, so their content can stay clear of it.
 /// </para>
 /// </summary>
 public static class MobileDisplay
 {
     public const string HandheldClass = "handheld";
-    public const string PortraitClass = "handheld-portrait";
-    public const string LandscapeClass = "handheld-landscape";
-    public const string LandscapePreferenceKey = "BattlePlan.Display.Landscape";
 
     /// <summary>The short side every phone is laid out in, roughly 0.65pt per unit.</summary>
     public const float PhonePanelShortSide = 600f;
@@ -48,58 +43,10 @@ public static class MobileDisplay
     public static bool EditorSimulateHandheld;
 #endif
 
-    /// <summary>Raised once every registered screen has been re-fitted to a flip between portrait and landscape.</summary>
-    public static event Action LayoutChanged;
-
     public static bool IsHandheldDevice(DeviceType deviceType) =>
         deviceType == DeviceType.Handheld;
 
     public static bool IsHandheld => IsHandheldDevice(CurrentDeviceType(out _));
-
-    public static bool IsLandscapeShape(Vector2Int screenPixels) => screenPixels.x > screenPixels.y;
-
-    /// <summary>
-    /// What layout and the board camera follow: the shape the screen has now, not the preference,
-    /// which only asks the device to rotate.
-    /// </summary>
-    public static bool IsLandscapeLayout =>
-        IsHandheld && IsLandscapeShape(new Vector2Int(Screen.width, Screen.height));
-
-    public static string OrientationClass(DeviceType deviceType, Vector2Int screenPixels)
-    {
-        if (!IsHandheldDevice(deviceType))
-            return null;
-        return IsLandscapeShape(screenPixels) ? LandscapeClass : PortraitClass;
-    }
-
-    public static bool PrefersLandscape => PlayerPrefs.GetInt(LandscapePreferenceKey, 0) != 0;
-
-    public static void ToggleOrientation()
-    {
-        bool landscape = !PrefersLandscape;
-        PlayerPrefs.SetInt(LandscapePreferenceKey, landscape ? 1 : 0);
-        PlayerPrefs.Save();
-        LockOrientation(landscape);
-    }
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void ApplySavedOrientation()
-    {
-        if (IsHandheld)
-            LockOrientation(PrefersLandscape);
-    }
-
-    /// <summary>The Game view cannot rotate, so in the Editor the preference is only stored.</summary>
-    private static void LockOrientation(bool landscape)
-    {
-#if !UNITY_EDITOR
-        Screen.autorotateToPortrait = !landscape;
-        Screen.autorotateToPortraitUpsideDown = false;
-        Screen.autorotateToLandscapeLeft = landscape;
-        Screen.autorotateToLandscapeRight = landscape;
-        Screen.orientation = landscape ? ScreenOrientation.LandscapeLeft : ScreenOrientation.Portrait;
-#endif
-    }
 
     public static float HandheldPanelScale(float screenDpi)
     {
@@ -241,7 +188,6 @@ public static class MobileDisplay
         authoredReferences.Clear();
         driver = null;
         restoreHooked = false;
-        LayoutChanged = null;
     }
 
     private static Registration Find(UIDocument document)
@@ -273,13 +219,7 @@ public static class MobileDisplay
             return;
 
         DeviceType deviceType = CurrentDeviceType(out float screenDpi);
-        string orientationClass = OrientationClass(
-            deviceType,
-            new Vector2Int(Screen.width, Screen.height)
-        );
         root.EnableInClassList(HandheldClass, IsHandheldDevice(deviceType));
-        root.EnableInClassList(PortraitClass, orientationClass == PortraitClass);
-        root.EnableInClassList(LandscapeClass, orientationClass == LandscapeClass);
         ApplyPanelScale(document.panelSettings, deviceType, screenDpi);
 
         Vector4 insets = PanelInsets(root.panel);
@@ -419,8 +359,7 @@ public static class MobileDisplay
     }
 
     /// <summary>
-    /// Re-fits every registered screen when the display resizes or rotates, or Unity Remote connects,
-    /// and announces a flip between portrait and landscape once it has.
+    /// Re-fits every registered screen when the display resizes or rotates, or Unity Remote connects.
     /// </summary>
     private sealed class Driver : MonoBehaviour
     {
@@ -428,12 +367,6 @@ public static class MobileDisplay
         private Rect safeArea;
         private ScreenOrientation orientation;
         private DeviceType deviceType;
-        private bool landscapeLayout;
-
-        private void Awake()
-        {
-            landscapeLayout = IsLandscapeLayout;
-        }
 
         private void Update()
         {
@@ -452,12 +385,6 @@ public static class MobileDisplay
             orientation = Screen.orientation;
             deviceType = currentType;
             ApplyAll();
-
-            bool landscape = IsHandheldDevice(currentType) && IsLandscapeShape(pixels);
-            if (landscape == landscapeLayout)
-                return;
-            landscapeLayout = landscape;
-            LayoutChanged?.Invoke();
         }
     }
 }

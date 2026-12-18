@@ -11,6 +11,18 @@ public class CombatBalanceEditModeTests
     private const float FloatTolerance = 0.001f;
     private const string UnitStatsRoot = "Assets/UnitStats/";
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
+    [TearDown]
+    public void RestoreTheShippedBoard()
+    {
+        MatchOptions.Reset();
+    }
+
     [Test]
     public void UnitAssets_MatchAccuracyAdjustedDamageProfile()
     {

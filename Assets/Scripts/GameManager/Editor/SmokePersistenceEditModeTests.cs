@@ -23,6 +23,7 @@ public class SmokePersistenceEditModeTests
     public void SetUp()
     {
         MatchOptions.Reset();
+        MapCatalog.SetActive(TestBoards.Concourse);
         GameLoop.ResetMatchState();
     }
 

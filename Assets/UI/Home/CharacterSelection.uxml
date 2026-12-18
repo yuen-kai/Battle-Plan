@@ -28,7 +28,7 @@
                     <ui:VisualElement class="match-rail">
                         <ui:Label text="The match" class="section-label match-rail__label" picking-mode="Ignore" />
                         <ui:VisualElement name="map-preview" class="map-preview" picking-mode="Ignore" />
-                        <ui:Label name="map-caption" text="Concourse · 15 × 10" class="map-caption" picking-mode="Ignore" />
+                        <ui:Label name="map-caption" text="Concourse Compact · 11 × 8" class="map-caption" picking-mode="Ignore" />
                         <ui:VisualElement class="match-summary" picking-mode="Ignore">
                             <ui:VisualElement class="summary-row" picking-mode="Ignore">
                                 <ui:Label text="Mode" class="summary-row__key" picking-mode="Ignore" />

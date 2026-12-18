@@ -915,8 +915,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
     private void UpdateMapPanel(MapDefinition map, GameMode gameMode)
     {
         if (mapCaption != null)
-            mapCaption.text =
-                $"{map.DisplayName} · {map.PlayableCells.width} × {map.PlayableCells.height}";
+            mapCaption.text = $"{map.DisplayName} · {map.ColumnCount} × {map.RowCount}";
 
         if (mapPreview == null || (map == shownMap && gameMode == shownGameMode))
             return;
@@ -996,8 +995,8 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
     /// <summary>
     /// The posed crews in this scene are placed for the desktop camera. On a phone the stage hole
-    /// moves — a band over the console upright, a column beside it on its side — so the camera is
-    /// given a lens that frames them inside whatever the hole covers.
+    /// is a column beside the console, so the camera is given a lens that frames them inside
+    /// whatever the hole covers.
     /// </summary>
     private void FrameStage()
     {

@@ -21,6 +21,7 @@ public class ShatterLeapEditModeTests
     [SetUp]
     public void SetUp()
     {
+        MapCatalog.SetActive(TestBoards.Concourse);
         networkManagerHost = new GameObject("ShatterLeapEditModeTestsNetworkManager");
         NetworkManager manager = networkManagerHost.AddComponent<NetworkManager>();
         SetSingleton(manager);
@@ -38,6 +39,7 @@ public class ShatterLeapEditModeTests
 
         SetSingleton(null);
         Object.DestroyImmediate(networkManagerHost);
+        MatchOptions.Reset();
     }
 
     [Test]

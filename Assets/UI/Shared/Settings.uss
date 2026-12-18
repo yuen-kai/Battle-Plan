@@ -115,35 +115,13 @@
     -unity-background-image-tint-color: var(--toy-primary-hover);
 }
 
-/* Rows only a phone shows: the screen's orientation, and the credits link that leaves the home
-   screen's crowded bottom edge for here. */
+/* Only a phone shows the credits link here, having left the home screen's crowded bottom edge. */
 .setting-row--handheld {
     display: none;
 }
 
 .handheld .setting-row--handheld {
     display: flex;
-}
-
-.toybox-ui .setting-row__icon .toy-icon {
-    margin-right: 0;
-}
-
-.setting-choice {
-    flex-direction: row;
-}
-
-.toybox-ui .setting-choice__option {
-    flex-grow: 1;
-    flex-basis: 0;
-    min-width: 0;
-    margin: 0;
-    justify-content: center;
-    -unity-text-align: middle-center;
-}
-
-.toybox-ui .setting-choice__option--last {
-    margin-left: var(--toy-space-xs);
 }
 
 .toybox-ui .setting-link {

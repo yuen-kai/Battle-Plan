@@ -308,7 +308,7 @@ public sealed class BoardCameraController : MonoBehaviour
         Vector3 focus = centreRay.GetPoint(distance);
         Vector2 clamped = ClampFocusToBoard(
             new Vector2(focus.x, focus.z),
-            GameLoop.PlayableBounds,
+            GameLoop.gridBounds,
             GameLoop.cellSize * PanBoundsPaddingInCells
         );
         view.position += new Vector3(clamped.x - focus.x, 0f, clamped.y - focus.z);
@@ -336,8 +336,6 @@ public sealed class BoardCameraController : MonoBehaviour
     /// <paramref name="contentInset"/>, sits inside its view with <paramref name="margin"/> left on every side, balanced top to bottom.
     /// Derived from the view itself rather than authored, so anything that changes how much screen
     /// the board gets — a taller dock, a breakpoint, a different aspect — reframes it for free.
-    /// <paramref name="fitWidthOnly"/> fits the footprint across the view and lets its depth run off
-    /// the top and bottom, aimed at its centre.
     /// </summary>
     public static Vector3 FrameBoard(
         Rect footprint,
@@ -346,8 +344,7 @@ public sealed class BoardCameraController : MonoBehaviour
         float aspect,
         float margin,
         float contentHeight = 0f,
-        float contentInset = 0f,
-        bool fitWidthOnly = false
+        float contentInset = 0f
     )
     {
         Vector3 forward = rotation * Vector3.forward;
@@ -381,45 +378,9 @@ public sealed class BoardCameraController : MonoBehaviour
             }
         }
 
-        if (fitWidthOnly)
-            return centre - forward * across;
-
         float distance = Mathf.Max((above + below) * 0.5f, across);
         float lift = halfTanVertical * (above - below) * 0.5f;
         return centre - forward * distance + up * lift;
-    }
-
-    /// <summary>
-    /// Slides a camera along the board, keeping its height, until the bottom of its view meets the
-    /// footprint's near edge, so a board too deep to show whole opens on the viewer's own end.
-    /// </summary>
-    public static Vector3 AnchorNearEdge(
-        Vector3 position,
-        Quaternion rotation,
-        float verticalFovDegrees,
-        Rect footprint
-    )
-    {
-        Vector3 bottomRay = rotation
-            * new Vector3(0f, -Mathf.Tan(verticalFovDegrees * 0.5f * Mathf.Deg2Rad), 1f);
-        if (bottomRay.y >= -0.0001f)
-            return position;
-
-        Vector3 groundForward = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up);
-        if (groundForward.sqrMagnitude <= 0.000001f)
-            return position;
-        groundForward.Normalize();
-
-        Vector3 nearHit = position + bottomRay * ((BoardPlaneHeight - position.y) / bottomRay.y);
-        Vector3 centre = new(footprint.center.x, BoardPlaneHeight, footprint.center.y);
-        float halfDepth =
-            0.5f
-            * (
-                Mathf.Abs(groundForward.x) * footprint.width
-                + Mathf.Abs(groundForward.z) * footprint.height
-            );
-        float shift = -halfDepth - Vector3.Dot(nearHit - centre, groundForward);
-        return position + groundForward * shift;
     }
 
     public static Vector2 ClampFocusToBoard(Vector2 focus, Rect boardBounds, float padding)

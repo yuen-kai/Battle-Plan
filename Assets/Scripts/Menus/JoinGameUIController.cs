@@ -451,9 +451,7 @@ public class JoinGameUIController : MonoBehaviour
             gameMode = PlayerProfile.GameMode,
             opponentType = OpponentType.Player,
             fogOfWar = PlayerProfile.FogOfWar,
-            mapId = MapCatalog.IsAccessible(MatchOptions.Current.mapId)
-                ? MatchOptions.Current.mapId
-                : MapCatalog.Accessible[0].Id,
+            mapId = MatchOptions.Current.mapId,
         }.Sanitized();
 
         eliminationButton?.SetEnabled(true);
@@ -510,8 +508,8 @@ public class JoinGameUIController : MonoBehaviour
     }
 
     /// <summary>
-    /// Built from <see cref="MapCatalog.Accessible"/> rather than authored in UXML, so listing a board
-    /// there is the only step needed to make it pickable.
+    /// Built from <see cref="MapCatalog.All"/> rather than authored in UXML, so adding a board to
+    /// the catalog is the only step needed to make it playable.
     /// </summary>
     private void BuildMapOptions()
     {
@@ -520,7 +518,7 @@ public class JoinGameUIController : MonoBehaviour
 
         mapRow.Clear();
         mapOptions.Clear();
-        foreach (MapDefinition map in MapCatalog.Accessible)
+        foreach (MapDefinition map in MapCatalog.All)
         {
             MapId mapId = map.Id;
             Button option = new(() => SetMap(mapId)) { text = map.DisplayName };

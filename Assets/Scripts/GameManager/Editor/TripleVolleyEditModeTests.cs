@@ -14,6 +14,12 @@ public class TripleVolleyEditModeTests
     private const float Tolerance = 0.001f;
     private readonly List<GameObject> spawnedObjects = new();
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
     [TearDown]
     public void TearDown()
     {
@@ -23,6 +29,7 @@ public class TripleVolleyEditModeTests
                 Object.DestroyImmediate(spawned);
         }
         spawnedObjects.Clear();
+        MatchOptions.Reset();
     }
 
     [Test]

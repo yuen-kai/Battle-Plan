@@ -302,7 +302,7 @@ public class UIToolkitAssetSmokeTests
         TemplateContainer tree = asset.Instantiate();
         Label caption = tree.Q<Label>(className: "map-caption");
         Assert.That(caption, Is.Not.Null);
-        Assert.That(caption.text, Does.Contain("15 × 10"));
+        Assert.That(caption.text, Does.Contain("11 × 8"));
         Assert.That(caption.text, Does.Not.Contain("9 × 10"));
         Assert.That(preview.width, Is.EqualTo(1080));
         Assert.That(preview.height, Is.EqualTo(720));

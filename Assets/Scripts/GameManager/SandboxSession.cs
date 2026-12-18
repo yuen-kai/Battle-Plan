@@ -53,15 +53,15 @@ public static class SandboxSession
     /// The rows the two crews open on: three cells apart, so every weapon on the board reaches
     /// across and there is still room to move, dash or drop an ability in between.
     /// </summary>
-    private const int HostRow = 3;
-    private const int OpponentRow = 6;
+    private const int HostRow = 2;
+    private const int OpponentRow = 5;
 
     /// <summary>
     /// Columns clear of cover on both of those rows, ordered so a growing crew spreads outward from
     /// the middle rather than hugging an edge. Checked against the live wall layout before use, so a
     /// board that disagrees falls back to a search instead of standing a unit inside a wall.
     /// </summary>
-    private static readonly int[] PreferredColumns = { 7, 6, 8, 4, 10 };
+    private static readonly int[] PreferredColumns = { 5, 4, 6, 2, 8 };
 
     private static readonly SandboxCrew[] crews = { new(), new() };
 
@@ -335,7 +335,7 @@ public static class SandboxSession
             gameMode = GameMode.Elimination,
             opponentType = OpponentType.AI,
             fogOfWar = FogOfWar,
-            mapId = MapId.Concourse,
+            mapId = MapId.ConcourseCompact,
         }.Sanitized();
     }
 

@@ -20,6 +20,7 @@ public class GameplayNetworkEditModeTests
     public void SetUp()
     {
         MatchOptions.Reset();
+        MapCatalog.SetActive(TestBoards.Concourse);
         GameLoop.ResetMatchState();
     }
 
@@ -1537,16 +1538,17 @@ public class GameplayNetworkEditModeTests
     }
 
     [Test]
-    public void ExpandedBoardLayout_IsSymmetricConnectedAndUsesFullWidth()
+    public void ShippedBoardLayout_IsSymmetricConnectedAndUsesFullWidth()
     {
-        Assert.That(GridSystem.ColumnCount, Is.EqualTo(15));
-        Assert.That(GridSystem.RowCount, Is.EqualTo(10));
-        Assert.That(GameLoop.wallLayout.Count, Is.EqualTo(18));
-        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(14, 9)), Is.True);
-        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(15, 9)), Is.False);
+        MapCatalog.SetActive(MapCatalog.ConcourseCompact);
+        Assert.That(GridSystem.ColumnCount, Is.EqualTo(11));
+        Assert.That(GridSystem.RowCount, Is.EqualTo(8));
+        Assert.That(GameLoop.wallLayout.Count, Is.EqualTo(10));
+        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(10, 7)), Is.True);
+        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(11, 7)), Is.False);
         Assert.That(
             GameLoop.gridBounds.width,
-            Is.EqualTo(14 * GameLoop.cellSize + 0.1f).Within(0.001f)
+            Is.EqualTo(10 * GameLoop.cellSize + 0.1f).Within(0.001f)
         );
 
         foreach (Vector2Int wall in GameLoop.wallLayout)
@@ -1573,30 +1575,31 @@ public class GameplayNetworkEditModeTests
             reachable.Count,
             Is.EqualTo(GridSystem.ColumnCount * GridSystem.RowCount - GameLoop.wallLayout.Count)
         );
-        Assert.That(GridSystem.FindPath(new Vector2Int(2, 0), new Vector2Int(12, 9)), Is.Not.Null);
+        Assert.That(GridSystem.FindPath(new Vector2Int(2, 0), new Vector2Int(8, 7)), Is.Not.Null);
     }
 
     [Test]
     public void KingOfTheHillCells_AreCentralSymmetricAndTraversable()
     {
+        MapCatalog.SetActive(MapCatalog.ConcourseCompact);
         HashSet<Vector2Int> expected = new()
         {
+            new Vector2Int(4, 2),
+            new Vector2Int(5, 2),
+            new Vector2Int(6, 2),
+            new Vector2Int(4, 3),
+            new Vector2Int(5, 3),
             new Vector2Int(6, 3),
-            new Vector2Int(7, 3),
-            new Vector2Int(8, 3),
+            new Vector2Int(4, 4),
+            new Vector2Int(5, 4),
             new Vector2Int(6, 4),
-            new Vector2Int(7, 4),
-            new Vector2Int(8, 4),
+            new Vector2Int(4, 5),
+            new Vector2Int(5, 5),
             new Vector2Int(6, 5),
-            new Vector2Int(7, 5),
-            new Vector2Int(8, 5),
-            new Vector2Int(6, 6),
-            new Vector2Int(7, 6),
-            new Vector2Int(8, 6),
         };
 
-        Assert.That(GridSystem.ColumnCount, Is.EqualTo(15));
-        Assert.That(GridSystem.RowCount, Is.EqualTo(10));
+        Assert.That(GridSystem.ColumnCount, Is.EqualTo(11));
+        Assert.That(GridSystem.RowCount, Is.EqualTo(8));
         Assert.That(GameLoop.gridBounds.xMin, Is.EqualTo(0f));
         Assert.That(
             GameLoop.gridBounds.xMax,
@@ -2206,65 +2209,69 @@ public class GameplayNetworkEditModeTests
             filledRoster.Take(shortPreference.Length).ToArray()
         );
 
-        int[] supportedTestCounts = new[] { 1, 3, RosterRules.UnitsPerPlayer, 7 }
-            .Distinct()
-            .ToArray();
-        foreach (int unitCount in supportedTestCounts)
+        foreach (MapDefinition board in new[] { MapCatalog.ConcourseCompact, TestBoards.Concourse })
         {
-            foreach (bool useDevLayout in new[] { false, true })
+            MapCatalog.SetActive(board);
+            int[] supportedTestCounts = new[] { 1, 3, RosterRules.UnitsPerPlayer, 7 }
+                .Distinct()
+                .ToArray();
+            foreach (int unitCount in supportedTestCounts)
             {
-                for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
+                foreach (bool useDevLayout in new[] { false, true })
                 {
-                    Vector2Int[] positions = GameLoop.CreateSpawnPositions(
-                        useDevLayout,
-                        teamIndex,
-                        unitCount
-                    );
-
-                    Assert.That(positions.Length, Is.EqualTo(unitCount));
-                    Assert.That(positions.Distinct().Count(), Is.EqualTo(positions.Length));
-                    foreach (Vector2Int cell in positions)
+                    for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
                     {
-                        Assert.That(cell.x, Is.InRange(0, GridSystem.ColumnCount - 1));
-                        Assert.That(cell.y, Is.InRange(0, GridSystem.RowCount - 1));
-                        Assert.That(GameLoop.wallLayout.Contains(cell), Is.False);
+                        Vector2Int[] positions = GameLoop.CreateSpawnPositions(
+                            useDevLayout,
+                            teamIndex,
+                            unitCount
+                        );
+
+                        Assert.That(positions.Length, Is.EqualTo(unitCount));
+                        Assert.That(positions.Distinct().Count(), Is.EqualTo(positions.Length));
+                        foreach (Vector2Int cell in positions)
+                        {
+                            Assert.That(cell.x, Is.InRange(0, GridSystem.ColumnCount - 1));
+                            Assert.That(cell.y, Is.InRange(0, GridSystem.RowCount - 1));
+                            Assert.That(GameLoop.wallLayout.Contains(cell), Is.False);
+                        }
                     }
                 }
-            }
 
-            Vector2Int[] hostProduction = GameLoop.CreateSpawnPositions(
-                false,
-                GameLoop.HostTeamIndex,
-                unitCount
-            );
-            Vector2Int[] opponentProduction = GameLoop.CreateSpawnPositions(
-                false,
-                GameLoop.OpponentTeamIndex,
-                unitCount
-            );
-            for (int slotIndex = 0; slotIndex < unitCount; slotIndex++)
-            {
-                Assert.That(
-                    opponentProduction[slotIndex].x,
-                    Is.EqualTo(GridSystem.ColumnCount - 1 - hostProduction[slotIndex].x)
-                );
-            }
-            Assert.That(
-                hostProduction.Intersect(opponentProduction).Any(),
-                Is.False,
-                "Production deployment rows must keep opposing teams separated."
-            );
-        }
-
-        Assert.That(
-            () =>
-                GameLoop.CreateSpawnPositions(
+                Vector2Int[] hostProduction = GameLoop.CreateSpawnPositions(
                     false,
                     GameLoop.HostTeamIndex,
-                    GridSystem.ColumnCount + 1
-                ),
-            Throws.InvalidOperationException
-        );
+                    unitCount
+                );
+                Vector2Int[] opponentProduction = GameLoop.CreateSpawnPositions(
+                    false,
+                    GameLoop.OpponentTeamIndex,
+                    unitCount
+                );
+                for (int slotIndex = 0; slotIndex < unitCount; slotIndex++)
+                {
+                    Assert.That(
+                        opponentProduction[slotIndex].x,
+                        Is.EqualTo(GridSystem.ColumnCount - 1 - hostProduction[slotIndex].x)
+                    );
+                }
+                Assert.That(
+                    hostProduction.Intersect(opponentProduction).Any(),
+                    Is.False,
+                    "Production deployment rows must keep opposing teams separated."
+                );
+            }
+
+            Assert.That(
+                () =>
+                    GameLoop.CreateSpawnPositions(
+                        false,
+                        GameLoop.HostTeamIndex,
+                        GridSystem.ColumnCount + 1
+                    ),
+                Throws.InvalidOperationException
+            );
+        }
     }
 
     [Test]

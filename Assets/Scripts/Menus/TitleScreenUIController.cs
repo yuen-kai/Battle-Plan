@@ -48,9 +48,6 @@ public class TitleScreenUIController : MonoBehaviour
     private Button trophyButton;
     private Button modeButton;
     private Button settingsButton;
-    private Button rotateButton;
-    private Button orientationPortraitButton;
-    private Button orientationLandscapeButton;
     private Button settingsCreditsButton;
     private Button creditsButton;
     private Button quitButton;
@@ -183,9 +180,6 @@ public class TitleScreenUIController : MonoBehaviour
         trophyButton = RequireElement<Button>("trophy-button");
         modeButton = RequireElement<Button>("mode-button");
         settingsButton = RequireElement<Button>("settings-button");
-        rotateButton = RequireElement<Button>("rotate-button");
-        orientationPortraitButton = RequireElement<Button>("orientation-portrait-button");
-        orientationLandscapeButton = RequireElement<Button>("orientation-landscape-button");
         settingsCreditsButton = RequireElement<Button>("settings-credits-button");
         creditsButton = RequireElement<Button>("credits-button");
         quitButton = RequireElement<Button>("quit-button");
@@ -237,9 +231,6 @@ public class TitleScreenUIController : MonoBehaviour
             trophyButton,
             modeButton,
             settingsButton,
-            rotateButton,
-            orientationPortraitButton,
-            orientationLandscapeButton,
             settingsCreditsButton,
             creditsButton,
             quitButton,
@@ -288,9 +279,6 @@ public class TitleScreenUIController : MonoBehaviour
         Subscribe(trophyButton, OpenRoad);
         Subscribe(modeButton, OpenMode);
         Subscribe(settingsButton, OpenSettings);
-        Subscribe(rotateButton, ToggleOrientation);
-        Subscribe(orientationPortraitButton, ChoosePortrait);
-        Subscribe(orientationLandscapeButton, ChooseLandscape);
         Subscribe(settingsCreditsButton, OpenCreditsFromSettings);
         Subscribe(creditsButton, OpenCredits);
         Subscribe(quitButton, QuitGame);
@@ -332,9 +320,6 @@ public class TitleScreenUIController : MonoBehaviour
         Unsubscribe(trophyButton, OpenRoad);
         Unsubscribe(modeButton, OpenMode);
         Unsubscribe(settingsButton, OpenSettings);
-        Unsubscribe(rotateButton, ToggleOrientation);
-        Unsubscribe(orientationPortraitButton, ChoosePortrait);
-        Unsubscribe(orientationLandscapeButton, ChooseLandscape);
         Unsubscribe(settingsCreditsButton, OpenCreditsFromSettings);
         Unsubscribe(creditsButton, OpenCredits);
         Unsubscribe(quitButton, QuitGame);
@@ -520,11 +505,9 @@ public class TitleScreenUIController : MonoBehaviour
     }
 
     /// <summary>
-    /// On a phone the chrome moves round the crew with the orientation — a bar of tiles and the dock
-    /// under them upright, a rail and a dock either side of them on its side — so the stage is told
-    /// what is left open between the top bar and whatever chrome borders it, less the room each
-    /// unit's name plate needs under its feet. Chrome narrower than half the screen is a side
-    /// column; anything wider is a band along the bottom.
+    /// On a phone a rail of tiles and the dock stand either side of the crew, so the stage is told
+    /// what is left open between the top bar and the columns that border it, less the room each
+    /// unit's name plate needs under its feet.
     /// </summary>
     private void FitStageToFreeArea()
     {
@@ -549,9 +532,7 @@ public class TitleScreenUIController : MonoBehaviour
             if (chrome == null || chrome.resolvedStyle.display == DisplayStyle.None)
                 continue;
             Rect area = chrome.worldBound;
-            if (area.width >= bounds.width * 0.5f)
-                bottom = Mathf.Min(bottom, area.yMin);
-            else if (area.center.x < bounds.center.x)
+            if (area.center.x < bounds.center.x)
                 left = Mathf.Max(left, area.xMax);
             else
                 right = Mathf.Min(right, area.xMin);
@@ -1276,7 +1257,6 @@ public class TitleScreenUIController : MonoBehaviour
     private void OpenSettings()
     {
         settings.ShowStoredSettings();
-        RefreshOrientationChoice();
         ShowModal(settingsModal, settings.FirstControl, settingsButton);
     }
 
@@ -1288,33 +1268,6 @@ public class TitleScreenUIController : MonoBehaviour
     private void OpenCreditsFromSettings()
     {
         ShowModal(creditsModal, creditsCloseButton, settingsButton);
-    }
-
-    // === ORIENTATION ===
-
-    private void ToggleOrientation()
-    {
-        MobileDisplay.ToggleOrientation();
-        RefreshOrientationChoice();
-    }
-
-    private void ChoosePortrait()
-    {
-        if (MobileDisplay.PrefersLandscape)
-            ToggleOrientation();
-    }
-
-    private void ChooseLandscape()
-    {
-        if (!MobileDisplay.PrefersLandscape)
-            ToggleOrientation();
-    }
-
-    private void RefreshOrientationChoice()
-    {
-        bool landscape = MobileDisplay.PrefersLandscape;
-        orientationPortraitButton?.EnableInClassList("button--selected", !landscape);
-        orientationLandscapeButton?.EnableInClassList("button--selected", landscape);
     }
 
     private void ShowModal(VisualElement modal, VisualElement initialFocus, Button returnButton)
@@ -1379,11 +1332,8 @@ public class TitleScreenUIController : MonoBehaviour
         evt.StopImmediatePropagation();
     }
 
-    private void OnGeometryChanged(GeometryChangedEvent evt)
-    {
+    private void OnGeometryChanged(GeometryChangedEvent evt) =>
         MobileDisplay.ApplyMenuBreakpoints(root, evt.newRect.width, evt.newRect.height);
-        RefreshOrientationChoice();
-    }
 
     private void QuitGame()
     {
