@@ -30,7 +30,7 @@ public class AnimationHandler : NetworkBehaviour
     // The state to fall back to once a one-shot finishes.
     private string held = "Idle";
 
-    // Resolved on demand: these prefabs are also animated outside a match (carousel, portraits, TrailerStudio) without being spawned.
+    // Resolved on demand: these prefabs are also animated outside a match (carousel, portraits) without being spawned.
     private Animator Rig
     {
         get

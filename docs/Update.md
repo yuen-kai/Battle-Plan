@@ -7,7 +7,7 @@
 
 X **Last-known-position fog ghosts**
 
-- Leaving a translucent marker where an enemy was last seen is client-local and already listed as the top Phase 2 fog item in `FogOfWar-and-DamageRebalance.md` §1.8, which calls it a big usability win.
+- Leaving a translucent marker where an enemy was last seen is client-local. Other open fog ideas: reveal linger, reveal-on-fire, and filtering bullets by visibility.
 
 - [x] **All characters screen** — `Assets/Scenes/Characters.unity`, linked from the title's Characters button
   - [x] Carousel/rail — the roster stands on a turntable (`CharacterCarousel`). Drag, wheel, arrows, or the arrow keys spin it; a flick coasts past several units and only snaps once it slows, so it never feels notched.

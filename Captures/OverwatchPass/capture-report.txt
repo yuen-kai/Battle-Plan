@@ -1,2 +1,0 @@
-06-results: wrote Captures/OverwatchPass/06-results.png (ui coverage 100 %)
-done

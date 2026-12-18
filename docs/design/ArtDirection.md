@@ -8,7 +8,7 @@
 >
 > Everything here is buildable in the current stack: Unity 6000.3.1f1, URP 17.3, Linework Lite
 > outlines, uGUI + TMP, no VFX Graph. New shaders/materials/scripts referenced below already
-> exist in the repo (see §7 asset manifest and `docs/design/ArtDirection-WiringGuide.md`).
+> exist in the repo (see §7 asset manifest).
 
 ---
 
@@ -26,8 +26,7 @@ The three references map cleanly onto the three layers of the game:
 | **Characters** | Tactical Breach Wizards | Matte flat-shaded low-poly, 2–3 value color blocks, identity from one big accessory per unit, zero gloss, soft rim/outline separation |
 | **Ability FX** | Clash Mini | Oversized white-core beams and bursts, anticipation → impact frame → aftermath, hit-flash, shockwave rings, camera shake (already have it) |
 
-Why this fits Battle Plan specifically: fog of war is shipped
-(`docs/design/FogOfWar-and-DamageRebalance.md`, Deliverable 1). A Bullet Echo-style dark arena makes
+Why this fits Battle Plan specifically: fog of war is shipped. A Bullet Echo-style dark arena makes
 fog feel *native* instead of bolted on — hidden isn't "a gray overlay on a sunny board", hidden is
 simply **dark**, and visible is **lit**.
 
@@ -80,7 +79,6 @@ Current state: white grid cells, gray walls, warm sun-like directional light, no
    (shader `BP_VisionCone`, component `VisionConeVisual`) — white-blue for friendlies, red for
    spotted enemies, clipped by walls via raycast fan exactly like Bullet Echo's flashlights.
    Pre-fog these are pure vibe; when fog ships they *become* the vision mechanic's face.
-5. **Bloom + vignette post.** New profile `Assets/Settings/GameNoir Volume Profile.asset`:
    ACES tonemapping, bloom (threshold 1 → only HDR FX bloom, intensity ~0.9), vignette 0.28,
    slight contrast+saturation lift, film grain kept subtle from the existing grade. The existing
    `Color Grade` prefab profile stays for menus; Game scene swaps to noir.
@@ -204,7 +202,3 @@ fog overlay: keep cone y-offset above the fog quads' y.
 | `Assets/Materials/FX/FX_VisionCone.mat` | Cone material |
 | `Assets/Materials/FX/Map_FloorDark.mat`, `Map_FloorDarkAlt.mat`, `Map_WallDark.mat` | Dark arena set |
 | `Assets/Materials/Teams/TeamBlueGlow.mat`, `TeamRedGlow.mat` | Emissive team accents |
-| `Assets/Settings/GameNoir Volume Profile.asset` | Game-scene post: ACES + bloom + vignette + grade |
-
-Wiring steps (scene/prefab edits that need the editor) live in
-`docs/design/ArtDirection-WiringGuide.md`.

@@ -363,8 +363,7 @@ Physics layers that matter: `BlueTeam`, `RedTeam`, `Walls`, `Grid`, `PathNode`, 
 - **Per-team view:** each client's camera rig (`teamCameraParent`) is positioned by
   `InitializeCameraPositionClientRpc` to one of two fixed poses — blue looks north, red looks
   south, so each player sees the board from their own side.
-- **Fog of war (implemented July 2026, spec in `docs/design/FogOfWar-and-DamageRebalance.md`,
-  as-applied plan in `docs/design/FogOfWar-ImplementationPlan.md`):**
+- **Fog of war:**
   - **Vision model:** per-unit Manhattan `visionRange` (§4) ∩ grid line-of-sight over
     `wallLayout` (`GridSystem.HasGridLineOfSight`, permissive corners), unioned per team from
     current authoritative positions. Terrain/walls are always visible; only units and their
@@ -485,11 +484,7 @@ pre-rework screenshots: `Assets/Screenshots/baseline-pretest/`; historical E2E s
 
 ## 9. Fog of War + Combat Rebalance (updated July 2026)
 
-The design spec (vision model, hiding mechanism, damage rationale) lives in
-`docs/design/FogOfWar-and-DamageRebalance.md`; the as-applied reconciliation against the ability
-rework, exact edits, and verification plan live in `docs/design/FogOfWar-ImplementationPlan.md`.
-Current behavior is documented in §4 (stats), §6 (networking/fog), and §5 (code map). The earlier
-one-clean-magazine profile in the historical fog documents is superseded by the July 20
+Current behavior is documented in §4 (stats), §6 (networking/fog), and §5 (code map). Combat uses the
 miss-allowance profile.
 
 The deterministic base metric is **landed magazine equivalents**:
