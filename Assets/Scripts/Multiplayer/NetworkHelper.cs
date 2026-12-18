@@ -13,10 +13,8 @@ public class NetworkHelper : NetworkBehaviour
             Send = new ClientRpcSendParams { TargetClientIds = new[] { clientId } },
         };
 
-    // Queue for height sync requests when instance isn't ready
     private static Queue<(GameObject obj, Vector3 position)> pendingHeightSyncs = new();
 
-    // Queue for parenting operations when instance isn't ready
     private static Queue<(GameObject instance, Transform parent)> pendingParentingOperations =
         new();
 
@@ -29,10 +27,8 @@ public class NetworkHelper : NetworkBehaviour
         }
         Instance = this;
 
-        // Process any pending height syncs
         ProcessPendingHeightSyncs();
 
-        // Process any pending parenting operations
         ProcessPendingParentingOperations();
     }
 
@@ -60,9 +56,6 @@ public class NetworkHelper : NetworkBehaviour
         }
     }
 
-    /// <summary>
-    /// Static method to sync height-adjusted position, queues if instance isn't ready
-    /// </summary>
     public static void SyncHeightAdjustedPositionStatic(
         GameObject obj,
         Vector3 heightAdjustedPosition
@@ -109,9 +102,7 @@ public class NetworkHelper : NetworkBehaviour
 
             if (ownerClientId.HasValue)
             {
-                // NGO despawns a disconnected client's owned objects by default, which would delete
-                // a dropped player's whole crew before the reconnect window could give it back.
-                // Ownership reverts to the server instead and is handed back on rejoin.
+                // NGO despawns a disconnected client's owned objects by default; keep the crew for the reconnect window.
                 netObj.DontDestroyWithOwner = true;
                 netObj.SpawnWithOwnership(ownerClientId.Value);
             }
@@ -121,7 +112,7 @@ public class NetworkHelper : NetworkBehaviour
             }
             GameLoop.Instance?.TrackReplaySpawn(instance);
 
-            // Set parent after network spawn to ensure proper parenting across network
+            // Parent only once the parent is network-spawned too.
             if (parent != null)
             {
                 if (Instance != null)
@@ -130,14 +121,12 @@ public class NetworkHelper : NetworkBehaviour
                 }
                 else
                 {
-                    // Queue the parenting operation if NetworkHelper instance isn't ready yet
                     pendingParentingOperations.Enqueue((instance, parent));
                 }
             }
         }
         else if (parent != null)
         {
-            // For non-server instances, set parent immediately
             instance.transform.SetParent(parent, false);
             Debug.LogWarning(
                 "[NetworkHelper] Spawn run on non-server! This may cause network synchronization issues."
@@ -156,7 +145,6 @@ public class NetworkHelper : NetworkBehaviour
         instance.transform.SetParent(parent, false);
     }
 
-    //Overloaded versions of Spawn for convenience
     public static GameObject Spawn(GameObject prefab)
     {
         return Spawn(prefab, Vector3.zero, Quaternion.identity, null, null, null);
@@ -270,9 +258,6 @@ public class NetworkHelper : NetworkBehaviour
         SetActiveClientRpc(obj, childPath, active);
     }
 
-    /// <summary>
-    /// Sets a child object active/inactive across the network using ClientRpc
-    /// </summary>
     [ClientRpc]
     public void SetActiveClientRpc(
         NetworkObjectReference unitRef,
@@ -304,9 +289,6 @@ public class NetworkHelper : NetworkBehaviour
         }
     }
 
-    /// <summary>
-    /// Syncs the height-adjusted position of an object to all clients
-    /// </summary>
     public void SyncHeightAdjustedPosition(GameObject obj, Vector3 heightAdjustedPosition)
     {
         if (!IsServer)
@@ -333,10 +315,7 @@ public class NetworkHelper : NetworkBehaviour
         }
     }
 
-    /// <summary>
-    /// Despawns all NetworkObjects (except persistent objects like NetworkManager)
-    /// Should be called from server-side before scene transitions
-    /// </summary>
+    // Server-side only, before scene transitions.
     public static void CleanupAllNetworkObjects()
     {
         if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
@@ -353,12 +332,11 @@ public class NetworkHelper : NetworkBehaviour
             return;
         }
 
-        // Create a list copy since we'll be modifying the collection during iteration
+        // Copy: despawning mutates the spawned list.
         var spawnedObjects = new List<NetworkObject>(
             NetworkManager.Singleton.SpawnManager.SpawnedObjectsList
         );
 
-        // Despawn all NetworkObjects (except persistent objects like NetworkManager, GameLoop, and NetworkHelper)
         foreach (var netObj in spawnedObjects)
         {
             if (netObj != null && netObj.IsSpawned)

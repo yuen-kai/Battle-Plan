@@ -4,10 +4,6 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using UnityEngine.UIElements.Experimental;
 
-/// <summary>
-/// The home screen. Crew, mode and fog are picked here ahead of time and kept in
-/// <see cref="PlayerProfile"/>, so Battle goes straight to a random board against a random bot crew.
-/// </summary>
 [RequireComponent(typeof(UIDocument))]
 public class TitleScreenUIController : MonoBehaviour
 {
@@ -504,11 +500,6 @@ public class TitleScreenUIController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// On a phone a rail of tiles and the dock stand either side of the crew, so the stage is told
-    /// what is left open between the top bar and the columns that border it, less the room each
-    /// unit's name plate needs under its feet.
-    /// </summary>
     private void FitStageToFreeArea()
     {
         if (!root.ClassListContains(MobileDisplay.HandheldClass) || screenElement == null)
@@ -646,10 +637,7 @@ public class TitleScreenUIController : MonoBehaviour
         SceneManager.LoadScene("JoinGame");
     }
 
-    /// <summary>
-    /// The tutorial still needs the join scene's NetworkManager, so it routes through there and
-    /// creates its own loopback host on arrival instead of showing the lobby.
-    /// </summary>
+    // The tutorial needs the join scene's NetworkManager, so it routes through there and starts its own loopback host.
     private void StartTutorial()
     {
         BattleSession.End();

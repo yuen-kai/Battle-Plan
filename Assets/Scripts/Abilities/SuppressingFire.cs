@@ -11,7 +11,7 @@ public class SuppressingFire : Ability
 
     private const float RecoverySeconds = 1.4f;
 
-    /// <summary>Half-angle of the barrage fan, matching <see cref="Shooting.FireBullet"/> spread.</summary>
+    // Half-angle; matches Shooting.FireBullet spread.
     public const float BarrageSpreadDegrees = 20f;
 
     private const float BarrageEdgeWeight = 0.3f;
@@ -89,10 +89,7 @@ public class SuppressingFire : Ability
         CompleteInterruptibleAbilityAction();
     }
 
-    /// <summary>
-    /// Far tip of the barrage cone along the chosen aim, level with the caster — same envelope the
-    /// planning preview and dodge telegraph draw. Range matches the unit's ordinary bullet reach.
-    /// </summary>
+    // Same envelope the planning preview and dodge telegraph draw.
     public static Vector3 ResolveConeAimPoint(GameObject unit, Vector3 selectedSquare)
     {
         if (unit == null)
@@ -110,10 +107,6 @@ public class SuppressingFire : Ability
         return origin + direction.normalized * (rangeCells * GameLoop.cellSize);
     }
 
-    /// <summary>
-    /// Draws the barrage envelope as a ground fan from <paramref name="origin"/> along
-    /// <paramref name="flatDirection"/>. Shared by the planning preview and the dodge telegraph.
-    /// </summary>
     public static GameObject CreateConePreview(
         Transform parent,
         Vector3 origin,

@@ -8,38 +8,18 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-/// <summary>
-/// Dev-only capture rig that films abilities from a live match so their look can be judged frame by
-/// frame instead of by description.
-/// <para>
-/// A shoot runs the real <see cref="Ability.ExecuteAbility"/> coroutine on a real spawned unit in
-/// the real Game scene, so what lands on disk is the shipping code path with the shipping shaders,
-/// lighting and post stack. Determinism comes from <see cref="Time.captureDeltaTime"/>: every
-/// rendered frame advances game time by exactly one step regardless of how long the readback took,
-/// so the same revision always produces the same frame at the same timestamp and two revisions can
-/// be diffed frame for frame.
-/// </para>
-/// <para>
-/// It films two kinds of subject. A <see cref="Shot"/> is a whole ability. A
-/// <see cref="PrimitiveShot"/> is one juice primitive fired on an empty stage, so a shockwave or a
-/// debris burst can be improved and judged without the rest of an ability arguing on its behalf.
-/// </para>
-/// </summary>
+// Dev-only rig that films abilities from a live match; Time.captureDeltaTime makes frames deterministic.
 public static class AbilityFilmStudio
 {
     public const int FrameSize = 1024;
 
-    // 60 Hz simulation with every second frame written: fine enough that the impact frame is never
-    // straddled, coarse enough that an iteration's contact sheet stays a manageable size.
     const float CaptureStep = 1f / 60f;
     const int WriteStride = 2;
     const int JpegQuality = 92;
 
-    // The board camera looks down at 73 degrees. Shots reuse that pitch so a strip is honest about
-    // what a player actually sees, and only pull the distance in to frame the effect.
+    // Matches the board camera's pitch.
     const float StudioPitchDegrees = 73f;
 
-    // Somewhere off the board, where parked units cannot wander into frame.
     static readonly Vector3 OffstagePosition = new(-400f, 0f, -400f);
 
     public static string Status = "idle";
@@ -63,20 +43,16 @@ public static class AbilityFilmStudio
         public Vector2 LookAtCell;
         public float RadiusOverride = -1f;
 
-        /// <summary>Deploys the smoke screen on landing, which the round loop normally owns.</summary>
+        // The round loop normally deploys smoke; this stands it up on landing.
         public bool SmokeFootprint;
 
-        // Optional walker: an enemy dragged from one cell to another mid-shoot, for abilities that
-        // only pay off when something crosses them.
+        // Optional enemy dragged from CrossFrom to CrossTo mid-shoot.
         public Vector2Int CrossFrom;
         public Vector2Int CrossTo;
         public float CrossStartSeconds = -1f;
         public float CrossSeconds = 0.8f;
     }
 
-    /// <summary>
-    /// A single juice primitive fired on an otherwise empty stage, so it can be judged on its own.
-    /// </summary>
     sealed class PrimitiveShot
     {
         public string Name;
@@ -86,7 +62,6 @@ public static class AbilityFilmStudio
         public float CaptureSeconds = 1.6f;
         public float CameraDistance = 11f;
 
-        /// <summary>Fires the effect, given the stage origin, the team colour and the staged cast.</summary>
         public Action<Vector3, Color, GameObject[]> Fire;
     }
 
@@ -177,8 +152,6 @@ public static class AbilityFilmStudio
         {
             Name = "windup",
             Origin = new Vector2Int(8, 5),
-            // The caster sits two cells out, not three: at three it lands exactly on the frame edge
-            // and its performance cannot be judged at all.
             Bystanders = new[] { new Vector2Int(6, 5), new Vector2Int(8, 5) },
             CaptureSeconds = 1.9f,
             CameraDistance = 15f,
@@ -202,8 +175,6 @@ public static class AbilityFilmStudio
         },
         new()
         {
-            // Filmed beside the Pogo landing, because the two currently look almost the same and a
-            // player cannot tell a unit dying from a rider arriving.
             Name = "death",
             Origin = new Vector2Int(8, 5),
             Bystanders = new[] { new Vector2Int(8, 5), new Vector2Int(6, 6) },
@@ -251,8 +222,6 @@ public static class AbilityFilmStudio
             Bystanders = new[] { new Vector2Int(7, 5), new Vector2Int(9, 6) },
             CaptureSeconds = 1.3f,
             CameraDistance = 13f,
-            // Debris rides along because a hitstop is unfalsifiable on a static board: with nothing
-            // moving, a frozen frame is indistinguishable from a still one.
             Fire = (origin, color, _) =>
             {
                 ImpactCamera.Hitstop();
@@ -285,9 +254,6 @@ public static class AbilityFilmStudio
         },
         new()
         {
-            // The same hit a crit multiplier away, so the red can be judged against the gold shot
-            // above rather than on its own, which is the only way to tell whether it has the
-            // luminance to sit over this deck.
             Name = "crit-numbers",
             Origin = new Vector2Int(8, 5),
             Bystanders = new[] { new Vector2Int(8, 5) },
@@ -303,20 +269,14 @@ public static class AbilityFilmStudio
         },
     };
 
-    /// <summary>
-    /// Films every ability into <c>Captures/AbilityJuice/shots/&lt;tag&gt;/</c>. Call from Play mode
-    /// once a match is live, then poll <see cref="Finished"/>.
-    /// </summary>
+    // Call from Play mode once a match is live, then poll Finished. Writes to Captures/AbilityJuice/shots/<tag>/.
     public static void CaptureAll(string tag) => Begin(tag, null, null);
 
-    /// <summary>Films a subset of abilities, by name.</summary>
     public static void Capture(string tag, params string[] shotNames) => Begin(tag, shotNames, null);
 
-    /// <summary>Films the isolated juice primitives, by name; all of them when none are given.</summary>
     public static void CapturePrimitives(string tag, params string[] names) =>
         Begin(tag, Array.Empty<string>(), names != null && names.Length > 0 ? names : PrimitiveNames());
 
-    /// <summary>Films everything: primitives first, then the abilities they compose into.</summary>
     public static void CaptureEverything(string tag) => Begin(tag, null, PrimitiveNames());
 
     public static string[] ShotNames()
@@ -396,22 +356,17 @@ public static class AbilityFilmStudio
 
         try
         {
-            // A dev match runs at 6x. Capture has to run at 1x or captureDeltaTime lies about how
-            // long an effect took. devMode itself stays on: it is what keeps the round parked in
-            // planning instead of resolving out from under the shoot.
+            // Capture must run at 1x or captureDeltaTime misreports durations. devMode stays on to keep the
+            // round parked in planning.
             Time.timeScale = 1f;
             SetFogEnabled(false);
 
-            // The quality tier renders the board at 2x and resolves down. Left on, that scaling is
-            // applied again on the way into a camera target texture and the frame lands in a corner.
+            // renderScale would be applied again into the camera target texture, landing the frame in a corner.
             if (pipeline != null)
                 pipeline.renderScale = 1f;
 
-            // URP copies the camera target's descriptor for its own intermediate colour buffer, so
-            // an 8-bit target silently clamps the whole pre-tonemap pipeline at 1.0. Filming into
-            // one meant nothing could ever clip to white and Bloom, whose threshold is 1.8, could
-            // never fire in a single captured frame. The camera renders into a float target and the
-            // result is resolved down only for the PNG readback.
+            // URP copies the target's descriptor for its intermediate buffer, so an 8-bit target would clamp
+            // the pre-tonemap pipeline at 1.0 and Bloom could never fire. Render to float, resolve for readback.
             target = new RenderTexture(FrameSize, FrameSize, 24, RenderTextureFormat.DefaultHDR)
             {
                 antiAliasing = 1,
@@ -490,7 +445,6 @@ public static class AbilityFilmStudio
         }
     }
 
-    /// <summary>Pumps a shoot to completion, turning a throw inside it into a logged failure.</summary>
     static IEnumerator Drain(IEnumerator routine, string label)
     {
         while (true)
@@ -532,8 +486,6 @@ public static class AbilityFilmStudio
         int enemyTeam =
             casterTeam == GameLoop.HostTeamIndex ? GameLoop.OpponentTeamIndex : GameLoop.HostTeamIndex;
 
-        // Everything not in the shot goes offstage, so the frame shows the ability and its victims
-        // and nothing else.
         ParkAllUnits(parked, except: caster);
 
         PlaceUnit(caster.transform, shot.CasterCell, parked);
@@ -582,7 +534,7 @@ public static class AbilityFilmStudio
 
         void Fire()
         {
-            // Mirrors GameLoop.RunAbility, which is what a real activation looks like on every peer.
+            // Mirrors GameLoop.RunAbility.
             HitFlash.FlashTarget(caster, 0.4f, 1.5f);
             ImpactShockwave.Spawn(caster.transform.position, teamColor, 1.8f, 0.45f);
             abilityRoutine = ability.StartCoroutine(ability.RunAbility(targetWorld, radius));
@@ -622,7 +574,6 @@ public static class AbilityFilmStudio
         Log.Add($"{shot.Name}: filmed {shot.CaptureSeconds:0.00}s");
         Status = $"captured {shot.Name}";
 
-        // Undo anything the ability left on the caster before the next shoot stages it.
         ability.ResetForRespawn();
         yield return null;
     }
@@ -677,10 +628,6 @@ public static class AbilityFilmStudio
         yield return null;
     }
 
-    /// <summary>
-    /// Rolls the deterministic clock, fires the subject after the pre-roll, and writes every second
-    /// frame to <paramref name="shotDir"/> alongside a timestamp manifest.
-    /// </summary>
     static IEnumerator CaptureSequence(
         string shotDir,
         float preRollSeconds,
@@ -711,9 +658,7 @@ public static class AbilityFilmStudio
             if (!fired && clock >= preRollSeconds)
             {
                 fired = true;
-                // An effect that throws must cost its own shot and nothing else. Left unguarded, the
-                // exception kills this coroutine mid-sequence, so the caller never resumes, the
-                // capture clock is never restored, and the whole shoot hangs on one bad primitive.
+                // Contain the exception to this shot; otherwise the caller never resumes and captureDeltaTime is never restored.
                 try
                 {
                     onFire?.Invoke();
@@ -763,10 +708,6 @@ public static class AbilityFilmStudio
         File.WriteAllText(Path.Combine(shotDir, "frames.csv"), manifest.ToString());
     }
 
-    /// <summary>
-    /// Stands up the smoke screen the round loop would normally deploy, so a smoke shoot shows the
-    /// cloud rather than only the canister that asked for it.
-    /// </summary>
     static IEnumerator DeploySmokeScreen(Vector2Int center)
     {
         yield return new WaitForSeconds(Smoke.ThrowSeconds);
@@ -791,7 +732,6 @@ public static class AbilityFilmStudio
         smokeScreen = null;
     }
 
-    /// <summary>Resolve surface for the float camera target; see the note where it is created.</summary>
     static RenderTexture resolveTarget;
 
     static void WriteFrame(RenderTexture target, Texture2D readback, string path)
@@ -816,8 +756,7 @@ public static class AbilityFilmStudio
         GameObject cameraObject = new("AbilityFilmCamera") { hideFlags = HideFlags.HideAndDontSave };
         Camera studio = cameraObject.AddComponent<Camera>();
 
-        // Settings are copied field by field rather than with CopyFrom, which also carries over the
-        // board camera's locked aspect ratio and renders the square target into one corner.
+        // Not CopyFrom: it carries over the board camera's locked aspect ratio and renders into one corner.
         if (source != null)
         {
             studio.clearFlags = source.clearFlags;
@@ -828,8 +767,7 @@ public static class AbilityFilmStudio
             studio.allowMSAA = source.allowMSAA;
             studio.depth = source.depth + 10f;
 
-            // Riding the board camera is what lets a strip show the camera's own reaction: a shake
-            // applied to the parent moves the shot exactly as a player would see it.
+            // Parented so board camera shake shows in the shot.
             cameraObject.transform.SetParent(source.transform, worldPositionStays: false);
         }
         studio.orthographic = false;
@@ -954,7 +892,7 @@ public static class AbilityFilmStudio
         }
         catch (Exception)
         {
-            // Fog control is a convenience; a shoot is still valid without it.
+            // Fog control is optional.
         }
     }
 }

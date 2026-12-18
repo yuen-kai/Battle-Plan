@@ -19,10 +19,10 @@ public sealed class MapDefinition
     public readonly int ColumnCount;
     public readonly int RowCount;
 
-    /// <summary>Columns the host crew spreads across on its back rank, opponent mirrored. Null uses the widest inset band.</summary>
+    // Columns the host crew spreads across on its back rank, opponent mirrored. Null uses the widest inset band.
     public readonly Vector2Int? HostDeploymentColumns;
 
-    /// <summary>Rows are listed top row first. '#' is a wall, anything else is open.</summary>
+    // Rows are listed top row first. '#' is a wall, anything else is open.
     public MapDefinition(
         MapId id,
         string displayName,
@@ -65,10 +65,7 @@ public sealed class MapDefinition
 
     public static HashSet<Vector2Int> ScratchHill => Cells(new RectInt(6, 3, 3, 4));
 
-    /// <summary>
-    /// An off-catalog 15x10 board for tests and tools that need geometry the shipped board lacks.
-    /// Pass the live map's id through when it stands in for that map mid-match.
-    /// </summary>
+    // Off-catalog 15x10 board for tests and tools; pass the live map's id through when it stands in for that map mid-match.
     public static MapDefinition Scratch(
         IEnumerable<Vector2Int> walls,
         HashSet<Vector2Int> hillCells = null,

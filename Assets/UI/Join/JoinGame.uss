@@ -1,8 +1,3 @@
-/* Match setup, laid out as a play panel: one translucent slab carrying the whole
-   decision on the left, one big picture on the right, and the action that leaves
-   this screen sitting at the foot of the slab where it lands in the same place on
-   both tabs. */
-
 .join-screen {
     background-color: var(--toy-ground);
 }
@@ -13,9 +8,6 @@
     padding: 34px 42px;
 }
 
-/* Deliberately under half the width. The picture is the other half of the
-   composition rather than a thumbnail beside a form, and a workbench wide enough
-   to hold two mode tiles is already wide enough to hold everything else. */
 .join-workbench {
     width: 52%;
     max-width: 760px;
@@ -48,15 +40,10 @@
     min-width: 0;
 }
 
-/* The eyebrow borrows the section tick rather than inventing a breadcrumb: this
-   screen is one step of a flow, and the tick is the mark that says so everywhere
-   else in the interface. */
 .toybox-ui.join-screen .join-eyebrow {
     margin-bottom: var(--toy-space-xs);
 }
 
-/* The only full-bleed line on the screen. Without it the title floats above the
-   slab with nothing tying the two together. */
 .join-rule {
     height: var(--toy-stroke-thin);
     margin-bottom: var(--toy-space-lg);
@@ -65,9 +52,6 @@
 
 /* ----------------------------------------------------------------- console */
 
-/* One slab, not a stack of cards. The tab strip and the options share a single
-   plate; a bordered panel nested inside a bordered workbench read as a box
-   inside a box, and doubled every hairline down the middle of the screen. */
 .join-console {
     flex-grow: 1;
     min-height: 0;
@@ -81,14 +65,7 @@
     flex-direction: row;
 }
 
-/* Tabs rather than two buttons: nothing at rest but a rail across the bottom of
-   the strip, which the chosen tab lights orange.
-
-   Stating a rest background here costs this file every other state. The rule
-   ties .button:hover on specificity and this sheet loads last, so hover, press,
-   focus and disabled all have to be written out again below — drop any one of
-   them and the tab silently loses that state. The rail is three pixels at rest
-   as well as selected so lighting it does not move the label. */
+/* A rest background here ties .button:hover on specificity and this sheet loads last, so every state is restated below. The 3px rest rail keeps the label still when selected. */
 .toybox-ui.join-screen .join-tab {
     width: 0;
     min-width: 0;
@@ -121,14 +98,10 @@
     border-color: var(--toy-focus);
 }
 
-/* A white ring on the white plate is not a ring. */
 .toybox-ui.join-screen .join-tab:hover:focus {
     border-color: var(--toy-text-on-deep);
 }
 
-/* The chosen tab is the shared invert with its accent moved to the bottom edge,
-   which is what makes a strip read as tabs. The library's leading rule is pushed
-   back to a hairline so the plate does not wear two accents at once. */
 .toybox-ui.join-screen .join-tab.button--selected,
 .toybox-ui.join-screen .join-tab.button--selected:hover {
     background-color: var(--toy-select);
@@ -146,9 +119,6 @@
     border-bottom-color: var(--toy-primary);
 }
 
-/* Hosting disables the strip. An unchosen tab stays transparent rather than
-   taking the library's grey plate, which beside a white one would read as a
-   third state instead of an unavailable one. */
 .toybox-ui.join-screen .join-tab:disabled,
 .toybox-ui.join-screen .join-tab:disabled:hover {
     background-color: var(--toy-transparent);
@@ -157,8 +127,7 @@
     border-bottom-color: var(--toy-disabled-border);
 }
 
-/* The chosen tab gives up its plate while disabled: the muted label the library
-   hands every disabled control only clears AA on a dark fill. */
+/* The library's muted disabled label only clears AA contrast on a dark fill. */
 .toybox-ui.join-screen .join-tab.button--selected:disabled,
 .toybox-ui.join-screen .join-tab.button--selected:disabled:hover {
     background-color: var(--toy-disabled-surface);
@@ -180,17 +149,14 @@
     min-height: 0;
 }
 
-/* The plate has no padding of its own so the tab strip can run edge to edge;
-   the inset the options need lives on the scrolling content instead. */
+/* The plate has no padding so the tab strip runs edge to edge; the options' inset lives here. */
 .join-content .unity-scroll-view__content-container {
     width: 100%;
     flex-grow: 1;
     padding: var(--toy-space-panel);
 }
 
-/* The shared sheet hides every scroller in the game; this screen opts back in so a tall panel
-   advertises the rest of itself. Kept at zero opacity until the plate is hovered, and faded
-   rather than collapsed so revealing it never reflows the options underneath. */
+/* Opts back in to the scrollers the shared sheet hides; faded rather than collapsed so revealing it never reflows the options. */
 .join-content .unity-scroller {
     display: flex;
     width: 12px;
@@ -242,16 +208,7 @@
     border-color: var(--toy-primary-pressed);
 }
 
-/* Grows so the action at the foot of the panel has free space to be pushed
-   into. When the options outgrow the viewport there is none, the auto margin
-   collapses, and the button flows with everything else.
-
-   It must not shrink, though. A scroll view sizes its content container to the
-   viewport, and a shrinkable panel inside one absorbs the overflow by squeezing
-   its own rows instead of letting the view scroll: the tiles keep their
-   min-height, overflow the row that no longer fits them, and the next section
-   heading lands on top of a tile's description. Refusing to shrink is what
-   turns that into a scrollbar. */
+/* Grows so the action can be pushed to the foot. Must not shrink: inside a scroll view a shrinkable panel squeezes its rows instead of scrolling. */
 .join-panel {
     flex-grow: 1;
     flex-shrink: 0;
@@ -275,14 +232,7 @@
     margin-bottom: var(--toy-space-xs);
 }
 
-/* Mode tiles: icon top left, name in the caps face, one line of copy under it.
-   Colour is left entirely to the shared library so hover, selection, focus and
-   disabled keep working — this rule ties .button--selected on specificity and
-   would beat it.
-
-   The leading edge is already three pixels wide at rest, which is the width the
-   library's selected rule wants; otherwise choosing a tile widens its border and
-   nudges everything inside it two pixels sideways. */
+/* Colour is left to the shared library: this rule ties .button--selected on specificity and would beat it. The 3px rest edge keeps selection from nudging the content. */
 .toybox-ui.join-screen .mode-option,
 .toybox-ui.join-screen .opponent-option {
     width: 0;
@@ -301,11 +251,7 @@
     white-space: normal;
 }
 
-/* Sized past the content rather than to it. A tile whose min-height is the exact
-   sum of its parts spills the description a pixel below the plate, where on a
-   selected tile it is dark ink on dark chrome and simply vanishes; overflow is
-   clipped for the same reason, so a longer board name can never paint outside
-   the plate it belongs to. */
+/* Sized past the content: an exact min-height spills the description below the plate. */
 .toybox-ui.join-screen .mode-option {
     min-height: 152px;
     overflow: hidden;
@@ -321,8 +267,6 @@
     margin-right: 0;
 }
 
-/* Twice the library's icon, because the library sizes icons to sit beside a
-   label in a row and these sit above two lines of it. */
 .toybox-ui.join-screen .mode-option__icon,
 .toybox-ui.join-screen .opponent-option__icon {
     width: 30px;
@@ -343,8 +287,7 @@
     -unity-text-align: middle-left;
 }
 
-/* No bold: OswaldCaps ships one weight, and asking for a second synthesises it
-   by thickening strokes that are already condensed into a grey block. */
+/* No bold: OswaldCaps ships one weight, so bold would be synthesised. */
 .mode-option__name,
 .opponent-option__name {
     font-size: var(--toy-type-title);
@@ -353,7 +296,6 @@
     white-space: normal;
 }
 
-/* The description is a sentence, so it leaves the caps face. */
 .mode-option__detail,
 .opponent-option__detail {
     margin-top: 6px;
@@ -364,9 +306,7 @@
     white-space: normal;
 }
 
-/* Both light fills take the quiet ink rather than the full dark one. The library
-   flips every label to --toy-text-on-deep on an inverted plate, which lands the
-   name and its description on the same value and flattens the tile. */
+/* Overrides the library's --toy-text-on-deep flip so the name and description keep distinct values. */
 .toybox-ui.join-screen .mode-option:hover .mode-option__detail,
 .toybox-ui.join-screen .mode-option.button--selected .mode-option__detail,
 .toybox-ui.join-screen .opponent-option:hover .opponent-option__detail,
@@ -376,17 +316,13 @@
 
 /* ------------------------------------------------------------------- chips */
 
-/* Boards are chips rather than the two-up mode tiles: the catalog grows, and a
-   name plus one shared caption line stays readable where five description cards
-   would not. */
 .map-row {
     flex-direction: row;
     flex-wrap: wrap;
     margin-bottom: var(--toy-space-xs);
 }
 
-/* Same permanent leading edge as the tiles, and here it also keeps the wrap row
-   from reflowing every time a different board is chosen. */
+/* The permanent leading edge keeps the wrap row from reflowing on selection. */
 .toybox-ui.join-screen .map-option {
     width: auto;
     min-width: 0;
@@ -404,10 +340,7 @@
     white-space: nowrap;
 }
 
-/* The chips name boards; this shows them. Fitted rather than cropped, and the
-   plate is the same --toy-inset the drawn image fills its own margin with, so
-   the letterboxing at other window widths is invisible rather than read as
-   bars. 3:2 to match the 15x10 board, which is also the texture's aspect. */
+/* 3:2 to match the texture's aspect, on --toy-inset to match the image's own margin fill. */
 .map-preview {
     width: 100%;
     max-width: 420px;
@@ -420,8 +353,7 @@
     border-radius: var(--toy-radius-md);
 }
 
-/* Carries .label as well, which sets a body size at two classes, so the caption
-   has to be asked for at three or it comes out the same size as the chips. */
+/* Also carries .label, which sets a size at two classes, so this needs three. */
 .toybox-ui.join-screen .map-caption-line {
     margin-top: var(--toy-space-sm);
     margin-bottom: var(--toy-space-sm);
@@ -430,9 +362,6 @@
 
 /* ------------------------------------------------------------------ strips */
 
-/* Fog and the dev endpoint are settings, not choices, so they get a hairlined
-   strip instead of a tile — same brighter top edge as the slab, so they read as
-   lit from the same direction. */
 .option-strip {
     margin-top: var(--toy-space-md);
     padding: var(--toy-space-md) 14px;
@@ -444,8 +373,6 @@
     border-top-color: var(--toy-edge-strong);
 }
 
-/* The dev row wears the accent on one edge rather than an outline all the way
-   round: a box drawn in orange reads as an error, and orange is spoken for. */
 .local-multiplayer-row {
     border-left-width: var(--toy-accent-rule);
     border-left-color: var(--toy-primary);
@@ -467,8 +394,7 @@
     min-height: 32px;
 }
 
-/* Indented past the checkmark and the gap after it (22 plus 12) so the explainer
-   starts under the toggle's own label rather than under its box. */
+/* Indented past the checkmark and its gap (22 + 12) to align with the toggle's label. */
 .toybox-ui.join-screen .option-strip__detail {
     padding-left: 34px;
     font-size: var(--toy-type-caption);
@@ -477,18 +403,13 @@
 
 /* ------------------------------------------------------------------ action */
 
-/* Pushed to the foot of the slab, so it is in the same place on both tabs and
-   the plate does not end in an expanse of empty translucency. The cancel that
-   replaces it has to be pinned the same way or the control jumps to the top of
-   the panel the moment a connection starts. */
+/* The cancel that replaces it is pinned the same way, or the control jumps when a connection starts. */
 .toybox-ui.join-screen .create-action,
 .toybox-ui.join-screen .join-cancel {
     margin-top: auto;
 }
 
-/* The launch half of the create panel: the dev toggle and the error over it, Create at its foot and
-   the relay code under that. It takes whatever height the board leaves, which is what lets the
-   auto margin above Create keep the button on the console's bottom edge. */
+/* Takes the height the board leaves, so the auto margin above Create keeps it on the console's bottom edge. */
 .join-create-launch {
     flex-grow: 1;
 }
@@ -524,11 +445,7 @@
     border-top-color: var(--toy-edge-strong);
 }
 
-/* This gets read out over voice, so it is set like a callsign: caps face, wide
-   tracking, white, in a dark well with the accent on its leading edge. The well
-   keeps its height while the allocation is still in flight, otherwise the panel
-   jumps the moment the string arrives. Local hosting puts an address in here
-   instead, which is why it stretches rather than hugging six characters. */
+/* Keeps its height while the allocation is in flight; stretches because local hosting shows an address here. */
 .relay-code {
     min-height: 74px;
     margin-top: var(--toy-space-sm);
@@ -560,10 +477,7 @@
     white-space: normal;
 }
 
-/* The field is the far end of the same datum as the host's well, so it is set
-   the same way: one player reads the code out, the other types it in. Nothing
-   here may touch --unity-cursor-color — the controller blinks the caret by
-   toggling text-field--caret-hidden, which sets it at this same specificity. */
+/* Never set --unity-cursor-color here: the controller blinks the caret via text-field--caret-hidden at this specificity. */
 .toybox-ui.join-screen .join-code-input > .unity-base-text-field__input {
     min-height: 74px;
     padding: 8px 16px;
@@ -580,15 +494,6 @@
     margin-left: var(--toy-space-xl);
 }
 
-/* A hairline and then the cinematic edges, rather than a frame. The 4px/9px
-   bevel this replaces made the art a photograph on a mantelpiece; nothing else
-   on the screen is edged like that.
-
-   Fitted, not cropped, on a dark plate. The column this sits in swings between
-   portrait and letterbox as the window moves, and the art is composed edge to
-   edge — both figures touch the frame — so cropping to fill takes a head off at
-   the ends of that range. What is left over reads as plate rather than as bars,
-   because the wash and the vignette darken the art into the same value. */
 .join-stage__picture {
     width: 100%;
     height: 520px;
@@ -601,14 +506,6 @@
     border-top-color: var(--toy-edge-strong);
 }
 
-/* Nearly gone, and it has to be.
- 
-   This was a heavy cool tint because the art's warm pink backdrop was the
-   brightest thing on a near-black screen and fought the hairlines for
-   attention. On paper the opposite is true: the page is already a warm
-   off-white, the art agrees with it, and the same veil at the old strength —
-   now a white one — simply bleached the picture. What is left is a whisper that
-   keeps the plate and the art in the same family. */
 .join-stage__wash {
     position: absolute;
     left: 0;
@@ -619,16 +516,12 @@
     opacity: 0.08;
 }
 
-/* The shared scrim is a bottom-anchored strip with no height of its own; it is
-   sized wherever it is used. */
+/* The shared scrim has no height of its own; it is sized where used. */
 .join-stage__scrim {
     height: 42%;
     opacity: 0.7;
 }
 
-/* The shared vignette is tuned to darken a stage into near-black chrome. Over a
-   picture on paper it only has to seat the art in the page, so it runs at
-   roughly half strength — at full it reads as fog on the glass. */
 .toybox-ui.join-screen .join-stage__picture .toy-vignette {
     opacity: 0.55;
 }
@@ -644,9 +537,7 @@
     min-width: 520px;
 }
 
-/* Restated rather than inherited from the reset: the Toybox .title-xl outranks
-   the reset's .compact .title-xl, so shrinking the display size has to happen in
-   a sheet that loads after both. */
+/* The Toybox .title-xl outranks the reset's .compact .title-xl, so this has to load after both. */
 .compact .join-title {
     font-size: var(--toy-type-title-lg);
 }
@@ -660,9 +551,7 @@
     height: 400px;
 }
 
-/* Every breakpoint override of a tile or the action keeps the same three-class
-   weight as the rule it replaces, so which one applies is decided by the order
-   they appear in here and not by how many classes each happens to name. */
+/* Breakpoint overrides keep the three-class weight of the rule they replace, so source order decides. */
 .compact .join-screen .mode-option {
     min-height: 138px;
 }
@@ -780,8 +669,6 @@
     height: 150px;
 }
 
-/* The descriptions are the first thing to go: every one of them repeats
-   something the name already says, and the controls have to stay reachable. */
 .short .mode-option__detail,
 .short .opponent-option__detail,
 .short .option-strip__detail {
@@ -807,10 +694,7 @@
     height: 360px;
 }
 
-/* Handheld. Back keeps only its arrow, the eyebrow over the title goes, and every control comes up
-   to the phone target. The map tabs share their row out evenly instead of leaving a ragged gap at
-   its end; the row's negative margin takes back the last tab's gutter so the strip ends flush with
-   the preview under it. */
+/* Handheld. The map row's negative margin takes back the last tab's gutter so it ends flush with the preview. */
 .handheld .join-header {
     min-height: 0;
     margin-bottom: 0;
@@ -857,9 +741,6 @@
     min-height: var(--toy-target);
 }
 
-/* The decorative stage goes and the console takes the width, with the board on the left and
-   Create and its relay code on the right, so the whole hosting flow fits 600 units without
-   scrolling. */
 .handheld .join-stage {
     display: none;
 }

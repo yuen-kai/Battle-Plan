@@ -14,12 +14,7 @@ public readonly struct TrophyMilestone
     }
 }
 
-/// <summary>
-/// What the player carries between matches: their crew, the mode and fog they queue into, their
-/// trophy count, their bucks and the cosmetic level they have bought for each unit. Stored in
-/// PlayerPrefs, like <see cref="GameSettings"/>. Unlocks follow the best trophy count ever reached,
-/// so dropping trophies never takes a unit away.
-/// </summary>
+// Stored in PlayerPrefs, like GameSettings.
 public static class PlayerProfile
 {
     public const string TrophiesKey = "BattlePlan.Profile.Trophies";
@@ -85,10 +80,7 @@ public static class PlayerProfile
         return earned;
     }
 
-    /// <summary>
-    /// Keyed by the unit's asset name rather than its catalog index: a purchase must survive the
-    /// catalog being reordered, which only costs a saved crew its slot order.
-    /// </summary>
+    // Keyed by asset name rather than catalog index so purchases survive the catalog being reordered.
     public static int GetUnitLevel(UnitData unit)
     {
         if (unit == null)
@@ -96,7 +88,7 @@ public static class PlayerProfile
         return Mathf.Clamp(PlayerPrefs.GetInt(UnitLevelKeyPrefix + unit.name, 0), 0, MaxUnitLevel);
     }
 
-    /// <summary>Price of the level after <paramref name="currentLevel"/>, or -1 at the top.</summary>
+    // Price of the level after currentLevel, or -1 at the top.
     public static int UpgradeCost(int currentLevel)
     {
         return currentLevel >= 0 && currentLevel < MaxUnitLevel ? LevelCosts[currentLevel] : -1;
@@ -165,7 +157,7 @@ public static class PlayerProfile
         return false;
     }
 
-    /// <summary>Milestones reached but not yet celebrated on the home screen, oldest first.</summary>
+    // Milestones reached but not yet celebrated on the home screen, oldest first.
     public static List<TrophyMilestone> TakeUnrevealedUnlocks()
     {
         int revealed = Mathf.Clamp(PlayerPrefs.GetInt(RevealedUnlocksKey, 0), 0, Road.Count);
@@ -185,7 +177,7 @@ public static class PlayerProfile
         return won ? TrophiesForWin : TrophiesForLoss;
     }
 
-    /// <summary>Applies a result and returns the change actually made after the zero floor.</summary>
+    // Returns the change actually made after the zero floor.
     public static int RecordResult(bool won, bool draw)
     {
         int before = Trophies;
@@ -199,10 +191,7 @@ public static class PlayerProfile
         return after - before;
     }
 
-    /// <summary>
-    /// The saved crew, repaired against the catalog and the player's unlocks. Slots holding a locked
-    /// or unknown unit fall back to the first unlocked unit not already fielded.
-    /// </summary>
+    // Slots holding a locked or unknown unit fall back to the first unlocked unit not already fielded.
     public static int[] GetCrew(IReadOnlyList<UnitData> catalog)
     {
         int[] crew = ParseCrew(PlayerPrefs.GetString(CrewKey, string.Empty));

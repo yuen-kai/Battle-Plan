@@ -1,28 +1,7 @@
 // Battle Plan — dark, occluding ground dust front for impact shockwaves.
-// The deck sits near luminance 182 of 255, which leaves 73 levels of headroom upward and 182
-// downward, so dust here is matter rather than light: alpha-blended geometry several stops below
-// the deck, ending in a hard alpha step so it owns a silhouette. Sits on a default Unity Quad laid
-// flat above the fog overlay.
-//   _Radius / _Thickness are normalised to the quad's half-extent, so the front travels in the
-//   shader and the transform is never rescaled — screen-space edge width therefore stays constant.
-//   The boundary is deliberately irregular, vented, and heavier on one side. Edge hardness is a
-//   property of the step along each ray's own normal, so raggedness costs the silhouette nothing,
-//   while a closed constant-width hoop reads as a manufactured object rather than a pressure front.
-//   Inside the silhouette the band is a lit surface, not a fill: a wall of dust that rises off the
-//   trailing edge and falls over the leading one, lumped by a five-octave relief field, shaded by a
-//   grazing lamp sitting in the crater. Every lump therefore has a face toward the blast and a face
-//   away from it, and the palette is wide enough for that split to be worth 70 levels rather than
-//   the 10 a narrow one allows. The lamp carries the ability's colour, so the lit faces are tinted
-//   and the shadows keep the dust's own warm albedo.
-//   Two things about that surface are deliberate and were not obvious. The wall's own form is taken
-//   from where a pixel sits ACROSS the band, not from a surface normal: a radial slope steep enough
-//   to read as a wall turns the whole band edge-on to a grazing lamp, which saturates the key over
-//   half of it and joins every lump's terminator into one continuous hard line running inside the
-//   material. Dust has no terminator. And the lamp is wrapped rather than clamped at ninety degrees,
-//   because a clump of dust is lit by scatter arriving from the whole crater: it has a bright face,
-//   a dim face and no line between them. What is left is a cluster of individually lit lumps, which
-//   is what displaced material looks like, instead of one unbroken glaze across the ribbon.
-//   Colours arrive as LINEAR rgb through SetVector so the composited value in frame is predictable.
+// Sits on a default Unity Quad laid flat above the fog overlay.
+//   _Radius / _Thickness are normalised to the quad's half-extent, so the transform is never rescaled.
+//   Colours arrive as LINEAR rgb through SetVector.
 Shader "BattlePlan/ShockwaveDust"
 {
     Properties
@@ -163,8 +142,6 @@ Shader "BattlePlan/ShockwaveDust"
                 return lerp(a, b, blend) * 2.0 - 1.0;
             }
 
-            // Places where the front simply is not. A wall of pressurised dust vents where it meets
-            // least resistance; three deep tears and one shallow one keep the ring from closing.
             float FrontOpening(float turns, float seed)
             {
                 float open = 1.0;
@@ -192,17 +169,10 @@ Shader "BattlePlan/ShockwaveDust"
             static const float kReliefFreq[5] = { 1.00, 1.71, 2.63, 4.11, 6.37 };
             static const float kReliefAmp[5] = { 0.50, 0.31, 0.13, 0.05, 0.02 };
 
-            // The slope carries its own weights. An octave's contribution to the height is its
-            // amplitude but its contribution to the SLOPE is amplitude times frequency, and on the
-            // relief spectrum above those products are near enough equal that the finest octave
-            // swings the shading as hard as the coarsest — across two or three pixels rather than
-            // across a lump. Rolling the slope off leaves the mottling intact and takes the
-            // steepness out of it.
+            // Slope weights roll off with frequency: an octave's slope contribution is amplitude times frequency, so the finest octave would otherwise dominate the shading.
             static const float kSlopeAmp[5] = { 0.879, 0.283, 0.0836, 0.0214, 0.0055 };
 
-            // Lumped relief with an exact gradient, so the surface normal costs no extra taps. The
-            // directions are deliberately off-axis and the frequencies incommensurate: a product of
-            // two axis-aligned sines resolves into corduroy the moment it is lit from one side.
+            // Lumped relief with an exact gradient, so the normal costs no extra taps; off-axis directions avoid corduroy under side light.
             void Relief(float2 p, float scale, float seed, out float height, out float2 slope)
             {
                 height = 0.0;
@@ -268,14 +238,11 @@ Shader "BattlePlan/ShockwaveDust"
                     sin(angle * (_GrainCells * 7.1 + 2.0) - _Seed * 1.7 + across * 11.0) * 0.3 +
                     sin(angle * (_GrainCells * 12.7 + 3.0) + _Seed * 0.9 - across * 17.0) * 0.2;
 
-                // Dust dies by breaking apart rather than dissolving, so what is left of it is
-                // still fully opaque and still has an edge on the last frame it exists.
                 float intactField = 0.5 + 0.5 * grain;
                 mask *= saturate(
                     (intactField - _Erode) / max(fwidth(intactField) * _EdgePixels, 1e-5)
                 );
-                // A raised slab stops a pressure front the way it stops a bullet: the dust piles
-                // against its near face and nothing arrives on the ground behind it.
+                // Raised slabs occlude the front.
                 mask *= BlastShadow(IN.positionWS);
                 clip(mask - 0.004);
 
@@ -294,16 +261,11 @@ Shader "BattlePlan/ShockwaveDust"
                 float3 keyDir = float3(-facing * cos(_KeyElev), sin(_KeyElev));
                 half lumpKey = pow(saturate(0.5 + 0.5 * dot(normal, keyDir)), _KeyGamma);
 
-                // A wall, not a disc: it rises off the trailing edge and falls over the leading
-                // one, so the mass has one lit half and one dark half at a glance. Spread across
-                // the band's full width, which is what keeps that read off a single hard step.
                 half form = 1.0 - smoothstep(_FormIn, max(_FormOut, _FormIn + 0.02), across);
                 half key = _Key * form * lerp(1.0 - _LumpShare, 1.0 + _LumpShare * 0.6, lumpKey);
                 half sky = saturate(dot(normal, float3(0.341, 0.521, 0.790)));
 
                 half shade = saturate(_Ambient + key + _Sky * sky + _Micro * height);
-                // Only what the blast lights takes the blast's colour; the rest keeps the dust's
-                // own albedo, so the mass runs warm in shadow and cool where it is lit.
                 half keyShare = saturate(key / max(shade, 1e-4) * _TintReach);
                 half3 litColor = lerp(_DustLit.rgb, _DustKeyLit.rgb, keyShare);
                 half3 color = lerp(_DustDark.rgb, litColor, shade);

@@ -22,16 +22,13 @@ public class GameHUDController : MonoBehaviour
     [SerializeField]
     private Camera boardCamera;
 
-    // Fired the moment the verdict opens rather than on the word's own landing frame: a sting is
-    // cut with its own attack, so starting it under the rail's strike lands the swell on the word.
     [SerializeField]
     private AudioClip victorySting;
 
     [SerializeField]
     private AudioClip defeatSting;
 
-    // Below this the reserved bars or columns would leave no usable board, so the fit is
-    // abandoned rather than collapsing the viewport to a slit.
+    // Below this the bars would leave no usable board, so the fit is abandoned.
     private const float MinBoardViewportShare = 0.35f;
 
     private readonly UnitCardElement[] cards = new UnitCardElement[RosterRules.UnitsPerPlayer];
@@ -365,8 +362,7 @@ public class GameHUDController : MonoBehaviour
         if (lessonPopupButton != null)
             lessonPopupButton.clicked += OnLessonDismissClicked;
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
-        // The bars resize on their own when breakpoints or card content change, which the root's
-        // geometry event does not report.
+        // The bars resize on breakpoint or card changes, which the root's geometry event does not report.
         enemyStatusStrip?.RegisterCallback<GeometryChangedEvent>(OnChromeGeometryChanged);
         hudDock?.RegisterCallback<GeometryChangedEvent>(OnChromeGeometryChanged);
         root.RegisterCallback<KeyDownEvent>(OnKeyDown, TrickleDown.TrickleDown);
@@ -523,10 +519,7 @@ public class GameHUDController : MonoBehaviour
             card.SetHealth(currentHealth, maxHealth, alive, animate);
     }
 
-    /// <summary>
-    /// Shows a replayed moment on the card strips in place of the live board, until
-    /// <see cref="ClearReplayCardHealth"/> hands them back.
-    /// </summary>
+    // Until ClearReplayCardHealth hands the cards back.
     public void SetReplayCardHealth(
         bool friendly,
         int cardIndex,
@@ -557,8 +550,6 @@ public class GameHUDController : MonoBehaviour
         cardsInteractable = interactable;
         foreach (UnitCardElement card in cards)
             card?.SetInteractable(interactable);
-        // In the sandbox the enemy strip is the designer's second dock, so it opens and closes with
-        // the first. Outside it, those cards are readouts and stay unpressable.
         foreach (UnitCardElement card in enemyCards)
             card?.SetInteractable(interactable);
 
@@ -590,10 +581,6 @@ public class GameHUDController : MonoBehaviour
         SetPlanningCommitState("LOCKED", "Locked", false, "Orders are final");
     }
 
-    /// <summary>
-    /// The sandbox's dodge commit. Reads as live and pressable like READY, because that is what it
-    /// is — one press, no unlock, and the window closes.
-    /// </summary>
     public void ShowDodgeCommitReady()
     {
         SetPlanningCommitState("DODGE", "Confirm dive", true, "Commit this dodge and run the round");
@@ -671,10 +658,6 @@ public class GameHUDController : MonoBehaviour
         SetTargetFeedback(string.Empty, false);
     }
 
-    /// <summary>
-    /// Shows the tutorial's current instruction, or clears it when the message is empty. Only one
-    /// instruction is ever on screen: the caller replaces it rather than stacking prompts.
-    /// </summary>
     public void SetCoachPrompt(string message)
     {
         if (coachPrompt == null || coachPromptLabel == null)
@@ -686,11 +669,6 @@ public class GameHUDController : MonoBehaviour
         coachPrompt.EnableInClassList("coach-prompt--visible", visible);
     }
 
-    /// <summary>
-    /// Shows a tutorial lesson: a looping diagram of the point being made with a short caption
-    /// under it. The card has no timer: it stays up until <paramref name="onDismiss"/> is
-    /// triggered from its own button.
-    /// </summary>
     public void SetLessonPopup(
         string message,
         string dismissLabel = "Got it",
@@ -718,10 +696,7 @@ public class GameHUDController : MonoBehaviour
         dismiss?.Invoke();
     }
 
-    /// <summary>
-    /// Hides the planning countdown for modes paced by the player rather than a clock. The planner
-    /// keeps pushing values every frame, so the suppression lives here rather than at the source.
-    /// </summary>
+    // The planner pushes values every frame, so suppression lives here rather than at the source.
     public void SuppressTimer(bool suppressed)
     {
         if (timerSuppressed == suppressed)
@@ -735,11 +710,6 @@ public class GameHUDController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Trims each strip to the crew it shows, so a match fielding fewer units does not leave
-    /// unconfigured cards standing in the dock. The two counts differ whenever the board is uneven,
-    /// which in practice means the sandbox.
-    /// </summary>
     public void SetFieldedCardCount(int fieldedCount, int enemyFieldedCount = -1)
     {
         int enemyCount = enemyFieldedCount < 0 ? fieldedCount : enemyFieldedCount;
@@ -787,10 +757,7 @@ public class GameHUDController : MonoBehaviour
     }
 
     // === SANDBOX DOCK (dev tool) ===
-    // The sandbox composes both crews from the dock, so it needs to reach the strips themselves and
-    // to press cards on the enemy one. Everything here is inert until it is asked for.
 
-    /// <summary>The HUD's own tree, so the sandbox panel can dock inside it and pick like the HUD.</summary>
     public VisualElement Root => root;
 
     public VisualElement CardsStrip => cardsContainer;
@@ -805,16 +772,11 @@ public class GameHUDController : MonoBehaviour
             enemyCards[cardIndex]?.EnableSandboxCommand(
                 () => PlanMovement.Instance?.TryActivateEnemyUnitCard(slot)
             );
-            // A card that was a readout when the round opened never received the phase's request to
-            // be pressable, so it is handed the standing one on the way in.
+            // A card that was a readout when the round opened missed the phase's interactable request.
             enemyCards[cardIndex]?.SetInteractable(cardsInteractable);
         }
     }
 
-    /// <summary>
-    /// Makes the portraits of one strip the way into crew composing, up to the crew it fields, and
-    /// takes the affordance off the slots beyond it.
-    /// </summary>
     public void SetSandboxCrewControls(bool enemyStrip, int fieldedCount, Action<int> onOpenSlot)
     {
         UnitCardElement[] strip = enemyStrip ? enemyCards : cards;
@@ -914,11 +876,7 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Opens a leg with the role this seat holds. Leg 1 tosses the coin that drew it; later legs
-    /// already know, so they hold up the card alone. The deployment overlay is retired here rather
-    /// than waiting for the first phase message, which does not arrive until the briefing is over.
-    /// </summary>
+    // Retires the deployment overlay here; the first phase message only arrives after the briefing.
     public void ShowEscortRoleBriefing(
         EscortRole role,
         int legNumber,
@@ -953,11 +911,7 @@ public class GameHUDController : MonoBehaviour
         escortBriefingCoroutine = null;
     }
 
-    /// <summary>
-    /// Takes the deployment card down only once the briefing's page is opaque over it. Retiring it
-    /// on the frame the briefing opens showed the board through the briefing's own fade-in, which
-    /// on the opening leg is the board still arriving.
-    /// </summary>
+    // Waits until the briefing is opaque, or the board shows through its fade-in.
     private IEnumerator RetireDeploymentBehindBriefing()
     {
         yield return new WaitForSecondsRealtime(EscortRoleBriefing.EntrySeconds);
@@ -980,23 +934,19 @@ public class GameHUDController : MonoBehaviour
         escortBriefing?.Hide();
     }
 
-    /// <summary>Throws the leg clock's last call across the board.</summary>
     public void ShowEscortClockCall(string message, float seconds = 2.6f)
     {
         ShowEscortAlert(message, null, false, seconds);
         Flash(MessagePerspective.Neutral, 0.35f);
     }
 
-    /// <summary>
-    /// The same news the results overlay would give, told at the end of a leg instead of the series.
-    /// The caller flashes, so this does not: the phase notch punctuates the same moment.
-    /// </summary>
+    // The caller flashes; this does not.
     public void ShowEscortLegVerdict(string headline, string score, float seconds)
     {
         ShowEscortAlert(headline, score, true, seconds);
     }
 
-    /// <summary>Real seconds, so a dev fast-forward cannot blink it past the player it is for.</summary>
+    // Real seconds, so dev fast-forward cannot skip it.
     private void ShowEscortAlert(
         string headline,
         string detail,
@@ -1040,9 +990,7 @@ public class GameHUDController : MonoBehaviour
     {
         yield return new WaitForSecondsRealtime(seconds);
         escortAlert?.RemoveFromClassList("escort-alert--visible");
-        // Held one transition longer than the fade, so the class that takes it out of layout cannot
-        // cut the fade short. The handle is cleared only after that, or a call landing inside this
-        // window would have nothing to cancel and would be hidden again on the way out.
+        // Held one transition past the fade so the layout class cannot cut it short; the handle clears after, so a call landing in this window can still cancel it.
         yield return new WaitForSecondsRealtime(0.25f);
         escortAlert?.AddToClassList("hidden");
         escortAlertCoroutine = null;
@@ -1063,8 +1011,6 @@ public class GameHUDController : MonoBehaviour
             state.LegNumber,
             GameLoop.GetEnemyTeamIndex(localTeamIndex)
         );
-        // The same three words the leg briefing put across the screen, so the readout a player
-        // checks mid-leg is the one they were shown at the top of it.
         string role = EscortSeries.RoleFor(state.LegNumber, localTeamIndex) switch
         {
             EscortRole.Protect => "You protect",
@@ -1107,8 +1053,6 @@ public class GameHUDController : MonoBehaviour
             state.Status == HillControlStatus.Contested
         );
 
-        // A phone shows the readout as the hill glyph and this line alone, so it drops the words
-        // the glyph already says.
         bool compact = MobileDisplay.IsHandheld;
         string streak =
             $"{Mathf.Clamp(state.Streak, 0, GameLoop.HillControlRoundsToWin)}/"
@@ -1125,11 +1069,6 @@ public class GameHUDController : MonoBehaviour
         };
     }
 
-    /// <summary>
-    /// Raises the "someone dropped" readout with a live countdown to the end of the rejoin window.
-    /// The remaining player has to be able to decide whether to keep waiting, so the seconds are
-    /// shown rather than an indefinite spinner.
-    /// </summary>
     public void ShowRejoinNotice(string headline, float secondsRemaining)
     {
         if (rejoinNotice == null)
@@ -1172,8 +1111,7 @@ public class GameHUDController : MonoBehaviour
 
     private IEnumerator RejoinNoticeCountdown(float secondsRemaining)
     {
-        // Unscaled: the window is wall-clock on the server too, and dev fast-forward must not make
-        // the readout disagree with the deadline it is counting to.
+        // Unscaled: the server's rejoin window is wall-clock, and dev fast-forward must not desync the readout.
         while (secondsRemaining > 0f)
         {
             yield return null;
@@ -1318,7 +1256,6 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    /// <summary>The tutorial and the dev harness, neither of which won anything.</summary>
     public void ShowResults(string status, Action onPlayAgain, Action onMainMenu)
     {
         ShowVerdict(
@@ -1331,10 +1268,6 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// A draw and the tutorial's own ending stay neutral for the same reason their copy does:
-    /// nobody won, so nothing here should be celebrating or mourning.
-    /// </summary>
     private static MatchVerdictTone ResolveVerdictTone(MatchResult result, int localTeamIndex)
     {
         bool decided =
@@ -1349,10 +1282,7 @@ public class GameHUDController : MonoBehaviour
             : MatchVerdictTone.Defeat;
     }
 
-    /// <summary>
-    /// Writes the rail, then hands it to <see cref="MatchVerdictScreen"/> to land. The copy is set
-    /// here rather than there so a match that ends with the screen unusable still reads correctly.
-    /// </summary>
+    // Copy is set here so it reads correctly even if MatchVerdictScreen is unusable.
     private void ShowVerdict(
         MatchVerdictTone tone,
         string decider,
@@ -1380,10 +1310,7 @@ public class GameHUDController : MonoBehaviour
 
         playAgainAction = onPlayAgain;
         mainMenuAction = onMainMenu;
-        // The round is over, so nothing may still be offering to commit orders for it. The planning
-        // cluster is normally retired when planning ends, but a match can also finish from a
-        // forfeit or a disconnect mid-phase, and a live "Lock in" behind a result reads as a HUD
-        // that has not noticed the game stopped.
+        // A match can also end mid-phase from a forfeit or disconnect, so the commit cluster is hidden here.
         HidePlanningCommit();
         SetResultButtonsEnabled(true, true);
         CloseSettingsOverlay(false);
@@ -1425,10 +1352,6 @@ public class GameHUDController : MonoBehaviour
 
     // === BATTLE REPORT REVEAL ===
 
-    /// <summary>
-    /// Loads the match reveal and opens it on the last round, which is the one the player just
-    /// lived through and the only one they have a question about yet.
-    /// </summary>
     public void SetBattleReport(BattleReport report, int localTeamIndex)
     {
         activeReport = report != null && report.HasContent ? report : null;
@@ -1459,7 +1382,6 @@ public class GameHUDController : MonoBehaviour
         RenderReportRound();
     }
 
-    /// <summary>Arrow keys step rounds so the reveal is usable without aiming at two small buttons.</summary>
     private void OnResultsKeyDown(KeyDownEvent evt)
     {
         if (activeReport == null)
@@ -1741,17 +1663,6 @@ public class GameHUDController : MonoBehaviour
         action?.Invoke();
     }
 
-    /// <summary>
-    /// Puts a way out in the dock's action row, for the modes that have no other one.
-    ///
-    /// <para>
-    /// An ordinary match is left from the results overlay, which only exists once somebody has
-    /// won. The tutorial has no opponent that can win and no clock — its planning window is ten
-    /// minutes and the HUD hides the countdown — so a player who wants to stop partway through has
-    /// nothing to press. This is that button, and it is asked for rather than always present so
-    /// the two modes that do have an ending are not given a second, quieter way to quit mid-round.
-    /// </para>
-    /// </summary>
     public void ShowExitMatch(string label, Action onExit)
     {
         exitMatchAction = onExit;
@@ -1773,16 +1684,12 @@ public class GameHUDController : MonoBehaviour
     private void OnExitMatchClicked()
     {
         Action action = exitMatchAction;
-        // The button is leaving with the scene either way; disabling it stops a second press
-        // landing during the shutdown the first one starts.
+        // Stops a second press landing during the shutdown the first one starts.
         exitMatchButton?.SetEnabled(false);
         action?.Invoke();
     }
 
-    /// <summary>
-    /// Opens the levels over a running round. The match is not paused and nothing is re-sent on
-    /// close: the sheet only borrows the dock and hands it back.
-    /// </summary>
+    // The match is not paused and nothing is re-sent on close.
     private void ShowSettingsOverlay()
     {
         if (settingsOverlay == null || IsShowing(resultsOverlay))
@@ -1799,11 +1706,7 @@ public class GameHUDController : MonoBehaviour
         CloseSettingsOverlay(true);
     }
 
-    /// <summary>
-    /// Card interactability is deliberately left alone. The overlay disables the dock as a whole and
-    /// re-enables that one flag, so each card keeps whatever the phase or a pending rejoin last set
-    /// on it and closing the sheet cannot hand back a card the match wanted disabled.
-    /// </summary>
+    // Card interactability is left alone: only the dock's own flag is restored, so a card the match disabled stays disabled.
     private void CloseSettingsOverlay(bool restoreFocus)
     {
         // Volume writes stream in while a slider is dragged, so the disk write waits for the exit.
@@ -1814,11 +1717,6 @@ public class GameHUDController : MonoBehaviour
         ClearActiveOverlay(settingsOverlay, restoreFocus ? settingsButton : null);
     }
 
-    /// <summary>
-    /// The round-history bar under the crew. It stays on screen for the whole match and only changes
-    /// which of its three controls are live, so the dock never reflows and the board never reframes
-    /// when replay becomes available or goes away.
-    /// </summary>
     public void SetReplayBar(bool canStepBack, bool canStepForward, bool canScrub, float progress)
     {
         replayPrevButton?.SetEnabled(canStepBack);
@@ -1835,11 +1733,6 @@ public class GameHUDController : MonoBehaviour
 
     private void OnCrewGeometryChanged(GeometryChangedEvent evt) => MatchReplayBarToCrew();
 
-    /// <summary>
-    /// Spans the bar across exactly the cards above it. The strip is wider than its cards whenever a
-    /// crew is short or the cards hit their maximum width, and a bar run out to the strip's edge
-    /// would leave its forward arrow hanging under empty dock.
-    /// </summary>
     private void MatchReplayBarToCrew()
     {
         if (replayBar == null || cardsContainer == null)
@@ -1859,7 +1752,6 @@ public class GameHUDController : MonoBehaviour
 
     public void SetReplayLayerHandler(Action<ReplayPlanLayer> choose) => replayLayerAction = choose;
 
-    /// <summary>Marks whose orders are drawn. Only live while a round is being shown.</summary>
     public void SetReplayLayer(ReplayPlanLayer selected, bool interactable)
     {
         for (int i = 0; i < replayLayerButtons.Length; i++)
@@ -1886,7 +1778,6 @@ public class GameHUDController : MonoBehaviour
 
     private void OnWatchReplayClicked() => watchReplayAction?.Invoke();
 
-    /// <summary>Steps the results aside so the board behind them can be replayed.</summary>
     public void HideResultsForReplay()
     {
         if (resultsOverlay == null)
@@ -1895,7 +1786,6 @@ public class GameHUDController : MonoBehaviour
         ClearActiveOverlay(resultsOverlay, null);
     }
 
-    /// <summary>Brings the results back as they were, without landing the verdict a second time.</summary>
     public void ReturnToResults()
     {
         if (resultsOverlay == null)
@@ -2004,10 +1894,7 @@ public class GameHUDController : MonoBehaviour
             && element.canGrabFocus;
     }
 
-    /// <summary>
-    /// A dropdown builds its list outside the sheet that opened it, so the guard below has to let
-    /// that list through; otherwise picking a quality level would snap focus back to the first row.
-    /// </summary>
+    // Dropdown lists are built outside the sheet, so the focus guard must let them through.
     private static bool IsInRuntimeDropdown(VisualElement element)
     {
         for (VisualElement current = element; current != null; current = current.parent)
@@ -2063,13 +1950,7 @@ public class GameHUDController : MonoBehaviour
         evt.StopImmediatePropagation();
     }
 
-    /// <summary>
-    /// Closes whichever sheet the player left open because the match now needs the board. Called
-    /// when a dodge prompt begins: that window is a few seconds long, so a panel someone is reading
-    /// costs them units. Focus is dropped rather than handed back, because the button that reopens
-    /// the sheet must not be sitting under the next keypress and an arrow key must not still reach a
-    /// slider inside a sheet that has gone away. Card interactability stays the match's to set.
-    /// </summary>
+    // Focus is dropped rather than restored so no keypress reaches a closed sheet. Card interactability stays the match's to set.
     public void DismissOpenSheets()
     {
         VisualElement focused = root?.focusController?.focusedElement as VisualElement;
@@ -2083,11 +1964,7 @@ public class GameHUDController : MonoBehaviour
             focused.Blur();
     }
 
-    /// <summary>
-    /// Dismisses the sheet the player opened. Reports whether anything was open so Escape and
-    /// cancel stay untouched during a round and keep reaching the match itself, and so a dismissal
-    /// with nothing open never touches the dock.
-    /// </summary>
+    // Reports whether anything was open, so Escape and cancel otherwise reach the match.
     private bool TryDismissOpenSheet(bool restoreFocus)
     {
         if (IsShowing(settingsOverlay))
@@ -2147,13 +2024,7 @@ public class GameHUDController : MonoBehaviour
 
     private void OnChromeGeometryChanged(GeometryChangedEvent evt) => FitBoardViewport();
 
-    /// <summary>
-    /// Keeps HUD content clear of a display cutout without insetting the bars themselves. The
-    /// opaque dock and enemy strip must keep reaching the screen edge: <see cref="FitBoardViewport"/>
-    /// hands the camera only the band between them, and nothing else paints the edge a shrunken bar
-    /// would uncover. Their contents carry the inset instead. A phone turns both into side columns,
-    /// so each takes only the insets of the edges it touches.
-    /// </summary>
+    // Insets the bars' contents, not the bars: FitBoardViewport hands the camera only the band between them, and nothing else paints the screen edge.
     private void ApplySafeAreaInsets(Vector4 insets)
     {
         bool handheld = root.ClassListContains(MobileDisplay.HandheldClass);
@@ -2179,7 +2050,6 @@ public class GameHUDController : MonoBehaviour
             hudTop.style.marginRight = handheld ? 0f : insets.z;
         }
 
-        // On a phone the feedback line rides the foot of the board, over the home indicator.
         if (targetFeedbackLabel != null)
         {
             targetFeedbackLabel.style.marginBottom = handheld
@@ -2190,17 +2060,7 @@ public class GameHUDController : MonoBehaviour
         FitBoardViewport();
     }
 
-    /// <summary>
-    /// Gives the board the screen it is not sharing with the HUD by shrinking the camera viewport
-    /// to the band between the enemy strip and the dock, so the bars occupy real estate instead of
-    /// covering the grid. A phone stands both up as columns down the sides, so the band runs
-    /// between them at full height instead. Every edge moves with the responsive breakpoints and
-    /// the panel's scale factor, so the band is measured from live layout rather than authored as
-    /// a fixed rect in Game.unity. The hanging phase tab and the transient
-    /// target-feedback bar are deliberately left outside this reservation: they are designed to
-    /// break the bar edge, and the camera does not clear the strip it does not draw, so reserving a
-    /// band the opaque bars do not cover would expose an unpainted gap.
-    /// </summary>
+    // Shrinks the camera viewport to the band between the bars, measured from live layout. The phase tab and target-feedback bar stay outside it, since the camera does not clear what it does not draw.
     private void FitBoardViewport()
     {
         if (boardCamera == null || root == null)
@@ -2237,11 +2097,7 @@ public class GameHUDController : MonoBehaviour
         return new Rect(left, 0f, 1f - left - right, 1f);
     }
 
-    /// <summary>
-    /// The phase tab hangs off the enemy column on the left and the tutorial cards off the crew column on the right, and on
-    /// a phone only live layout knows how wide the board between them is, so they are spanned
-    /// across it here to centre over the board rather than over the screen.
-    /// </summary>
+    // Only live layout knows the board width on a phone, so these overlays are spanned to centre over it.
     private void SpanBoardOverlays(bool handheld)
     {
         float span =
@@ -2261,8 +2117,7 @@ public class GameHUDController : MonoBehaviour
             element.style.width = width;
     }
 
-    // Panel space runs downwards from the top edge, so the top bar contributes its lower edge and
-    // the dock its upper edge. A dock lifted off the bottom by a breakpoint reserves that gap too.
+    // Panel space runs down from the top: the top bar contributes its lower edge, the dock its upper edge.
     private static float BarEdge(VisualElement bar, bool useLowerEdge)
     {
         if (bar == null || bar.resolvedStyle.display == DisplayStyle.None)

@@ -8,10 +8,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Focused one-client gameplay verification for the authoritative bot path, including an
-/// optional live Game HUD picking regression before the autonomous rounds.
-/// </summary>
 public static class DevBotE2ETest
 {
     private const string AutoRunKey = "BattlePlan.BotE2E.AutoRun";
@@ -265,8 +261,7 @@ public sealed class DevBotE2ETestRunner : MonoBehaviour
             $"Input-style top-board point is not swallowed (panel={boardPanelPosition}, input={boardInputPosition})"
         );
 
-        // Full bot E2E uses server-driven dev planning, which intentionally ignores client card
-        // selections. The dedicated HUD-only run disables dev mode and covers live activation.
+        // Full bot E2E uses server-driven dev planning, which ignores client card selections.
         if (GameLoop.devMode)
             yield break;
 
@@ -289,8 +284,7 @@ public sealed class DevBotE2ETestRunner : MonoBehaviour
             out (bool, List<Vector3>) afterPlan
         );
         List<Vector3> pathAfter = hasPlanAfter ? afterPlan.Item2 : null;
-        // A card press names an order; it never draws one. Arming an ability collapses the route
-        // to the unit's own cell, so the invariant is that the path cannot get longer.
+        // Arming an ability collapses the route to the unit's own cell, so the path cannot get longer.
         bool pathWasNotPainted =
             pathAfter != null && pathAfter.Count <= Mathf.Max(1, pathBefore?.Count ?? 1);
         Unit cardIdentity = cardUnit.GetComponent<Unit>();
@@ -543,8 +537,6 @@ public sealed class DevBotE2ETestRunner : MonoBehaviour
             NetworkManager.Singleton.NetworkConfig.ConnectionApproval,
             "AI host requires connection approval"
         );
-        // Stronger than the loopback endpoint this used to assert: a solo host now opens
-        // no endpoint at all, which is what lets the same path run in a browser.
         Check(
             NetworkManager.Singleton.NetworkConfig.NetworkTransport is OfflineTransport,
             "AI host runs socketless and opens no endpoint"
@@ -590,8 +582,6 @@ public sealed class DevBotE2ETestRunner : MonoBehaviour
         if (HudPickingOnly)
             yield break;
 
-        // The HUD omits setup options once play begins, while the Soldier's ability card
-        // advertises its current cooldown state.
         UIDocument hudDocument = GameHUDController.Instance != null
             ? GameHUDController.Instance.GetComponent<UIDocument>()
             : null;
@@ -622,8 +612,7 @@ public sealed class DevBotE2ETestRunner : MonoBehaviour
         }
         Snap("01-planning-hud");
 
-        // Threaten a bot with Soldier in the first round so the dodge contribution is observed
-        // before either side can eliminate the caster.
+        // Threaten a bot in round one so the dodge is observed before the caster can be eliminated.
         GameObject soldier = humanUnits[soldierIndex];
         GameObject nearestBot = botUnits
             .Where(unit => unit != null && unit.activeSelf)

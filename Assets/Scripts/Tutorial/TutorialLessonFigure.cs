@@ -1,10 +1,6 @@
 using UnityEngine;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// The looping diagram on a tutorial lesson card. Each lesson is shown happening on a strip of
-/// board, so the caption under it only has to name what was just seen.
-/// </summary>
 public sealed class TutorialLessonFigure
 {
     public enum Kind
@@ -95,7 +91,6 @@ public sealed class TutorialLessonFigure
         }
     }
 
-    /// <summary>Walks up, stops, and opens fire with nobody telling it to.</summary>
     private static void PaintAutoFire(Painter2D painter, Board board, float u, float cycle)
     {
         float alpha = LoopFade(u, cycle);
@@ -139,7 +134,6 @@ public sealed class TutorialLessonFigure
         PaintUnit(painter, board, friendly, TeamPalette.Friendly, alpha, 0f);
     }
 
-    /// <summary>The throw goes up, the target sees it coming and hops clear before it lands.</summary>
     private static void PaintForcedDodge(Painter2D painter, Board board, float u, float cycle)
     {
         float alpha = LoopFade(u, cycle);
@@ -187,7 +181,6 @@ public sealed class TutorialLessonFigure
         PaintUnit(painter, board, thrower, TeamPalette.Friendly, alpha, 0f);
     }
 
-    /// <summary>Both full crews squared up, so the student sees the size of what they are about to command.</summary>
     private static void PaintFullCrews(Painter2D painter, Board board, float elapsed)
     {
         int crew = RosterRules.UnitsPerPlayer;
@@ -204,10 +197,6 @@ public sealed class TutorialLessonFigure
         }
     }
 
-    /// <summary>
-    /// The strip is laid on its own patch of deck so it reads as the board whatever the card
-    /// behind it is painted, light theme or dark.
-    /// </summary>
     private static void PaintGrid(Painter2D painter, Board board)
     {
         Vector2 far = board.Origin + new Vector2(Columns, Rows) * board.Size;

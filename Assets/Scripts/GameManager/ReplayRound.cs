@@ -15,7 +15,6 @@ public enum ReplaySampleFlags : byte
     SeenByTeam1 = 1 << 3,
 }
 
-/// <summary>The status a unit's body was showing, read off the same state its live visuals draw.</summary>
 [Flags]
 public enum ReplayStatus : byte
 {
@@ -48,10 +47,7 @@ public enum ReplayEventKind : byte
     Animation = 6,
 }
 
-/// <summary>
-/// The one-shot effects an ability fires on every screen. Each names the static player its live
-/// RPC also calls, so a replayed effect is the same effect rather than a lookalike.
-/// </summary>
+// Each cue names the static player its live RPC also calls.
 public enum ReplayFxCue : byte
 {
     None = 0,
@@ -107,7 +103,7 @@ public struct ReplayUnit : INetworkSerializable
     }
 }
 
-/// <summary>Where one unit was and what it was showing at one instant. Fourteen bytes, because frames dominate the payload.</summary>
+// Fourteen bytes: frames dominate the payload.
 public struct ReplaySample : INetworkSerializable
 {
     public const float PositionScale = 100f;
@@ -198,10 +194,7 @@ public struct ReplaySample : INetworkSerializable
     }
 }
 
-/// <summary>
-/// What one unit committed to a round. An ability carries the shape it threatens, sampled on the
-/// server the same way the dodge telegraph is, so the viewer never needs a live ability to draw it.
-/// </summary>
+// An ability carries its threat shape, sampled on the server like the dodge telegraph, so the viewer needs no live ability.
 public class ReplayPlan : INetworkSerializable
 {
     public byte unitIndex;
@@ -223,11 +216,7 @@ public class ReplayPlan : INetworkSerializable
     /// <summary>Whether a filtered copy may draw where the ability came from.</summary>
     public bool originKnown = true;
 
-    /// <summary>
-    /// The order as committed in planning, before a dodge window could replace it, in the planner's
-    /// own form: a route of cells, or an ability's [start, target]. A branch opened on the round
-    /// starts from it.
-    /// </summary>
+    // The order as committed before any dodge, in planner form: a route of cells or an ability's [start, target].
     public bool orderIsAbility;
     public List<Vector2Int> order = new();
 
@@ -344,11 +333,7 @@ public struct ReplayTrackPoint
     public float Time => timeCentiseconds / 100f;
 }
 
-/// <summary>
-/// Something the server spawned on the network mid-round — a grenade in flight, a rocket, a smoke
-/// canister, an explosion — followed from spawn to despawn. Identified by its network prefab, which
-/// every peer already holds, so the viewer stands up a copy of the very object that flew.
-/// </summary>
+// A mid-round network spawn followed from spawn to despawn, identified by its network prefab.
 public class ReplayTrack : INetworkSerializable
 {
     public uint prefabHash;
@@ -435,17 +420,8 @@ public struct ReplayTrackMessage : INetworkSerializable
     }
 }
 
-/// <summary>
-/// One round as it physically played out, recorded on the server for the replay viewer.
-/// <para>
-/// Gameplay is not deterministic — bullet spread is random and movement runs on frame time — so a
-/// round cannot be re-simulated from its orders. It is played back from samples instead. Every
-/// sample and event remembers which crews could see it when it happened, and
-/// <see cref="FilterForTeam"/> cuts a copy down to one crew's view before it leaves the server:
-/// mid-match a player gets back exactly what their fog already showed them, and the full round
-/// only once the match is over.
-/// </para>
-/// </summary>
+// Gameplay is not deterministic, so rounds play back from samples rather than re-simulating orders.
+// FilterForTeam cuts a copy down to one crew's view before it leaves the server.
 public class ReplayRound
 {
     public const float FrameInterval = 0.1f;
@@ -481,11 +457,7 @@ public class ReplayRound
         return -1;
     }
 
-    /// <summary>
-    /// Blends the two frames either side of <paramref name="time"/>. A sample the viewer may not
-    /// see is never blended toward, so a unit stepping out of fog appears rather than sliding in
-    /// from where it was last hidden.
-    /// </summary>
+    // A sample the viewer may not see is never blended toward, so a unit leaving fog appears rather than sliding in.
     public bool TrySample(int unitIndex, float time, out Vector3 position, out float yaw, out ReplaySample nearest)
     {
         position = default;
@@ -517,10 +489,7 @@ public class ReplayRound
         return true;
     }
 
-    /// <summary>
-    /// The copy one crew is allowed to keep. <paramref name="viewerTeamIndex"/> below zero keeps
-    /// everything, which is what the post-match reveal sends.
-    /// </summary>
+    // viewerTeamIndex below zero keeps everything, as the post-match reveal sends.
     public ReplayRound FilterForTeam(int viewerTeamIndex)
     {
         bool revealAll = viewerTeamIndex < 0;
@@ -616,10 +585,7 @@ public class ReplayRound
         return copy;
     }
 
-    /// <summary>
-    /// The same round with the two crews' indices traded, so a player who sat in the second seat
-    /// can replay it from the first one without either crew changing hands.
-    /// </summary>
+    // Trades the two crews' indices so a second-seat player can replay from the first seat.
     public ReplayRound MirrorTeams()
     {
         ReplayRound copy = FilterForTeam(-1);
@@ -882,9 +848,7 @@ public class ReplayArchive
 
     public event Action Changed;
 
-    // The test branch: rounds played from a recorded round's opening board instead of the ones
-    // that really followed it. Only one exists at a time, and from its first round on it replaces
-    // the canon line wherever the archive is read.
+    // The test branch: rounds played from a recorded round's opening board, replacing the canon line from its first round on.
     private readonly SortedDictionary<int, ReplayRound> branch = new();
     private int branchFrom = -1;
 
@@ -924,10 +888,7 @@ public class ReplayArchive
 
     public bool IsBranchRound(int roundNumber) => HasBranch && roundNumber >= branchFrom && branch.ContainsKey(roundNumber);
 
-    /// <summary>
-    /// Starts the test branch at <paramref name="roundNumber"/>. Inside the current branch that
-    /// overrides it from there on; anywhere earlier it replaces the branch outright.
-    /// </summary>
+    // Inside the current branch this overrides it from roundNumber on; anywhere earlier it replaces the branch outright.
     public void StartBranchAt(int roundNumber)
     {
         if (HasBranch && roundNumber >= branchFrom)
@@ -990,10 +951,7 @@ public class ReplayArchive
             Changed?.Invoke();
     }
 
-    /// <summary>
-    /// Starts assembling a round. A copy already held stays readable until its replacement is
-    /// whole, so the post-match reveal never pulls a round out from under the viewer.
-    /// </summary>
+    // A copy already held stays readable until its replacement is whole.
     public void Receive(ReplayRoundHeader header)
     {
         expected[header.roundNumber] = (header.frameCount, header.eventCount, header.trackCount);

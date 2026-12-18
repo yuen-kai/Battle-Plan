@@ -2,11 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Binds one settings panel — the three volume rows and the quality row — to GameSettings. The title
-/// screen and the in-match overlay share the markup and the styles, so they share the wiring too
-/// rather than keeping two copies of it that drift apart.
-/// </summary>
+// Shared by the title screen and the in-match overlay.
 public sealed class SettingsPanelBinder
 {
     private const float SfxPreviewInterval = 0.14f;
@@ -34,7 +30,7 @@ public sealed class SettingsPanelBinder
         qualityDropdown = Require<DropdownField>(panel, "quality-dropdown");
     }
 
-    /// <summary>Where focus belongs when the panel opens: the first row the player can change.</summary>
+    // The first row the player can change.
     public VisualElement FirstControl => masterVolumeSlider;
 
     public void Bind()
@@ -67,10 +63,7 @@ public sealed class SettingsPanelBinder
             qualityDropdown.UnregisterValueChangedCallback(OnQualityChanged);
     }
 
-    /// <summary>
-    /// Shows what is stored without reporting any of it back as a change, so opening the panel never
-    /// counts as an edit and never re-writes what is already saved.
-    /// </summary>
+    // Shows stored values without reporting them back as changes, so opening the panel never re-writes saved settings.
     public void ShowStoredSettings()
     {
         GameSettings settings = GameSettings.Current;
@@ -140,10 +133,7 @@ public sealed class SettingsPanelBinder
             readout.text = $"{GameSettings.ToPercent(volume)}%";
     }
 
-    /// <summary>
-    /// An effects level you cannot hear is not a choice, so dragging the slider plays the click it
-    /// governs. Throttled because the slider reports every pointer move.
-    /// </summary>
+    // Throttled because the slider reports every pointer move.
     private void PreviewSfx()
     {
         if (Time.unscaledTime < nextSfxPreviewTime)

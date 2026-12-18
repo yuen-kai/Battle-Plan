@@ -154,7 +154,6 @@ public class Unit : NetworkBehaviour
         ClearStun();
     }
 
-    /// <summary>Clears the round's statuses and sets the ability charge a recorded board had.</summary>
     public void ServerRestoreState(int cooldownRounds)
     {
         if (!IsServer)
@@ -242,9 +241,7 @@ public class Unit : NetworkBehaviour
         return true;
     }
 
-    /// <summary>
-    /// Hands the ability straight back, for the sandbox. Reports whether anything was recharging.
-    /// </summary>
+    // Returns whether the ability was recharging.
     public bool ClearAbilityCooldown()
     {
         if (!IsServer || abilityCooldownRoundsRemaining.Value == 0)
@@ -316,12 +313,6 @@ public class Unit : NetworkBehaviour
         RefreshAbilityStatusRing(animate: true);
     }
 
-    /// <summary>
-    /// Points the charge dial on this unit's base plate at its cooldown, building it on first use.
-    /// The HUD card carries the same number, but only for units that fit on the card strip and
-    /// only while the player is looking away from the board — this is the copy that is on screen
-    /// whenever the unit it belongs to is.
-    /// </summary>
     private void RefreshAbilityStatusRing(bool animate)
     {
         int configuredRounds = ConfiguredAbilityCooldownRounds;
@@ -375,12 +366,7 @@ public class Unit : NetworkBehaviour
         if (cone == null)
             return;
 
-        // Raid-style tactical flashlights: friendly cones are neutral white with only a hint of
-        // cool tint; enemy cones remain a dim red warning. Fog hides enemy cones with the unit.
-        // Alphas stay low: cones are additive and overlap, so they sum up fast.
-        // The friendly cone stays near-white on purpose: it is a light volume, not a team badge,
-        // and paint-coloured light reads as an effect. Only the enemy cone carries team identity,
-        // and it now carries the shared enemy red rather than a sixth one of its own.
+        // Cones are additive and overlap, so alphas stay low.
         ConfigureVisionCone(cone, IsFriendlyToLocalPlayer, GetUnitData());
     }
 
@@ -404,10 +390,7 @@ public class Unit : NetworkBehaviour
     void SetTeamIndicators() =>
         ApplyTeamIndicators(gameObject, teamMaterials, IsFriendlyToLocalPlayer);
 
-    /// <summary>
-    /// Paints a body's team props, live or not. A display copy of a unit has lost this component
-    /// along with every other behaviour, so it is handed the prefab's materials instead.
-    /// </summary>
+    // A display copy has lost this component, so it is handed the prefab's materials instead.
     public static void ApplyTeamIndicators(GameObject body, List<Material> materials, bool friendly)
     {
         if (body == null || materials == null || materials.Count < 2)
@@ -429,12 +412,8 @@ public class Unit : NetworkBehaviour
     }
 }
 
-/// <summary>
-/// A stun as replicated: when it landed on the server clock and how long it holds. Mirrors
-/// Movement's DiveRecoveryState — the indicator's fill is a pure function of elapsed time, so this
-/// is written once per stun instead of every frame, and a peer that fog reveals midway through
-/// still draws the right point in it.
-/// </summary>
+// Written once per stun: the indicator fill is a pure function of elapsed server time, so a peer that fog
+// reveals midway still draws the right point.
 public struct StunState : INetworkSerializable, System.IEquatable<StunState>
 {
     public bool Active;
@@ -448,7 +427,7 @@ public struct StunState : INetworkSerializable, System.IEquatable<StunState>
         Duration = Mathf.Max(0.0001f, duration);
     }
 
-    /// <summary>Stun position, 0 the instant it lands through 1 once it has worn off.</summary>
+    // 0 the instant the stun lands, 1 once it has worn off.
     public float ProgressAt(double serverTime)
     {
         return Mathf.Clamp01((float)((serverTime - StartServerTime) / Duration));

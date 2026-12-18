@@ -3,26 +3,14 @@ using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 
-/// <summary>
-/// Transport for solo matches: a host with no remote peers.
-///
-/// A match against the AI still needs a server, because every rule in
-/// <see cref="GameLoop"/> runs behind <c>IsServer</c> and unit state replicates through
-/// NetworkVariables. What it does not need is a socket. Netcode skips the host when it
-/// fans out a ClientRpc and handles the host's own ServerRpcs inline, so a session with
-/// no remote clients never queues a single byte for the wire.
-///
-/// UnityTransport opens a socket regardless, and a browser is not permitted to listen -
-/// it throws "WebGL as a server is not supported" outside the Editor, which is what broke
-/// solo play and the tutorial on web. This satisfies <see cref="StartServer"/> without
-/// binding anything, so the same match path works on every platform.
-/// </summary>
+// Solo matches still need a server for IsServer logic but no socket; UnityTransport cannot listen in a browser.
+// Netcode skips the host on ClientRpc fan-out and handles its ServerRpcs inline, so nothing is ever queued for the wire.
 [DisallowMultipleComponent]
 public sealed class OfflineTransport : NetworkTransport
 {
     public override ulong ServerClientId => 0;
 
-    /// <summary>Routes <paramref name="networkManager"/> through this transport for a solo match.</summary>
+    // Routes networkManager through this transport for a solo match.
     public static void Configure(NetworkManager networkManager)
     {
         if (networkManager == null)
@@ -38,7 +26,7 @@ public sealed class OfflineTransport : NetworkTransport
         networkManager.NetworkConfig.NetworkTransport = transport;
     }
 
-    /// <summary>Routes <paramref name="networkManager"/> back through UnityTransport for networked play.</summary>
+    // Routes networkManager back through UnityTransport for networked play.
     public static void Restore(NetworkManager networkManager)
     {
         if (networkManager == null || networkManager.NetworkConfig == null)

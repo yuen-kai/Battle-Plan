@@ -8,21 +8,6 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Builds the board in <c>Assets/Scenes/Game.unity</c>: the checker deck, the cover kit on the
-/// wall prefab, the silhouette blocks outside the board, and the lighting and post pass. Every
-/// dimension is a named constant so the board is reviewable as a diff rather than as a pile of
-/// hand-placed transforms, and the build is idempotent — it clears what it made last time first.
-///
-/// Deliberately not here: deck markings (spawn bands, chevrons, ticks), the board rail and its
-/// corner posts, and any static hill pad. The hill is drawn at runtime by <c>GameLoop</c> so it
-/// can be King of the Hill only and tinted by whoever holds it.
-///
-/// Grid geometry is gameplay. The three values this file must never contradict are
-/// <c>GameLoop.cellSize</c> (2.7), <c>GridSystem.ColumnCount/RowCount</c> (11 × 8), and the
-/// 2.7 × 2.0 × 2.7 wall envelope with its convex octagonal collider. They are asserted at the top
-/// of every build.
-/// </summary>
 public static class ArenaBuilder
 {
     // ---------------------------------------------------------------- gameplay-derived geometry
@@ -51,70 +36,22 @@ public static class ArenaBuilder
 
 
     // ================================================================================
-    // LOOK VALUES — every colour, light and post number the builder writes lives here
-    // and nowhere else, so re-grading the board is one edit to this block instead of a
-    // hunt through the file. Hexes are display sRGB, exactly as an art bible states
-    // them and exactly what a material file stores — the shipped map materials hold
-    // round picker values like 0.58 / 0.69 / 0.75, so the conversion to linear happens
-    // at bind time and nothing here needs to pre-convert.
-    //
-    // The board is a bright, daylit diorama. The scene already ships that lighting and
-    // always did: a real directional sun at 1.25 with soft shadows at strength 0.72,
-    // over a gradient ambient. That rig is correct and is NOT rebuilt here. The builder
-    // only aims the sun and asserts the rest still matches what is recorded below.
-    //
-    // The governing constraint is the deck: at or below 12% saturation with a mid-tone
-    // of display sRGB 0.62-0.70. On a bright board darkness is the abundant contrast
-    // resource and lightness is scarce, so the ground stays quiet and the saturation
-    // lives in props, characters and signals. DeckMidToneMin/Max enforce it at build
-    // time rather than leaving it to reviewer memory.
-    //
-    // Greys here are deliberately hue-neutral placeholders on the correct value ladder,
-    // pending the rewritten palette. Tinting them is a one-line change per row; moving
-    // them off the ladder is not, so the ladder is the part to preserve.
+    // LOOK VALUES — hexes are display sRGB; conversion to linear happens at bind time.
     // ================================================================================
 
     // Deliberately not const: a compile-time constant would make one branch unreachable code.
     private static readonly bool ApplyLookPass = true;
 
     // ---- sun ------------------------------------------------------------------
-    // Steep but not vertical, and aimed along +X.
-    //
-    // RULED: this overrides the art direction, which specifies (50, -30, 0) and calls the
-    // shipped rotation "preserved exactly". It was not preserved — the doc read the
-    // shipped scene rather than evaluating this change — and the azimuth is the whole
-    // disagreement, the elevations being two degrees apart. On-axis wins because the
-    // reason below is competitive fairness rather than an aesthetic preference, and
-    // fairness outranks a look. Do not re-derive an off-axis angle.
-    //
-    // Azimuth 90 puts the sun square on the board's long axis. The camera flips 180 in
-    // yaw between seats (GameLoop.cameraPositions), so any azimuth off this axis throws
-    // cover shadows toward one player and away from the other — one seat reads its
-    // approach cells over clean deck, the other reads them through shadow. On the axis
-    // both seats get the same shadow, sideways in screen space, which is the only
-    // choice that is actually fair.
-    //
-    // Elevation 52 sets shadow length at 2.0 / tan(52) = 1.56 m, or 0.58 of a 2.7 cell:
-    // long enough to read "full height" at a glance, short enough that it never fills
-    // the neighbouring cell and never reads as occupancy. It also keeps the cap plane
-    // at cos(38) = 0.79 of full irradiance, so the top of a cover piece stays visibly
-    // lit even at a dark albedo, which is what stops the kit reading as a hole.
     private const float SunElevation = 52f;
     private const float SunAzimuth = 90f;
     internal static readonly Vector3 SunEuler = new(SunElevation, SunAzimuth, 0f);
 
-    // Shadow settings on the sun. Cast shadows are the primary sight-blocker cue on a
-    // bright board, so these are load-bearing, not polish.
     internal const float SunShadowStrength = 0.72f;
-    // internal so MenuSceneBuilder can light the menu scenes from these rather than from a
-    // second copy of the numbers. A duplicated literal is how the clear colour drifted.
     internal const float SunShadowBias = 0.05f;
     internal const float SunShadowNormalBias = 0.4f;
 
     // ---- recorded environment (asserted, never overwritten) ---------------------
-    // What Game.unity ships with and what the user likes. The builder compares against
-    // these and warns on drift instead of writing them, so a build can never flatten
-    // the lighting the direction is built on.
     internal const float RecordedSunIntensity = 1.25f;
     internal static readonly Color RecordedSunColour = new(1f, 0.97f, 0.91f, 1f);
     internal static readonly Color RecordedAmbientSky = new(0.72f, 0.84f, 0.91f, 1f);
@@ -123,42 +60,17 @@ public static class ArenaBuilder
     internal const float RecordedAmbientIntensity = 0.78f;
     internal const float RecordedReflectionIntensity = 0.6f;
     // Clear Flags = Solid Color, background --bp-sky, no skybox.
-    //
-    // Was #9CC6DC, which the hue guard below fails: 47.8% HSL saturation at 12.1 degrees
-    // from team blue, against a 30% cap inside the guard band and a 12% cap for the
-    // backdrop class. It is the largest area in the frame and it is a camera clear colour
-    // rather than a material, so a palette-only sweep never looked at it. the palette
-    // retuned it to 10.4%.
     private const string SkyHex = "#CAD1D4";
-    // The camera clear colour is --bp-sky and there is deliberately no second literal for
-    // it here. An earlier revision carried a recorded (0.55, 0.74, 0.82) and asserted that
-    // it *was* --bp-sky; it never equalled any value the token has held, and a number that
-    // resolves cleanly to the wrong thing is worse than one that resolves to nothing
-    // (the art direction).
-    //
-    // THE BUILDER NOW OWNS THIS VALUE RATHER THAN ASSERTING IT, and the change is the
-    // point rather than a convenience. The assert-don't-write rule protects the *recorded
-    // environment* — sun intensity, sun colour, the gradient ambient — because those were
-    // tuned by eye, nothing else states them, and a build that flattened them would
-    // destroy the thing the direction is built on. The clear colour is not that kind of
-    // value: it is a palette token, the palette is the declared single source of truth for
-    // colour, and this file already derives it from SkyHex. So there was never a hand-tuned
-    // number here to protect — the assert was protecting a stale literal from its own
-    // token, which is exactly how the scene sat at the retired #8CBDD1 through two palette
-    // revisions while the builder warned about it every run and nobody acted on the
-    // warning. A warning that fires forever is a value with no owner.
     private static Color ClearColour => Hex(SkyHex);
     private const float EnvironmentDriftTolerance = 0.02f;
 
     // ---- material palette -------------------------------------------------------
-    /// <summary>
-    /// One row per material the builder assigns. <c>Hex</c> is display sRGB.
-    /// </summary>
+    // Hex is display sRGB.
     private readonly struct MatSpec
     {
         public readonly string Name;
         public readonly string Hex;
-        public readonly string Token;         // the ArtBible-Palette name this value comes from
+        public readonly string Token;
         public readonly float Alpha;
         public readonly float Metallic;
         public readonly float Smoothness;
@@ -173,92 +85,43 @@ public static class ArenaBuilder
         }
     }
 
-    // Smoothness stays low across the board. A bright key over a glossy deck produces
-    // specular that the bloom then amplifies, and hazing the image costs every effect
-    // its contrast — the deck is the one surface that must never sparkle.
-    // FIELD DAY. Every value below is a token from the palette, and the token
-    // name travels with it so a re-grade is a lookup rather than an inference. Nothing in
-    // the arena is metallic (the art direction): on a bright board a specular highlight is
-    // indistinguishable from an effect, and that one rule removes more accidental ugliness
-    // than any other in the section.
     private static readonly MatSpec[] MapPalette =
     {
-        // Deck. A retarget of the shipped Map_FloorDay pair rather than new assets, which
-        // is the whole reason the board still reads as the one the user liked.
-        //
-        // A is the LIGHTER square and B the darker partner, matching the palette The two
-        // were the wrong way round here, which put B at 0.706 display sRGB, outside the
-        // mid-tone window below. --bp-ground-a also moved (#ABB6BB -> #A8B3B8) in palette
-        // for the same reason, and lands at 0.695: at the top of the window rather
-        // than over it.
         new("Map_DeckA",        "--bp-ground-a",     "#A8B3B8", 0.00f, 0.12f),
         new("Map_DeckB",        "--bp-ground-b",     "#9FAAB0", 0.00f, 0.12f),
-        // Cell separator, drawn 0.12 wide. Darker than the fill: on a light board the line
-        // is a groove, which is both cheaper in headroom and more legible than a highlight.
         new("Map_GridLine",     "--bp-ground-line",  "#6E7A80", 0.00f, 0.05f),
 
-        // Cover body. A horizontal face collects materially more irradiance than a vertical
-        // one under this sun, so a dark body under the light cap the wall prefab already
-        // carries gives four separated steps from deck to shaded face — which is what makes
-        // a 2.0 m blocker read as solid and full height from a 73-degree camera.
         new("Map_Cover",        "--bp-cover",        "#46525A", 0.00f, 0.18f),
-        // The cap on top of that body, and the brightest step of the four. It was left out of
-        // this table on the reasoning that the cap predated the port and was not part of it,
-        // which let it keep a brushed-steel albedo and a trace of metal from an abandoned
-        // texture pass. Nothing else in the arena carries a map, so the cap was the one surface
-        // reading as material rather than as paint — and worse, the cube it sits on is 2.75 m
-        // wide and 0.12 m tall, so its rim faces stretched a 128 px tile about 23:1 and the
-        // whole kit picked up fine horizontal banding under the 73-degree camera.
         new("Map_WallCap",      "--bp-cover-cap",    "#ADC7D1", 0.00f, 0.18f),
-        // The pillar variant's ID strip.
         new("Map_CoverPlate",   "--bp-ground-paint", "#E8E2D4", 0.00f, 0.18f),
 
-        // The silhouette blocks outside the board, and the table the board sits on.
-        // Backdrop is the sky darkened two rungs in sRGB: #CAD1D4 x 0.877^2. The space
-        // matters — the same factor in linear gives a backdrop lighter than the deck.
         new("Map_Backdrop",     "--bp-sky (-2)",     "#9BA1A3", 0.00f, 0.05f),
         new("Map_Void",         "--bp-table",        "#5E5346", 0.00f, 0.08f),
     };
 
     // ---- post stack -------------------------------------------------------------
     // Written into the volume profile asset by its own menu item.
-    //
-    // Neutral, not ACES. ACES systematically desaturates exactly the chroma a colourful
-    // board depends on, and it does the damage brightest-first, which on a bright board
-    // is most of the image. One field, and it outweighs the shader work in the project.
     private const TonemappingMode Tonemap = TonemappingMode.Neutral;
     private const float PostExposure = 0f;
-    // Contrast is where the ink gets its bite; saturation pushes the small
-    // saturated pieces without touching the ground much, because there is little chroma
-    // on the ground to push.
     private const float PostContrast = 14f;
     private const float PostSaturation = 8f;
 
-    // Bloom threshold sits well above the deck's own specular. At 1.0 with the deck at
-    // linear 0.40 the board hazes itself and every effect loses contrast. Only the seven
-    // HDR values in the palette are meant to cross it.
     private const float BloomThreshold = 1.8f;
     private const float BloomIntensity = 0.5f;
     private const float BloomScatter = 0.55f;
     private const float BloomClamp = 8f;
 
-    // sunlight, and the cool-shadow / warm-highlight split that is the single
-    // biggest "sunny" lever in the stack.
     private const float WhiteBalanceTemperature = 6f;
     private const float WhiteBalanceTint = 0f;
     private static readonly Color SplitToningShadows = new(0.2431f, 0.3569f, 0.4510f, 1f);   // #3E5B73
     private static readonly Color SplitToningHighlights = new(1f, 0.9373f, 0.8235f, 1f);     // #FFEFD2
     private const float SplitToningBalance = 12f;
 
-    // Vignette is --bp-shadow. Just enough to say "a lit table"; above 0.25 it starts to
-    // read as serious, which is the thing this direction exists to stop.
     private static readonly Color VignetteColour = new(0.2431f, 0.2980f, 0.3333f, 1f);       // #3E4C55
     private const float VignetteIntensity = 0.16f;
     private const float VignetteSmoothness = 0.45f;
 
-    // URP shadow settings, applied by their own menu item. Distance covers the
-    // 39 x 27 board from a 24 m camera; two cascades put the near split across the
-    // playable area so cover contact shadows stay sharp.
+    // URP shadow settings, applied by their own menu item.
     private const float UrpShadowDistance = 60f;
     private const int UrpShadowCascades = 2;
     private const float UrpCascade2Split = 0.15f;
@@ -274,18 +137,13 @@ public static class ArenaBuilder
     private const string WallPrefabPath = "Assets/Prefabs/Map/Wall.prefab";
     private const string MapMaterials = "Assets/Materials/Map/";
     private const string MeshFolder = "Assets/Meshes/Arena/";
-    // The shipped profile is edited in place rather than a second one added beside it. The Game
-    // scene already references this asset, so there is no rewiring to get wrong, and the original
-    // values are recoverable from git.
     private const string VolumeProfilePath = "Assets/Settings/GameDaylight Volume Profile.asset";
 
     private const string ArenaRootName = "BattlePlanArena";
     private const string DeckRootName = "GridCells";
     private const string GeometryAssetPath = MeshFolder + "ArenaGeometry.asset";
 
-    // Roots the old board left behind. Two deliberate absences: "Walls", which holds
-    // disabled in-scene NetworkObjects and is a multiplayer decision rather than an art one, and
-    // "Directional Light", which is the shipped sun the whole direction rests on.
+    // Never list "Walls" (in-scene NetworkObjects) or "Directional Light" here.
     private static readonly string[] LegacyRoots = { "ArenaDressing" };
 
     // ================================================================= menu entry points
@@ -389,16 +247,11 @@ public static class ArenaBuilder
 
         if (!Mathf.Approximately(GameLoop.cellSize, Cell))
             problems.Add($"GameLoop.cellSize is {GameLoop.cellSize}, this builder is written for {Cell}.");
-        // Read through locals: both sides are compile-time constants today, and comparing them
-        // directly lets the compiler fold the check away as unreachable — which is exactly the
-        // check going quiet at the moment someone changes the board size.
+        // Read through locals so the compiler cannot fold the check away as unreachable.
         int columns = GridSystem.ColumnCount;
         int rows = GridSystem.RowCount;
         if (columns != Columns || rows != Rows)
             problems.Add($"Board is {columns}x{rows}, this builder is written for {Columns}x{Rows}.");
-        // The deck and cover kit are shared by every board, so this validates the shape of
-        // whichever map is live rather than pinning one wall list. Per-map layout correctness is
-        // covered by the acceptance gate in MapCatalogEditModeTests.
         foreach (MapDefinition map in MapCatalog.All)
         {
             if (map.Walls.Count == 0)
@@ -423,12 +276,6 @@ public static class ArenaBuilder
 
     // ================================================================= cover kit
 
-    /// <summary>
-    /// Two silhouettes over four slots, one envelope. Height never varies: every wall cell blocks
-    /// line of sight by rule, so a prop that reads as shootable-over is a lie. The slots stay four
-    /// so the prefab and <see cref="CoverVariant"/>'s folded table are untouched and a line-free
-    /// dial can be given to a slot later without rebuilding either.
-    /// </summary>
     private static Dictionary<string, Mesh> BuildCoverKitMeshes()
     {
         EnsureFolder(MeshFolder);
@@ -455,21 +302,6 @@ public static class ArenaBuilder
         return saved;
     }
 
-    /// <summary>
-    /// One unbroken box, which is what the three body slots all get now.
-    ///
-    /// The container used to be corrugated — seven ribs standing 0.08 proud of a narrowed panel —
-    /// and the stack carried a 0.10 recess at mid-height, both there to tell the silhouettes apart
-    /// from above. Both failed at the distance the game is actually played from: on a dark slate
-    /// body a groove that shallow is not depot detail, it is a black slot, and a row of them reads
-    /// as a striped texture rather than as a container.
-    ///
-    /// Nothing replaces them, because nothing can. The envelope is fixed — 2.7 across, 1.94 to the
-    /// cap, every wall the same height by rule — so every dial that would separate two bodies
-    /// draws an edge across a face, and an edge across a face is the artefact being removed. That
-    /// leaves corner softness, which is the pillar's, and the board keeps two forms instead of
-    /// four: this crisp box and the pillar's deep bevel.
-    /// </summary>
     private static Mesh BuildCoverBody(string name)
     {
         var m = new MeshBuilder();
@@ -477,12 +309,6 @@ public static class ArenaBuilder
         return m.Build(name);
     }
 
-    /// <summary>
-    /// The board's landmark. Its identity is the deep 0.25 chamfer — at a 73° camera you read tops
-    /// and almost nothing else, so a bigger bevel is a far louder signal than the 0.5-tall recess
-    /// describes. The recess itself is not modelled: 0.04 of depth is invisible from the game
-    /// camera and cutting it would cost ten times the triangles of the whole rest of the prop.
-    /// </summary>
     private static Mesh BuildCoverPillar()
     {
         const float PillarChamfer = 0.25f;
@@ -491,11 +317,7 @@ public static class ArenaBuilder
         return m.Build("Cover_Pillar");
     }
 
-    /// <summary>
-    /// The pillar's lit ID strip, flush-mounted 2 mm proud of the face so it does not z-fight.
-    /// One face only: 0.9 x 0.06 is 0.054 m², and caps emissive plate area at 0.06 m² per
-    /// block before the board turns into a runway.
-    /// </summary>
+    // Mounted 2 mm proud of the face to avoid z-fighting.
     private static Mesh BuildPillarPlate()
     {
         const float StripWidth = 0.90f;
@@ -515,11 +337,7 @@ public static class ArenaBuilder
 
     // ================================================================= wall prefab
 
-    /// <summary>
-    /// The wall prefab keeps its NetworkObject, its layer, its transform scale and its convex
-    /// octagonal MeshCollider untouched — <c>Helper.heightOffset</c> reads that collider's bounds
-    /// to place every spawned wall, so its size is a gameplay value. Only the visual changes.
-    /// </summary>
+    // Helper.heightOffset reads the collider's bounds to place spawned walls, so only the visuals may change.
     private static void RebuildWallPrefab(Dictionary<string, Mesh> kit)
     {
         GameObject root = PrefabUtility.LoadPrefabContents(WallPrefabPath);
@@ -545,8 +363,7 @@ public static class ArenaBuilder
                 return;
             }
 
-            // The root cube is retired: variants live on children so a single prefab can carry all
-            // four silhouettes. Removing the renderer leaves the collider and NetworkObject alone.
+            // Variants live on children; removing the root renderer leaves the collider and NetworkObject alone.
             var rootFilter = root.GetComponent<MeshFilter>();
             var rootRenderer = root.GetComponent<MeshRenderer>();
             if (rootRenderer != null) Object.DestroyImmediate(rootRenderer);
@@ -555,9 +372,6 @@ public static class ArenaBuilder
             Material cover = LoadMaterial("Map_Cover");
             Material plate = LoadMaterial("Map_CoverPlate");
 
-            // The prefab's existing TopCap child covers 1.94 -> 2.06, which is exactly where the
-            // kit bodies stop. It keeps the material it already has: the cap is not part of this
-            // port, only the body silhouettes underneath it are.
             if (FindDescendant(root.transform, "TopCap") == null)
                 Debug.LogWarning("[Arena] Wall.prefab has no TopCap child; the cover tops will be open.");
 
@@ -646,9 +460,6 @@ public static class ArenaBuilder
                 tile.name = $"Deck_{column:00}_{row:00}";
                 tile.transform.localPosition = new Vector3(column * Cell, YCellSeparator, row * Cell);
 
-                // Every cell is a plain checker square. Spawn ranks and the hill pad are not
-                // painted into the deck: the hill is drawn at runtime by GameLoop, and only in
-                // King of the Hill.
                 Material face = (column + row) % 2 == 1 ? deckB : deckA;
 
                 Transform inner = FindDescendant(tile.transform, "Inner");
@@ -662,12 +473,7 @@ public static class ArenaBuilder
         Debug.Log($"[Arena] Deck rebuilt: {Columns * Rows} checker tiles.");
     }
 
-    /// <summary>
-    /// the separator narrows from 0.20 to 0.12 world units. That is the single change to the
-    /// grid cell prefab; its layer, its full-cell MeshCollider and its structure are untouched,
-    /// because <c>Mouse.GetGridCellUnderMouse</c> raycasts that collider on the "Grid" layer and it
-    /// is the only board-selection input in the game.
-    /// </summary>
+    // Mouse.GetGridCellUnderMouse raycasts this prefab's full-cell collider on the Grid layer; only the separator changes.
     private static void RetuneGridCellPrefab()
     {
         const float InnerScale = 0.9556f; // 0.9556 * 2.7 = 2.58 inner face -> 0.12 separator
@@ -701,10 +507,6 @@ public static class ArenaBuilder
         }
     }
 
-    /// <summary>
-    /// Parallax only. These exist so the board stops reading as a cut-out floating in the clear
-    /// colour; nothing here is ever closer than 6 world units to a playable cell.
-    /// </summary>
     private static void BuildBackdrop(GameObject arena)
     {
         var group = Child(arena, "Backdrop");
@@ -759,11 +561,6 @@ public static class ArenaBuilder
 
     // ================================================================= lighting, camera, post
 
-    /// <summary>
-    /// Aims the sun the scene already has. Colour, intensity and the light object itself are
-    /// left alone: that rig is what produces the daylight look the direction is built on, and
-    /// the only thing this build owns is where it points.
-    /// </summary>
     private static void AimSun()
     {
         Light sun = FindSun();
@@ -806,11 +603,6 @@ public static class ArenaBuilder
             .FirstOrDefault(l => l.type == LightType.Directional);
     }
 
-    /// <summary>
-    /// Compares the scene's environment against what is recorded in the look block and warns on
-    /// drift. It deliberately writes nothing: the shipped daylight environment is the reference,
-    /// so a build that silently overwrote it would destroy the thing being built on.
-    /// </summary>
     private static void VerifyEnvironment()
     {
         if (RenderSettings.ambientMode != AmbientMode.Trilight)
@@ -853,11 +645,7 @@ public static class ArenaBuilder
         Camera[] cameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         foreach (Camera cam in cameras)
         {
-            // The sky behind a bright diorama is the backdrop, not a void to be blacked out.
-            // Written, not asserted — see the ClearColour comment for why this one value is
-            // owned while the sun and the ambient are not. Scoped to Solid Color so an
-            // overlay or a skybox camera is left alone, and MenuSceneBuilder owns the menu
-            // cameras, which clear to --bp-table rather than to --bp-sky.
+            // Scoped to Solid Color so overlay and skybox cameras are left alone.
             if (cam.clearFlags != CameraClearFlags.SolidColor)
             {
                 Debug.LogWarning($"[Arena] '{cam.name}' clears with {cam.clearFlags}. The board wants "
@@ -906,12 +694,7 @@ public static class ArenaBuilder
 
     // ================================================================= material palette
 
-    /// <summary>
-    /// The cover meshes on their own. Build Arena also emits them, but it resets the arena root,
-    /// the deck and the backdrop on the way, which is far too much to move to change the shape of
-    /// a block. The mesh assets are overwritten in place, so every GUID the wall prefab holds
-    /// survives and the prefab does not need rebuilding.
-    /// </summary>
+    // Mesh assets are overwritten in place so the GUIDs the wall prefab holds survive.
     [MenuItem("Battle Plan/Art/Build Cover Kit", false, 11)]
     public static void BuildCoverKit()
     {
@@ -966,11 +749,6 @@ public static class ArenaBuilder
         Debug.Log($"[Arena] Material palette applied to {written} materials.");
     }
 
-    /// <summary>
-    /// A palette row is a flat token colour, so an albedo map on one is always a leftover. The
-    /// tiling goes back to 1 as well: a stale non-uniform scale would stretch whatever the next
-    /// texture pass assigns, which is exactly how the wall cap came to be striped.
-    /// </summary>
     private static void ClearAlbedoMap(Material mat)
     {
         foreach (string property in new[] { "_BaseMap", "_MainTex" })
@@ -1029,8 +807,7 @@ public static class ArenaBuilder
             Override(vignette.rounded, false);
         }
 
-        // These two are absent from the shipped profile, so they have to be added rather than
-        // fetched. They are also the two the direction leans on hardest for "sunny".
+        // Absent from the shipped profile, so these must be added rather than fetched.
         WhiteBalance whiteBalance = GetOrAdd<WhiteBalance>(profile);
         whiteBalance.active = true;
         Override(whiteBalance.temperature, WhiteBalanceTemperature);
@@ -1042,8 +819,6 @@ public static class ArenaBuilder
         Override(splitToning.highlights, SplitToningHighlights);
         Override(splitToning.balance, SplitToningBalance);
 
-        // Anything that softens or dirties the image stays off: a diorama reads as a physical
-        // object on a table, and grain, fringing and defocus all argue against that.
         DisableIfPresent<FilmGrain>(profile);
         DisableIfPresent<ChromaticAberration>(profile);
         DisableIfPresent<DepthOfField>(profile);
@@ -1206,9 +981,7 @@ public static class ArenaBuilder
 
     // ================================================================= generated geometry library
 
-    // Every mesh this builder generates for the scene is stored as a sub-asset of one file.
-    // Without that they would be runtime-only objects and the whole arena would come back empty
-    // the next time the scene is opened.
+    // Generated meshes are sub-assets of one file; otherwise they would not survive a scene reload.
     private static Mesh geometryRoot;
 
     private static void BeginGeometryLibrary()
@@ -1244,8 +1017,7 @@ public static class ArenaBuilder
         geometryRoot = null;
     }
 
-    /// <summary>Accumulates flat-shaded triangles. Winding is derived from a normal hint so a
-    /// mis-ordered corner can never ship an inside-out face.</summary>
+    // Winding is derived from a normal hint so a mis-ordered corner can never produce an inside-out face.
     private class MeshBuilder
     {
         private readonly List<Vector3> vertices = new();
@@ -1276,8 +1048,6 @@ public static class ArenaBuilder
             triangles.Add(baseIndex); triangles.Add(baseIndex + 2); triangles.Add(baseIndex + 3);
         }
 
-        /// <summary>A box whose top edges are chamfered inward by <paramref name="chamfer"/>.
-        /// This is the one primitive the whole kit is made of.</summary>
         public void AddChamferedBox(Vector3 centre, float sizeX, float sizeZ,
             float yMin, float yMax, float chamfer)
         {
@@ -1320,7 +1090,6 @@ public static class ArenaBuilder
             AddQuad(bottom[0], bottom[1], bottom[2], bottom[3], Vector3.down);
         }
 
-        /// <summary>A box with selected faces omitted, for detail that sits against a parent surface.</summary>
         public void AddOpenBox(Vector3 min, Vector3 max, bool skipMinY = false, bool skipMaxY = false)
         {
             var a = new Vector3(min.x, min.y, min.z);

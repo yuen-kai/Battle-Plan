@@ -4,11 +4,6 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-/// <summary>
-/// Renders every unit prefab twice — once at eye level and once at the board camera's 73 degrees —
-/// into a single sheet written outside Assets, so a change to <see cref="CharacterBuilder"/> can be
-/// looked at rather than reasoned about. Review only: it writes nothing the game loads.
-/// </summary>
 public static class CharacterContactSheet
 {
     private const string OutputFolder = "Temp/CharacterShots/";
@@ -19,11 +14,6 @@ public static class CharacterContactSheet
 
     private static readonly Vector3 IsolatedOrigin = new(0f, -8000f, 0f);
 
-    /// <summary>
-    /// Four to a sheet, which is as many as stay legible at a cell this size. The hand-authored
-    /// units get a sheet of their own because the question a generated character has to answer is
-    /// not "is this good" but "does this belong next to those".
-    /// </summary>
     private static readonly (string Name, string[] Units)[] Sheets =
     {
         ("BuiltA", new[] { "Sentinel", "Breach", "Farsight", "Outrider" }),
@@ -40,10 +30,6 @@ public static class CharacterContactSheet
         Debug.Log($"[Characters] Contact sheets written to {OutputFolder}.");
     }
 
-    /// <summary>
-    /// Shoots one unit onto a sheet of its own, so iterating on a single character does not mean
-    /// re-rendering the twelve next to it and then hunting for the right cell.
-    /// </summary>
     [MenuItem("Battle Plan/Art/Contact Sheet For Selected Character", true, 17)]
     private static bool ValidateRenderSelected() =>
         Selection.activeObject != null
@@ -52,7 +38,7 @@ public static class CharacterContactSheet
     [MenuItem("Battle Plan/Art/Contact Sheet For Selected Character", false, 17)]
     private static void RenderSelected() => Render(Selection.activeObject.name);
 
-    /// <summary>Shoots one unit by prefab name. Returns the path written, or null.</summary>
+    // Returns the path written, or null.
     public static string Render(string unit)
     {
         if (AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/Units/{unit}.prefab") == null)
@@ -100,9 +86,7 @@ public static class CharacterContactSheet
             instance.hideFlags = HideFlags.HideAndDontSave;
             instance.transform.SetPositionAndRotation(IsolatedOrigin, Quaternion.identity);
 
-            // Team surfaces are authored neutral and only become a colour when Unit.SetTeamIndicators
-            // swaps them at spawn. Reviewing them grey is reviewing something the player never sees:
-            // these are the most saturated things on a unit in play, so they are stood in for here.
+            // Team surfaces are neutral until Unit.SetTeamIndicators swaps them at spawn, so they are stood in for here.
             Material team = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Teams/TeamBlueGlow.mat");
             foreach (Transform child in instance.GetComponentsInChildren<Transform>(true))
             {
@@ -190,8 +174,7 @@ public static class CharacterContactSheet
         List<Renderer> renderers = new();
         foreach (Renderer candidate in root.GetComponentsInChildren<Renderer>(true))
         {
-            // Skinned as well as static: the generated units bind their surfaces to a skeleton, so
-            // filtering to MeshRenderer here frames the sheet on the base puck and nothing else.
+            // Include skinned renderers: generated units bind their surfaces to a skeleton.
             if (candidate is MeshRenderer or SkinnedMeshRenderer && candidate.gameObject.activeInHierarchy)
                 renderers.Add(candidate);
         }

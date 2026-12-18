@@ -1,13 +1,6 @@
 // Battle Plan — one plate of broken deck tipping into the hole, on a quad held to the camera.
-// Angular rather than lobed: the ragged outline is cut by two straight fractures, because deck
-// breaks along flat faces and a piece without them reads as a pebble. Opaque and far darker than
-// the board, with the face turned up to the sky at luminance 46 and only the edge turned down into
-// the shaft carrying the void's cyan, which puts a hundred levels of contrast inside one small mass
-// without turning the plate itself into a lamp.
-//   It leaves by going under rather than by fading: _Sink walks a hard cut up the card while the
-//   driver lowers it, which is what separates matter that was buried from a sprite whose alpha
-//   ran out.
-//   Tones arrive as LINEAR rgb through SetVector so the composited value in frame is predictable.
+// _Sink walks a hard cut up the card while the driver lowers it.
+// Tones arrive as LINEAR rgb through SetVector.
 Shader "BattlePlan/DeathShard"
 {
     Properties
@@ -107,8 +100,6 @@ Shader "BattlePlan/DeathShard"
                 float edge = max(_Radius * (1.0 + _Rag * rag), 1e-4);
                 half mask = saturate((edge - radius) / aa);
 
-                // Deck breaks along flat faces. Two straight fractures at unrelated angles turn a
-                // lobed blob into a plate, and no two pieces are cut the same way.
                 float2 cutA = float2(cos(_Seed * 1.9), sin(_Seed * 1.9));
                 float2 cutB = float2(cos(_Seed * 3.4 + 2.1), sin(_Seed * 3.4 + 2.1));
                 float slabA =
@@ -118,8 +109,7 @@ Shader "BattlePlan/DeathShard"
                 mask *= saturate(slabA / max(fwidth(slabA) * _EdgePixels, 1e-5));
                 mask *= saturate(slabB / max(fwidth(slabB) * _EdgePixels, 1e-5));
 
-                // Below the cut is under the deck. A hard line, so the piece is buried rather than
-                // dissolved.
+                // Below the cut is under the deck.
                 mask *= saturate((IN.uv.y - _Sink) / max(fwidth(IN.uv.y) * _EdgePixels, 1e-5));
                 clip(mask - 0.004);
 
@@ -130,10 +120,6 @@ Shader "BattlePlan/DeathShard"
 
                 half3 color = lerp(_ShadowTone.rgb, _LitTone.rgb, shade);
 
-                // A rim, not a coat of paint. The shaft under these pieces is now bright enough
-                // that a plate washed all over in its colour reads as a pale chip floating in the
-                // hole; only the edge turned down into the light should carry it, and the rest of
-                // the plate has to stay dark or it stops being a silhouette.
                 float rim = saturate((1.0 - abs(edge - radius) / max(edge * 0.22, 1e-5)));
                 float underside = saturate(0.5 - dot(offset, key) * 2.4 / max(_Radius, 1e-4));
                 color += _GlowColor.rgb * (_Glow * rim * rim * underside);

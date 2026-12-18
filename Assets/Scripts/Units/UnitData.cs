@@ -1,11 +1,7 @@
 using UnityEngine;
 using UnityEngine.Serialization;
 
-/// <summary>
-/// Role bucket a unit belongs to. Presentation only — nothing in combat reads it. The names and
-/// the order both come from the roster table in Overview.md, which is the source of truth for
-/// roles; a class grouping that disagreed with the design doc would just be a second one.
-/// </summary>
+// Presentation only; nothing in combat reads it.
 public enum UnitClass
 {
     Assault = 0,
@@ -175,12 +171,7 @@ public class UnitData : ScriptableObject
 
     public bool responseDistLine = false;
 
-    /// <summary>
-    /// Whether the ability may be aimed at the cell its caster is standing on. A line ability fires
-    /// from the caster through the chosen square, so its own cell names no direction to fire in.
-    /// Everything else lands on its square, and landing on its own is a fair play — smoke dropped
-    /// underfoot is one of the Commander's better ones.
-    /// </summary>
+    // A line ability fires through the chosen square, so the caster's own cell names no direction.
     public bool CanTargetOwnCell => !responseDistLine;
 
     [Tooltip("Time per unit for dive movement planning in seconds")]

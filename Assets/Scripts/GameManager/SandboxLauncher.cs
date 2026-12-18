@@ -5,14 +5,6 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Gets the sandbox onto the board. One menu item enters Play mode, stands up a loopback host and
-/// loads straight onto a board built from the last setup the designer left behind; everything after
-/// that happens in <see cref="SandboxPanel"/> on the running match.
-///
-/// The setup itself is remembered in <c>EditorPrefs</c> rather than in session state, so a board
-/// worth coming back to survives closing the editor.
-/// </summary>
 public static class SandboxLauncher
 {
     private const string AutoRunKey = "BattlePlan.Sandbox.AutoRun";
@@ -61,10 +53,7 @@ public static class SandboxLauncher
         SandboxSession.Begin();
     }
 
-    /// <summary>
-    /// Writes both crews down as <c>unit:col:row,… |immortal</c> per team. A hand-editable line
-    /// rather than serialized JSON, because the only thing that ever reads it is this file.
-    /// </summary>
+    // Per team: unit:col:row,… |immortal
     public static void SaveSetup()
     {
         StringBuilder setup = new();

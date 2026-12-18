@@ -4,47 +4,12 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>
-/// Builds the eight characters that shipped as primitive stand-ins — Blitz, Breach, Farsight,
-/// Outrider, President, Salvo, Sentinel and Voltaic — the same way <see cref="ArenaBuilder"/>
-/// builds the board and <see cref="ProjectileBuilder"/> builds the rounds: triangles written to a
-/// mesh asset and assigned to the unit prefab, so the shapes live in source rather than in a
-/// modelling file nobody in the repository can open.
-///
-/// <para>
-/// These are drawn to sit next to Soldier, Commander, Sniper, Ramrod and PogoRider, which were
-/// modelled by hand and set the house style. Measured off Soldier, that style is:
-/// </para>
-/// <list type="bullet">
-/// <item>Smooth shading everywhere. Not one of the five has a hard-edged body panel on it; the
-/// only flat surfaces in the set are their weapons.</item>
-/// <item>A body assembled from separate rounded primitives that simply interpenetrate — head
-/// sphere into neck cylinder into torso — rather than from one welded, panelled shell.</item>
-/// <item>A head that is a quarter of the whole figure: the crown sits at the top of the silhouette
-/// and the jaw is barely above the shoulders, with a cartoon face on the front of it.</item>
-/// <item>Three or four flat colours on a character and no more — suit, skin, black boots, and
-/// whatever the weapon is made of.</item>
-/// <item>Team colour on the headgear, which with the base plate is the pair of surfaces a camera
-/// at 73 degrees sees squarely.</item>
-/// </list>
-///
-/// <para>
-/// Four things here are contracts rather than art, and may not be changed for a look:
-/// </para>
-/// <list type="bullet">
-/// <item>The model root is a child of the unit root named <c>Body</c>. <c>HitBody.Collect</c> walks
-/// the unit root's direct children and treats each one it does not recognise as board UI as a body
-/// part, so the whole model has to hang off exactly one node for a hit to shove it as one piece.</item>
-/// <item><c>Body/Anchors/LeftHand</c> and <c>Body/Anchors/RightHand</c> exist. <c>ArcSurge</c>
-/// resolves Voltaic's lightning origin through those two paths by name.</item>
-/// <item>Surfaces are URP/Lit with flat <c>_BaseColor</c> and no albedo map. <c>HitFlash</c>,
-/// <c>StunPulse</c> and <c>DiveRecoveryPulse</c> all tint a body by pushing <c>_BaseColor</c>
-/// through a property block, which a textured material would multiply rather than replace.</item>
-/// <item>One node carries the <c>TeamIndicatorProp</c> tag and its own renderer.
-/// <c>Unit.SetTeamIndicators</c> swaps slot 0 on that renderer to say whose unit this is, and it
-/// only looks at the tagged node itself.</item>
-/// </list>
-/// </summary>
+// Contracts other code relies on:
+// - The model hangs off one child of the unit root named Body: HitBody.Collect treats each unrecognised direct child as a body part.
+// - Body/Anchors/LeftHand and Body/Anchors/RightHand exist: ArcSurge resolves Voltaic's lightning origin by those paths.
+// - Surfaces are URP/Lit with flat _BaseColor and no albedo map: HitFlash, StunPulse and DiveRecoveryPulse push _BaseColor
+//   through a property block, which a texture would multiply rather than replace.
+// - One node carries the TeamIndicatorProp tag and its own renderer: Unit.SetTeamIndicators swaps slot 0 on that node only.
 public static class CharacterBuilder
 {
     private const string MeshFolder = "Assets/Meshes/Characters/";
@@ -58,38 +23,22 @@ public static class CharacterBuilder
     private const string AnchorsName = "Anchors";
     private const string TeamIndicatorTag = "TeamIndicatorProp";
 
-    /// <summary>
-    /// What the unit prefab roots carry. Deliberately non-uniform — the hand-authored FBX units are
-    /// drawn to compensate for it — so the model root takes the inverse back out, per
-    /// <see cref="FitUnderRoot"/>.
-    /// </summary>
+    // Non-uniform; the model root takes the inverse back out (see FitUnderRoot).
     private static readonly Vector3 UnitRootScale = new(1.3f, 1f, 1.3f);
 
-    /// <summary>
-    /// Crown to sole, cut under Soldier so the eight sit on the board as figures rather than as
-    /// the tallest things on it. The ladder in <see cref="Roster"/> spreads them +/-4% around this.
-    /// </summary>
+    // Crown to sole; the Roster ladder spreads characters +/-4% around this.
     private const float BaseHeight = 2.95f;
 
     [MenuItem("Battle Plan/Art/Build Characters", false, 12)]
     public static void BuildCharacters() => BuildAndLog(Roster);
 
-    /// <summary>
-    /// Builds the one unit whose prefab is selected in the Project window, which is the only way
-    /// to iterate on a character honestly: building the roster rewrites all eight meshes and all
-    /// eight prefabs, so seven units land in the diff with nothing to show for it, and a rebuild
-    /// under a newer editor re-serialises them as well.
-    /// </summary>
     [MenuItem("Battle Plan/Art/Build Selected Character", true, 13)]
     private static bool ValidateBuildSelectedCharacter() => Find(Selection.activeObject?.name) != null;
 
     [MenuItem("Battle Plan/Art/Build Selected Character", false, 13)]
     private static void BuildSelectedCharacter() => BuildCharacter(Selection.activeObject.name);
 
-    /// <summary>
-    /// Builds one unit by prefab name. Returns false and says so if the name is not one of the
-    /// generated eight — the hand-authored units have no spec here to build from.
-    /// </summary>
+    // Returns false if the name is not one of the generated characters.
     public static bool BuildCharacter(string name)
     {
         CharacterSpec spec = Find(name);
@@ -118,8 +67,7 @@ public static class CharacterBuilder
             MeshBuilder body = new();
             BuildBody(body, rig);
 
-            // Kit defaults to the weapon hand, which is where all of it is carried but for the
-            // packs, cloaks and goggles that say otherwise inside their own gear pass.
+            // Kit defaults to the weapon hand; packs, cloaks and goggles override it in their own gear pass.
             body.Bone = (int)CharacterBone.HandR;
             spec.Gear(body, rig);
 
@@ -146,10 +94,7 @@ public static class CharacterBuilder
         return written;
     }
 
-    /// <summary>
-    /// Prefab name and the PNG stem under <see cref="PortraitFolder"/>. Ramrod's file is still
-    /// called Shotgunner because that is the sprite <c>UnitData</c> already points at.
-    /// </summary>
+    // Ramrod's file is still called Shotgunner because UnitData already points at that sprite.
     private static readonly (string Prefab, string Portrait)[] HandMadePortraits =
     {
         ("Soldier", "Soldier"),
@@ -159,11 +104,6 @@ public static class CharacterBuilder
         ("PogoRider", "PogoRider"),
     };
 
-    /// <summary>
-    /// Re-shoots every unit portrait from the model itself, generated and hand-made alike, so a
-    /// tile never shows a photograph of a stand-in the prefab no longer is. Framed as an upper-body
-    /// close-up so the face and what the unit is holding fill the tile.
-    /// </summary>
     [MenuItem("Battle Plan/Art/Build Character Portraits", false, 14)]
     public static void BuildPortraits()
     {
@@ -187,17 +127,12 @@ public static class CharacterBuilder
         Debug.Log($"[Characters] Re-shot {written} of {total} portraits.");
     }
 
-    /// <summary>
-    /// Re-shoots the portrait of the selected unit prefab alone. Works for the hand-authored five
-    /// as well as the generated eight, since a portrait is taken off a prefab rather than a spec.
-    /// </summary>
     [MenuItem("Battle Plan/Art/Shoot Selected Character Portrait", true, 15)]
     private static bool ValidateShootSelectedPortrait() => PortraitStem(Selection.activeObject?.name) != null;
 
     [MenuItem("Battle Plan/Art/Shoot Selected Character Portrait", false, 15)]
     private static void ShootSelectedPortrait() => BuildPortrait(Selection.activeObject.name);
 
-    /// <summary>Re-shoots one unit's portrait by prefab name.</summary>
     public static bool BuildPortrait(string name)
     {
         string stem = PortraitStem(name);
@@ -213,9 +148,7 @@ public static class CharacterBuilder
         return shot;
     }
 
-    /// <summary>
-    /// The PNG stem a prefab's portrait is written to, or null if the name is not a unit at all.
-    /// </summary>
+    // Null if the name is not a unit.
     private static string PortraitStem(string name)
     {
         if (string.IsNullOrEmpty(name))
@@ -257,12 +190,8 @@ public static class CharacterBuilder
         }
     }
 
-    /// <summary>
-    /// The board UI, the base plate, the vision cone and a stowed shield slab are all part of the
-    /// prefab and none of them are part of the character. Destroyed rather than deactivated so a
-    /// shield deployed on the prefab — wider than the unit is tall — cannot decide the framing
-    /// either; the renderer ignores what is switched off, but not what is switched on.
-    /// </summary>
+    // Destroyed rather than deactivated so a shield deployed on the prefab cannot decide the framing; the
+    // renderer ignores what is switched off, but not what is switched on.
     private static void StripForPortrait(GameObject model)
     {
         Transform body = model.transform.Find(ModelRootName);
@@ -291,10 +220,6 @@ public static class CharacterBuilder
 
     // ================================================================= palette
 
-    /// <summary>
-    /// Paint slots. A character names a material per slot and the geometry only ever asks for a
-    /// slot, so a unit can be re-coloured without touching a single coordinate.
-    /// </summary>
     private enum Paint
     {
         Suit,
@@ -307,11 +232,7 @@ public static class CharacterBuilder
         Eye,
     }
 
-    /// <summary>
-    /// Colours the roster needs that the hand-made Char_* set does not already have. Values are
-    /// display sRGB, as in <c>ArenaBuilder</c>'s palette: URP converts at bind time and nothing
-    /// here pre-converts. Existing materials are left alone — this only fills gaps.
-    /// </summary>
+    // Values are display sRGB; URP converts at bind time. Existing materials are left alone.
     private static readonly (string Name, string Hex, float Metallic, float Smoothness, string EmissionHex, float EmissionGain)[]
         NewPaints =
         {
@@ -322,16 +243,10 @@ public static class CharacterBuilder
             ("Char_OutriderSand", "#9A8A62", 0.00f, 0.12f, null, 0f),
             ("Char_VoltaicViolet", "#4C3F7A", 0.00f, 0.16f, null, 0f),
             ("Char_BlitzCrimson", "#8E2F36", 0.00f, 0.14f, null, 0f),
-            // Reads as black next to Char_Black rather than as the same surface as it, so a shoe
-            // still parts from a trouser leg where the two meet.
             ("Char_BlazerBlack", "#1A1C20", 0.00f, 0.17f, null, 0f),
-            // Deliberately a long way off TeamBlueGlow's #2F43F5: this is the one fixed blue on a
-            // character, and it must not be mistaken for the colour that says whose side it is on.
             ("Char_TieRed", "#A2242A", 0.00f, 0.18f, null, 0f),
             ("Char_TieBlue", "#27477F", 0.00f, 0.20f, null, 0f),
-            // The one emissive surface on the roster, and the reason the gain is this low: bloom
-            // thresholds at 1.8, so a coil is meant to sit just under it and bloom on the frames
-            // ArcSurge drives rather than glowing through the whole match.
+            // Bloom thresholds at 1.8, so the coil sits just under it and only blooms on the frames ArcSurge drives.
             ("Char_ArcCyan", "#59D7E0", 0.00f, 0.55f, "#59D7E0", 1.45f),
         };
 
@@ -346,17 +261,9 @@ public static class CharacterBuilder
         public Legs Legs;
         public Sleeves Sleeves;
 
-        /// <summary>
-        /// When set, the legs are Kit rather than Suit — shirt and trousers, the way Ramrod and
-        /// PogoRider split a body into two colours. A jumpsuit leaves this off.
-        /// </summary>
+        // Legs are Kit rather than Suit when set.
         public bool Trousers;
 
-        /// <summary>
-        /// The shape of the team-coloured piece. Every hand-made unit puts team colour on one
-        /// object it wears — Soldier's helmet, Commander's cap, Ramrod's chest — so what separates
-        /// the eight here is which hat, not whether they have one.
-        /// </summary>
         public Crest Crest;
 
         public Vector3 WeaponNudge;
@@ -381,11 +288,6 @@ public static class CharacterBuilder
         Sprung,
     }
 
-    /// <summary>
-    /// Whether the forearm is suit or skin. Soldier is short-sleeved and Commander is not, and the
-    /// difference is worth more than it sounds: a pale forearm doubles the amount of skin on a
-    /// silhouette, which is most of what separates a lightly-equipped unit from an armoured one.
-    /// </summary>
     private enum Sleeves
     {
         Short,
@@ -403,8 +305,6 @@ public static class CharacterBuilder
 
     private static readonly CharacterSpec[] Roster =
     {
-        // Bulwark. The heaviest body on the roster and the only unit carrying a slab in front of
-        // it, so the shape says "cannot be walked through" before the shield stance is ever used.
         new()
         {
             Name = "Sentinel",
@@ -427,8 +327,6 @@ public static class CharacterBuilder
             ),
             Gear = GearSentinel,
         },
-        // Demolisher. Tallest and heaviest, and the launcher runs back past the head, which puts
-        // mass above the shoulder line where the camera reads it best.
         new()
         {
             Name = "Breach",
@@ -439,9 +337,6 @@ public static class CharacterBuilder
             Sleeves = Sleeves.Short,
             Trousers = true,
             Crest = Crest.Flat,
-            // Canted well across the body rather than aimed down the unit's own axis: a tube this
-            // long pointed at the camera is a circle, and a circle is the one shape on this roster
-            // that says nothing about what the unit does.
             WeaponNudge = new Vector3(0.006f, 0.062f, -0.014f),
             WeaponTilt = new Vector3(-8f, 17f, 0f),
             RootScale = UnitRootScale,
@@ -457,8 +352,6 @@ public static class CharacterBuilder
             ),
             Gear = GearBreach,
         },
-        // Archer. Lean, hooded and cloaked: the only outline on the roster that is wider at the
-        // ankle than at the shoulder, and the drawn bow reads as a horizontal bar from above.
         new()
         {
             Name = "Farsight",
@@ -482,8 +375,6 @@ public static class CharacterBuilder
             ),
             Gear = GearFarsight,
         },
-        // Scout. Short, light and the only unit with a soft cap instead of a shell — bare arms and
-        // a peaked brim against seven silhouettes in armour, which is its own kind of legible.
         new()
         {
             Name = "Outrider",
@@ -507,8 +398,6 @@ public static class CharacterBuilder
             ),
             Gear = GearOutrider,
         },
-        // Support gunner. The gatling is the longest object on the board and the widest thing any
-        // unit is holding, so the silhouette reads as an emplacement rather than as a person.
         new()
         {
             Name = "Salvo",
@@ -533,8 +422,6 @@ public static class CharacterBuilder
             ),
             Gear = GearSalvo,
         },
-        // The one emissive unit. Two coil rings stand off the back above the shoulders, which is
-        // the only part of a character the camera sees whole.
         new()
         {
             Name = "Voltaic",
@@ -557,8 +444,6 @@ public static class CharacterBuilder
             ),
             Gear = GearVoltaic,
         },
-        // Skirmisher. The sprung shins are the whole identity: from above they are the only legs on
-        // the board that are not two posts, and they explain the leap before it happens.
         new()
         {
             Name = "Blitz",
@@ -583,12 +468,6 @@ public static class CharacterBuilder
             ),
             Gear = GearBlitz,
         },
-        // Not a soldier, and has to look like it from the first frame: no armour anywhere and a
-        // coat skirt below the belt no other unit has. He is also the only unit built out of a
-        // value break rather than a hue — a white shirt and white cuffs inside a black suit, which
-        // is two steps wider than any camouflaged body on the board and is what makes a
-        // head-and-shoulders tile of him read. The tie is the one fixed accent colour on the
-        // roster: the hat carries the team, so the tie is free to stay navy on both sides.
         new()
         {
             Name = "President",
@@ -617,13 +496,7 @@ public static class CharacterBuilder
 
     // ================================================================= the rig
 
-    /// <summary>
-    /// Joint positions for one character, in a space where the soles are at y = 0, the crown is at
-    /// y = 1 and the unit faces +Z. Every number below was measured off the hand-made Soldier and
-    /// divided by its height, so the roster is proportioned the way the house style is rather than
-    /// the way a skeleton is — the head is a quarter of the figure and the shoulders are at 0.68,
-    /// which on a real body would be the armpit.
-    /// </summary>
+    // Joint positions with the soles at y = 0 and the crown at y = 1, facing +Z.
     private sealed class Rig
     {
         internal readonly float Bulk;
@@ -647,17 +520,12 @@ public static class CharacterBuilder
         internal const float EyeY = 0.848f;
         internal const float MouthY = 0.800f;
 
-        /// <summary>
-        /// Crown of the skull, which is where a hat actually sits. Soldier's helmet is a smaller
-        /// sphere parked on this point, not a shell drawn over the face.
-        /// </summary>
         internal const float CrownY = 0.968f;
 
         internal readonly float WaistRadius,
             ChestRadius,
             ShoulderRadius;
 
-        /// <summary>How much wider than deep the torso is. Soldier measures a shade over two.</summary>
         internal const float TorsoWidth = 2.02f;
 
         internal readonly float UpperArmR,
@@ -688,7 +556,6 @@ public static class CharacterBuilder
         internal Vector3 Chest => new(0f, ChestY, 0f);
         internal Vector3 Pelvis => new(0f, HipY, 0f);
 
-        /// <summary>Half the torso's width at the shoulder, which is where arms and packs hang off.</summary>
         internal float ShoulderHalfX => ShoulderRadius * TorsoWidth;
 
         internal float ChestHalfZ => ChestRadius;
@@ -705,17 +572,12 @@ public static class CharacterBuilder
             ChestRadius = 0.070f * Bulk;
             ShoulderRadius = 0.074f * Bulk;
 
-            // Arms barely taper. Soldier's measures the same at the wrist as at the deltoid, which
-            // is what keeps a limb reading as a limb once it is eight pixels long; a tapered one
-            // reads as a stick, and a thin one disappears into the body it is drawn against.
             UpperArmR = 0.063f * Bulk;
             ForearmR = 0.058f * Bulk;
             HandR = 0.062f * Bulk;
             ThighR = 0.058f * Bulk;
             ShinR = 0.050f * Bulk;
 
-            // The legs splay: narrowest at the waist and widest at the sole. That A is the outline
-            // every one of the hand-made five has, and it is the reason none of them need a stance.
             float hipX = 0.052f * Bulk;
             HipL = new Vector3(-hipX, HipY, 0.002f);
             HipR = new Vector3(hipX, HipY, 0.002f);
@@ -730,8 +592,6 @@ public static class CharacterBuilder
 
             switch (spec.Pose)
             {
-                // Both hands on the weapon, elbows out. Ramrod and Sniper hold theirs this way —
-                // a toy gun across the chest, not an aimed rifle tucked against the ribs.
                 case Pose.Rifle:
                     WeaponOrigin = new Vector3(0.040f, ShoulderY - 0.040f, 0.188f) + spec.WeaponNudge;
                     WeaponRot = Quaternion.Euler(2f + spec.WeaponTilt.x, 16f + spec.WeaponTilt.y, spec.WeaponTilt.z);
@@ -741,8 +601,7 @@ public static class CharacterBuilder
                     ElbowL = new Vector3(ShoulderL.x - 0.090f, ShoulderY - 0.056f, 0.050f);
                     break;
 
-                // Weapon arm out in front, off hand out to the side so the figure still reads as a
-                // T from above. The off hand being free is what lets Sentinel hang a shield.
+                // The off hand stays free so Sentinel can hang a shield.
                 case Pose.Sidearm:
                     WeaponOrigin = new Vector3(0.140f, ShoulderY - 0.020f, 0.210f) + spec.WeaponNudge;
                     WeaponRot = Quaternion.Euler(2f + spec.WeaponTilt.x, 12f + spec.WeaponTilt.y, spec.WeaponTilt.z);
@@ -752,8 +611,6 @@ public static class CharacterBuilder
                     ElbowL = new Vector3(ShoulderL.x - 0.074f, ShoulderY - 0.012f, 0.008f);
                     break;
 
-                // Bow arm extended, draw hand back at the jaw, draw elbow flared behind the
-                // shoulder. Held rather than at rest, because a bow at rest is a stick.
                 default:
                     WeaponOrigin = new Vector3(-0.100f, ShoulderY - 0.010f, 0.240f) + spec.WeaponNudge;
                     WeaponRot = Quaternion.Euler(spec.WeaponTilt.x, spec.WeaponTilt.y, 7f + spec.WeaponTilt.z);
@@ -765,30 +622,22 @@ public static class CharacterBuilder
             }
         }
 
-        /// <summary>A point on the weapon axis, <paramref name="distance"/> ahead of the grip.</summary>
         internal Vector3 OnWeapon(float distance) => WeaponOrigin + WeaponAxis * distance;
 
-        /// <summary>Rotation whose local +Y runs down the weapon, for prisms laid along the barrel.</summary>
+        // Local +Y runs down the weapon.
         internal Quaternion WeaponSection =>
             Quaternion.LookRotation(WeaponAxis, WeaponUp) * Quaternion.Euler(90f, 0f, 0f);
     }
 
     // ================================================================= the rig
 
-    /// <summary>
-    /// Where a joint sits on a body authored feet-at-zero, one unit tall. These are the same
-    /// numbers <see cref="Rig"/> already draws the geometry from — a bone is placed at the seam
-    /// two solids interpenetrate at, not at an invented pivot — so a re-proportioned character
-    /// re-rigs itself and no clip has to be retuned for it.
-    /// </summary>
+    // Bones sit at the seams two solids interpenetrate at, so a re-proportioned character re-rigs itself.
     private static Vector3 Joint(CharacterBone bone, Rig r) =>
         bone switch
         {
             CharacterBone.Hips => r.Pelvis,
 
-            // The waist rather than the hips, so a lean bends the torso out of the legs instead of
-            // swinging the legs with it. The torso tube is widest here and overlaps both thighs, so
-            // the gap a hard lean opens at the hip is inside the mass either way.
+            // The waist rather than the hips, so a lean bends the torso out of the legs.
             CharacterBone.Torso => new Vector3(0f, Rig.WaistY, 0f),
 
             CharacterBone.Head => r.Head,
@@ -803,33 +652,16 @@ public static class CharacterBuilder
             CharacterBone.ThighR => r.HipR,
             CharacterBone.FootR => r.AnkleR,
 
-            // Both weapon pivots sit on the bore, because that is the axis a rotor turns about. Any
-            // point on the weapon axis would do and the grip is the one the rest of the weapon is
-            // already measured from.
+            // Both weapon pivots sit on the bore, the axis a rotor turns about.
             _ => r.WeaponOrigin,
         };
 
-    /// <summary>
-    /// How a joint rests, in the model root's space. Every joint of the body rests square — which
-    /// is what lets the geometry go on being authored in absolute coordinates — and the two weapon
-    /// pivots are the exception, turned so their local Y lies along the barrel. Spinning a rotor is
-    /// then a rotation about one axis rather than about a direction that changes per unit with the
-    /// weapon's tilt.
-    ///
-    /// <para>
-    /// The aim lands on <c>Weapon</c> and the rotor hangs off it, so the rotor's own local rotation
-    /// comes out square and a clip keying zero on it means rest. That split is a requirement rather
-    /// than tidiness — see <c>CharacterSkeleton.IsPosed</c>.
-    /// </para>
-    /// </summary>
+    // Body joints rest square; the weapon pivots are turned so local Y lies along the barrel. The aim lands on
+    // Weapon and the rotor hangs off it so the rotor rests square, which CharacterSkeleton.IsPosed requires.
     private static Quaternion JointRest(CharacterBone bone, Rig r) =>
         bone == CharacterBone.Weapon || bone == CharacterBone.Rotor ? r.WeaponSection : Quaternion.identity;
 
-    /// <summary>
-    /// A joint's rest pose relative to the joint it hangs off, which is what the bone transform
-    /// carries. Written against the parent's own rest rotation rather than assuming it is square,
-    /// so hanging something off the weapon pivot later does not silently come out mis-aimed.
-    /// </summary>
+    // Written against the parent's rest rotation rather than assuming it is square.
     private static (Vector3 Position, Quaternion Rotation) JointLocal(CharacterBone bone, Rig r)
     {
         if (CharacterSkeleton.IsRoot(bone))
@@ -840,13 +672,7 @@ public static class CharacterBuilder
         return (inverse * (Joint(bone, r) - Joint(parent, r)), inverse * JointRest(bone, r));
     }
 
-    /// <summary>
-    /// Every bone's bind matrix: the inverse of how that bone rests in the model root's own space.
-    /// For the joints of the body that is nothing but the joint pushed back to the origin, since
-    /// they all rest square; the weapon pivot carries its aim as well. Either way the mesh goes on
-    /// being authored in absolute model coordinates and comes out of the skin exactly where it was
-    /// drawn.
-    /// </summary>
+    // Inverse of each bone's rest in model space, so the mesh stays authored in absolute model coordinates.
     private static Matrix4x4[] BindPoses(Rig r)
     {
         Matrix4x4[] poses = new Matrix4x4[CharacterSkeleton.All.Length];
@@ -855,13 +681,8 @@ public static class CharacterBuilder
         return poses;
     }
 
-    /// <summary>
-    /// Finishes a surface as a skinned mesh: every vertex locked at weight one to the single bone
-    /// its geometry asked for. Rigid, deliberately — nothing here deforms, limbs rotate inside the
-    /// mass they interpenetrate. The skin is only how thirteen moving parts stay one renderer and
-    /// one mesh asset, which is what <c>Unit.SetTeamIndicators</c>, <c>HitFlash</c> and
-    /// <c>StunPulse</c> all expect to find.
-    /// </summary>
+    // Rigid: every vertex is weighted one to a single bone. Skinning keeps every part in one renderer and one
+    // mesh asset, which Unit.SetTeamIndicators, HitFlash and StunPulse expect.
     private static Mesh Bind(MeshBuilder builder, Rig r, string name)
     {
         Mesh mesh = builder.Build(name);
@@ -887,11 +708,6 @@ public static class CharacterBuilder
         BuildFace(m, r);
     }
 
-    /// <summary>
-    /// Crotch to shoulder as one round-ended tube, squashed twice as wide as it is deep. The whole
-    /// torso is a single primitive because that is what the hand-made bodies read as from the
-    /// board: a soft mass with limbs pushed into it, not a chest bolted to a waist.
-    /// </summary>
     private static void BuildTorso(MeshBuilder m, Rig r)
     {
         m.Bone = (int)CharacterBone.Torso;
@@ -939,9 +755,6 @@ public static class CharacterBuilder
             m.AddTube(new[] { hip, knee, ankle }, new[] { r.ThighR, r.ShinR * 1.04f, r.ShinR });
         }
 
-        // The boot is a squashed ball running forward of the ankle rather than a box centred on it,
-        // which is the cheapest facing cue on the board: from 73 degrees a unit's feet are always
-        // visible and always point where it is looking.
         m.Bone = (int)foot;
         m.Paint = (int)Paint.Ink;
         m.AddEllipsoid(
@@ -967,10 +780,6 @@ public static class CharacterBuilder
         m.Paint = (int)Paint.Suit;
         m.AddTube(new[] { shoulder, elbow }, new[] { r.UpperArmR, r.ForearmR * 1.08f });
 
-        // Skin from the elbow out on a short-sleeved unit, and a skin hand on every unit either
-        // way. A dark mitt at the end of a dark sleeve makes the arm stop at the elbow from any
-        // distance; a pale one is a second light value on the silhouette and the only thing that
-        // says where a unit is pointing its weapon.
         m.Bone = (int)chain[1];
         m.Paint = (int)(r.Sleeves == Sleeves.Short ? Paint.Skin : Paint.Suit);
         m.AddTube(new[] { elbow, wrist }, new[] { r.ForearmR * 1.02f, r.ForearmR * 0.92f });
@@ -980,17 +789,9 @@ public static class CharacterBuilder
         m.AddEllipsoid(wrist, Vector3.one * r.HandR, Quaternion.identity, 10, 6);
     }
 
-    /// <summary>
-    /// A short skin cylinder with a big skin egg on top of it, both of them separate solids pushed
-    /// into the shoulders. Deliberately oversized against a real skeleton: at the board camera's
-    /// distance a unit is about forty pixels tall, and of those the crown is the only surface
-    /// facing the lens squarely, so an anatomical head disappears into the body entirely.
-    /// </summary>
     private static void BuildHead(MeshBuilder m, Rig r)
     {
-        // The neck stays on the torso and only the skull turns. A neck bound to the head swings its
-        // base out of the collar the moment the head looks anywhere, which at board distance reads
-        // as the head coming off.
+        // The neck stays on the torso bone; bound to the head it swings out of the collar.
         m.Bone = (int)CharacterBone.Torso;
         m.Paint = (int)Paint.Skin;
         m.AddTube(
@@ -1010,12 +811,6 @@ public static class CharacterBuilder
         );
     }
 
-    /// <summary>
-    /// Two eyeballs standing proud of the face with a pupil in front of each, and an open mouth.
-    /// Every hand-made unit has exactly this and it is most of why they read as characters rather
-    /// than as chess pieces: it is also the only detail on a body that survives to board distance,
-    /// because it is three hard value steps — white, black, skin — inside one silhouette.
-    /// </summary>
     private static void BuildFace(MeshBuilder m, Rig r)
     {
         m.Bone = (int)CharacterBone.Head;
@@ -1040,21 +835,11 @@ public static class CharacterBuilder
         m.AddTorus(new Vector3(0f, Rig.MouthY, 0.100f), Quaternion.Euler(90f, 0f, 0f), 0.016f, 0.008f, 12, 6);
     }
 
-    /// <summary>
-    /// The team surface, and on every one of the eight it is a hat. That is where the hand-made
-    /// units put theirs — Soldier's helmet, Commander's peaked cap, Ramrod's beret — and it is the
-    /// right answer for the same reason they found: with the base plate, the crown is one of only
-    /// two surfaces a camera at 73 degrees sees square-on. It is its own mesh and its own renderer
-    /// because <c>Unit.SetTeamIndicators</c> swaps slot 0 on the tagged node.
-    /// </summary>
+    // Its own mesh and renderer because Unit.SetTeamIndicators swaps slot 0 on the tagged node.
     private static void BuildTeamProp(MeshBuilder m, Rig r)
     {
         m.Bone = (int)CharacterBone.Head;
 
-        // A hat here is a smaller solid sitting on the crown, the way Soldier's helmet is a second
-        // sphere parked on the head rather than a shell drawn over it. Anything that drops below
-        // the brow covers the face, and the face is the whole reason these read as the same toys
-        // as the original five.
         switch (r.Crest)
         {
             case Crest.Dome:
@@ -1086,10 +871,6 @@ public static class CharacterBuilder
                     16,
                     10
                 );
-                // The brim has to start behind the crown's front surface, not at it: seated on
-                // the skin instead it reads as a disc stuck to the forehead with daylight under
-                // the cap. Long enough back to bury half its length in the crown, and the tip
-                // still lands where it did.
                 m.AddEllipsoid(
                     new Vector3(0f, 0.944f, 0.102f),
                     new Vector3(Rig.HeadHalfX * 0.88f, 0.012f, 0.080f),
@@ -1126,10 +907,6 @@ public static class CharacterBuilder
 
     private static void GearSentinel(MeshBuilder m, Rig r)
     {
-        // The riot slab, and nothing else on the off arm. It is the single largest flat surface any
-        // unit carries, and one unbroken plate is worth more here than a rimmed, strapped, badged
-        // one: the shield is this character's whole read, and every seam cut into it is a pixel of
-        // noise at the distance where the read has to happen.
         Vector3 face = r.WristL + new Vector3(-0.020f, 0.020f, 0.090f);
         m.Bone = (int)CharacterBone.HandL;
         m.Paint = (int)Paint.Kit;
@@ -1162,8 +939,6 @@ public static class CharacterBuilder
 
     private static void GearFarsight(MeshBuilder m, Rig r)
     {
-        // Cloak down the back, as one tapering tube rather than a panel: a flat slab behind a round
-        // body is the one thing on this roster that would give itself away as a cut-out.
         m.Bone = (int)CharacterBone.Torso;
         m.Paint = (int)Paint.Kit;
         m.AddTube(
@@ -1189,10 +964,7 @@ public static class CharacterBuilder
             segments: 10
         );
 
-        // The bow: an arc through the bow hand, plus a drawn string back to the other. All of it
-        // rides the bow hand — a string bound to one hand and nocked in the other would be cut in
-        // half the first frame the two move apart, so Farsight's draw arm is held still in the
-        // clips instead and the whole assembly travels as one piece.
+        // The whole bow rides the bow hand, so Farsight's draw arm is held still in the clips to keep the string whole.
         m.Bone = (int)CharacterBone.HandL;
         Quaternion bowRot = r.WeaponRot;
         Vector3[] limb =
@@ -1220,30 +992,18 @@ public static class CharacterBuilder
         Carbine(m, r, 0.320f, 0.034f);
     }
 
-    /// <summary>Six is what a silhouette can still be counted at; eight close the gaps a cluster is
-    /// read by.</summary>
     private const int SalvoBarrels = 6;
 
     private const float SalvoCluster = 0.044f;
 
     private static void GearSalvo(MeshBuilder m, Rig r)
     {
-        // One read at board distance: a bright drum ringed in black at both ends, with six separate
-        // dark rods out of the front of it. Trim carries the light and Metal and Ink both read as
-        // black — they are four hundredths of luminance apart — so Trim against either is the only
-        // contrast on this weapon that survives being twenty pixels wide.
-        //
-        // The rig cages the middle of the weapon: both hands on it with the elbows out means
-        // anything slung between the grips ends up inside a forearm. Hence the magazine ahead of the
-        // support hand and the handle on top, which is the face a camera at 73 degrees sees.
         Quaternion stand = Quaternion.LookRotation(r.WeaponAxis, r.WeaponUp);
         Vector3 right = r.WeaponRot * Vector3.right;
 
         Vector3 Off(float forward, float rise, float side) =>
             r.OnWeapon(forward) + r.WeaponUp * rise + right * side;
 
-        // Barrels pass through a solid disc rather than into drilled holes: at this size a clamp
-        // plate is six pixels of ring between two rods, and the holes were never visible.
         void Plate(float from, float to, float radius) =>
             m.AddLathe(
                 new[] { new Vector2(from, radius), new Vector2(to, radius) },
@@ -1256,19 +1016,16 @@ public static class CharacterBuilder
                 capEnd: true
             );
 
-        // Drive can where a rifle would keep its stock.
         m.Paint = (int)Paint.Ink;
         Block(m, r, -0.222f, -0.084f, 0.026f, 0.030f);
 
         m.Paint = (int)Paint.Metal;
         Block(m, r, -0.094f, 0.150f, 0.042f, 0.048f);
 
-        // Raked apart so the pair reads as held. Both sit under wrists the rig has already placed.
         m.Paint = (int)Paint.Ink;
         m.AddPrism(Off(-0.004f, -0.058f, 0f), stand * Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.018f, 0.050f, 0.024f), 0.009f);
         m.AddPrism(Off(0.104f, -0.060f, 0f), stand * Quaternion.Euler(10f, 0f, 0f), new Vector3(0.017f, 0.050f, 0.022f), 0.008f);
 
-        // Carry handle, standing clear of the receiver so the board camera gets daylight under it.
         m.AddPrism(Off(0.006f, 0.070f, 0f), stand, new Vector3(0.012f, 0.024f, 0.013f), 0.005f);
         m.AddPrism(Off(0.122f, 0.070f, 0f), stand, new Vector3(0.012f, 0.024f, 0.013f), 0.005f);
         m.Paint = (int)Paint.Metal;
@@ -1298,21 +1055,15 @@ public static class CharacterBuilder
             capEnd: true
         );
 
-        // Feed cover along the top of the rotor, so the drum is not the one blank surface on the
-        // weapon and the eye has a line carrying the receiver through to the barrels.
         m.Paint = (int)Paint.Metal;
         m.AddPrism(Off(0.225f, 0.078f, 0f), r.WeaponSection, new Vector3(0.014f, 0.058f, 0.010f), 0.005f);
 
         m.Paint = (int)Paint.Ink;
         Plate(0.286f, 0.306f, 0.082f);
 
-        // Everything from here to the muzzle is the rotor, and it turns: shaft, barrels, their
-        // clamp band and the crown. The drum behind it is housing and stays with the hand, which is
-        // what makes the spin read at all — six rods turning inside a band that does not is legible
-        // at twenty pixels, and a whole weapon rotating about its own axis is not.
+        // Everything from here to the muzzle is the rotor; the drum behind it stays with the hand.
         m.Bone = (int)CharacterBone.Rotor;
 
-        // Spindle first: the gaps between barrels have to look into a shaft, not through the gun.
         m.AddTube(
             new[] { r.OnWeapon(0.290f), r.OnWeapon(0.540f) },
             new[] { 0.014f, 0.014f },
@@ -1321,7 +1072,6 @@ public static class CharacterBuilder
             segments: 10
         );
 
-        // Half a step around, so one barrel sits square on top where the camera looks straight down.
         m.Paint = (int)Paint.Metal;
         for (int i = 0; i < SalvoBarrels; i++)
         {
@@ -1336,8 +1086,6 @@ public static class CharacterBuilder
             );
         }
 
-        // Set back far enough that the six bores clear it: a bright band with dark rods out of it is
-        // what makes the count legible from above.
         m.Paint = (int)Paint.Trim;
         Plate(0.478f, 0.506f, 0.062f);
 
@@ -1354,19 +1102,12 @@ public static class CharacterBuilder
 
         m.Bone = (int)CharacterBone.HandR;
 
-        // Seated up into the underside of the rotor, carrying the mass the old side drum did. Kept
-        // dark so the drum stays the only light mass on the weapon, with the straps reading against
-        // it instead of the can reading against the drum.
         m.Paint = (int)Paint.Metal;
         m.AddPrism(Off(0.200f, -0.126f, -0.008f), r.WeaponSection, new Vector3(0.032f, 0.058f, 0.052f), 0.012f);
         m.Paint = (int)Paint.Trim;
         foreach (float along in new[] { 0.156f, 0.244f })
             m.AddPrism(Off(along, -0.126f, -0.008f), r.WeaponSection, new Vector3(0.035f, 0.008f, 0.055f), 0.004f);
 
-        // Belt out of the can's back, hanging loose. Run up to the rotor instead, it wrapped the
-        // can's corner and read as a plastic carry handle; a tail that ends in open air is the only
-        // routing at this size that can only be one thing. Squashed thin across so it reads as a
-        // strip of cartridges rather than as a hose.
         m.Paint = (int)Paint.Accent;
         m.AddTube(
             new[]
@@ -1387,8 +1128,6 @@ public static class CharacterBuilder
     {
         Pack(m, r, Paint.Trim, 0.090f, 0.096f, 0.050f);
 
-        // Two coil rings standing off the back above the shoulder line. A torus is the one
-        // primitive nothing else on this board uses and it survives being three pixels across.
         m.Bone = (int)CharacterBone.Torso;
         m.Paint = (int)Paint.Accent;
         foreach (float side in new[] { -1f, 1f })
@@ -1403,15 +1142,12 @@ public static class CharacterBuilder
             );
         }
 
-        // Emitter on the free forearm — the hand ArcSurge reads its origin from. One cuff and one
-        // lit band under it, where there used to be a stack of three: the stack was three glowing
-        // lines a pixel apart, which bloom smears into a single smudge anyway.
+        // Emitter on the free forearm, the hand ArcSurge reads its origin from.
         Vector3 emitter = r.WristL + new Vector3(0f, 0.020f, 0.008f);
         m.Bone = (int)CharacterBone.HandL;
         m.Paint = (int)Paint.Accent;
         m.AddTorus(emitter, Quaternion.identity, r.ForearmR * 1.10f, 0.012f, 12, 6);
 
-        // Charge pistol: a blunt body with a lit core down the top, not a barrel.
         m.Bone = (int)CharacterBone.HandR;
         m.Paint = (int)Paint.Metal;
         Block(m, r, -0.032f, 0.086f, 0.028f, 0.032f);
@@ -1432,8 +1168,6 @@ public static class CharacterBuilder
 
     private static void GearBlitz(MeshBuilder m, Rig r)
     {
-        // Goggles pushed up onto the crown, riding over the beanie rather than over the eyes: a
-        // character whose face is covered loses the one detail that says which way it is looking.
         m.Bone = (int)CharacterBone.Head;
         m.Paint = (int)Paint.Ink;
         m.AddTube(
@@ -1453,7 +1187,6 @@ public static class CharacterBuilder
             );
         }
 
-        // Short shotgun: wide receiver, stubby barrel, one bright band where the pump sits.
         m.Bone = (int)CharacterBone.HandR;
         m.Paint = (int)Paint.Metal;
         Block(m, r, -0.078f, 0.064f, 0.032f, 0.036f);
@@ -1465,13 +1198,7 @@ public static class CharacterBuilder
         m.AddPrism(r.OnWeapon(-0.110f), r.WeaponSection, new Vector3(0.022f, 0.044f, 0.030f), 0.018f);
     }
 
-    /// <summary>
-    /// The torso's own cross-section between two heights, widened by <paramref name="clearance"/>,
-    /// as the rows <see cref="MeshBuilder.AddPanel"/> lays cloth along. Read off
-    /// <see cref="BuildTorso"/> rather than restated, so a panel cannot come loose from the chest
-    /// it is meant to be lying on. The span widens up the rows, which is what cuts the shirt as a
-    /// V instead of the bib a constant one gives.
-    /// </summary>
+    // Read off BuildTorso rather than restated so a panel cannot come loose from the chest.
     private static Vector4[] Chest(Rig r, float from, float to, float clearance, float spanLow, float spanHigh)
     {
         Vector4[] rows = new Vector4[7];
@@ -1485,7 +1212,7 @@ public static class CharacterBuilder
         return rows;
     }
 
-    /// <summary>The radius <see cref="BuildTorso"/> gives its tube at one height.</summary>
+    // Must match the tube BuildTorso builds.
     private static float TorsoRadius(Rig r, float y)
     {
         if (y <= Rig.WaistY)
@@ -1495,8 +1222,7 @@ public static class CharacterBuilder
         if (y <= Rig.ShoulderY)
             return Mathf.Lerp(r.ChestRadius, r.ShoulderRadius, Mathf.InverseLerp(Rig.ChestY, Rig.ShoulderY, y));
 
-        // Above the shoulder the tube is capped by a dome of its own radius, and the collar lies on
-        // that dome: it is the one piece of this suit the portrait sees clear of both arms.
+        // Above the shoulder the tube is capped by a dome of its own radius.
         float over = Mathf.Clamp01((y - Rig.ShoulderY) / r.ShoulderRadius);
         return r.ShoulderRadius * Mathf.Sqrt(1f - over * over);
     }
@@ -1508,12 +1234,6 @@ public static class CharacterBuilder
         Pistol(m, r);
     }
 
-    /// <summary>
-    /// Bare head, which is the whole point of it: every other unit on the board wears its team
-    /// colour on the crown, and this one has nothing up there at all. The brows are cut heavier
-    /// than the roster's because they are then the only marks on the largest, palest surface on
-    /// the character.
-    /// </summary>
     private static void PresidentHead(MeshBuilder m, Rig r)
     {
         m.Bone = (int)CharacterBone.Head;
@@ -1530,38 +1250,9 @@ public static class CharacterBuilder
         }
     }
 
-    /// <summary>
-    /// The suit, and the whole character's read: a white shirt V under the chin, its edges cut by
-    /// two black lapels that close over it just above the belt.
-    ///
-    /// <para>
-    /// Every piece here is a bevelled plate rather than the squashed tube the rest of the roster
-    /// is built from, which is the one place this character departs from the house style and it is
-    /// deliberate. A tube wide enough to show white either side of the tie has to stand a
-    /// centimetre off the chest to clear it, and what that reads as at tile size is a rounded
-    /// white mass under the chin — a cravat, or a neck pillow. A tailored edge is a straight line;
-    /// nothing built out of interpenetrating eggs will produce one.
-    /// </para>
-    ///
-    /// <para>
-    /// The shirt runs the full chest as a band rather than tapering to a V at the belt the way a
-    /// buttoned jacket does, because of where the sidearm pose puts the arms: both upper arms lie
-    /// across the chest at shoulder height, so everything above two thirds of the way up the torso
-    /// is behind an elbow in the portrait and on the board alike. A correctly-cut V is widest
-    /// exactly where nothing can see it.
-    /// </para>
-    /// </summary>
     private static void PresidentSuit(MeshBuilder m, Rig r)
     {
         m.Bone = (int)CharacterBone.Torso;
-        // Shirt and collar, both lying all but flush on the chest: a hair of clearance and a hair
-        // of thickness. Standing a panel off the body far enough to see its edge is what makes it
-        // read as a card taped to the chest rather than as cloth, and the roster's own faces and
-        // boots say the same thing — at this size a garment is a region of flat colour, and the
-        // only thing that has to stand proud of the shirt is the tie.
-        //
-        // The collar is a second panel, widest where it meets the shirt and narrowing to the neck,
-        // which is the spread of a collar upside down and the one shape that says shirt on its own.
         m.Paint = (int)Paint.Kit;
         m.AddPanel(Chest(r, 0.470f, 0.646f, 0.0015f, 0.34f, 0.46f), 0.002f, 8);
         m.AddPanel(Chest(r, 0.634f, 0.716f, 0.0015f, 0.56f, 0.30f), 0.002f, 8);
@@ -1584,8 +1275,6 @@ public static class CharacterBuilder
         }
 
         m.Bone = (int)CharacterBone.Hips;
-        // The tie is the one thing here that stands proud of the shirt, because on a real one it
-        // is the one thing that does.
         m.Paint = (int)Paint.Accent;
         m.AddTaperedPrism(
             new Vector3(0f, 0.668f, 0.066f),
@@ -1606,8 +1295,6 @@ public static class CharacterBuilder
 
         m.Paint = (int)Paint.Suit;
 
-        // The coat skirt below the belt, which no other unit has and is most of why the silhouette
-        // is a civilian's from above.
         m.AddTube(
             new[] { new Vector3(0f, Rig.HipY + 0.024f, 0f), new Vector3(0f, Rig.HipY - 0.070f, 0f) },
             new[] { r.WaistRadius * 1.04f, r.WaistRadius * 1.24f },
@@ -1620,7 +1307,7 @@ public static class CharacterBuilder
 
     // ================================================================= shared gear pieces
 
-    /// <summary>A rounded pack sitting against the back, sized in half-extents.</summary>
+    // Sized in half-extents.
     private static void Pack(MeshBuilder m, Rig r, Paint paint, float halfX, float halfY, float halfZ)
     {
         m.Bone = (int)CharacterBone.Torso;
@@ -1634,11 +1321,6 @@ public static class CharacterBuilder
         );
     }
 
-    /// <summary>
-    /// The sidearm shared by Sentinel and President: slide, grip, and nothing else. Drawn heavier
-    /// than a pistol is, because the hand holding it is a ball forty millimetres across and a
-    /// correctly-sized sidearm behind one is a smudge.
-    /// </summary>
     private static void Pistol(MeshBuilder m, Rig r)
     {
         m.Bone = (int)CharacterBone.HandR;
@@ -1648,7 +1330,6 @@ public static class CharacterBuilder
         m.AddPrism(r.OnWeapon(-0.010f) - r.WeaponUp * 0.042f, r.WeaponSection, new Vector3(0.018f, 0.034f, 0.024f), 0.009f);
     }
 
-    /// <summary>A service carbine, sized by its overall length.</summary>
     private static void Carbine(MeshBuilder m, Rig r, float length, float depth)
     {
         m.Bone = (int)CharacterBone.HandR;
@@ -1660,7 +1341,7 @@ public static class CharacterBuilder
         m.AddPrism(r.OnWeapon(-0.100f), r.WeaponSection, new Vector3(0.022f, 0.040f, 0.028f), 0.012f);
     }
 
-    /// <summary>A round barrel laid along the weapon axis between two distances from the grip.</summary>
+    // from and to are distances from the grip along the weapon axis.
     private static void Barrel(MeshBuilder m, Rig r, float from, float to, float radius)
     {
         m.AddTube(
@@ -1672,7 +1353,7 @@ public static class CharacterBuilder
         );
     }
 
-    /// <summary>A box receiver laid along the weapon axis between two distances from the grip.</summary>
+    // from and to are distances from the grip along the weapon axis.
     private static void Block(MeshBuilder m, Rig r, float from, float to, float halfWidth, float halfHeight)
     {
         m.AddPrism(
@@ -1742,12 +1423,7 @@ public static class CharacterBuilder
         }
     }
 
-    /// <summary>
-    /// One node, one renderer, one mesh asset — as before the rig went in, except the renderer is
-    /// skinned. The node keeps its name because the runtime finds both surfaces by it:
-    /// <c>Unit.SetTeamIndicators</c> swaps slot 0 on the tagged one, and the tests read the model's
-    /// shape off <c>Body/Mesh</c>.
-    /// </summary>
+    // The node name is load-bearing: Unit.SetTeamIndicators finds the tagged surface and tests read Body/Mesh.
     private static GameObject AddSurface(Transform parent, string name, Mesh mesh, Material[] materials, Transform[] bones)
     {
         GameObject surface = new(name);
@@ -1763,20 +1439,12 @@ public static class CharacterBuilder
         renderer.quality = SkinQuality.Bone1;
         renderer.updateWhenOffscreen = false;
 
-        // Culling bounds are deliberately left to Unity. A SkinnedMeshRenderer measures its
-        // localBounds in the root bone's space rather than its own, so assigning the mesh's own
-        // model-space bounds here shifts them up by the height of the hips — enough to push a
-        // surface as small as a hat clean out of frame and cull it, which is a bald unit rather
-        // than an obvious bug. Unity's own derivation already pads for animation.
+        // Culling bounds are left to Unity: a SkinnedMeshRenderer measures localBounds in the root bone's space, so
+        // assigning model-space bounds shifts them up by the hip height and can cull small surfaces.
         return surface;
     }
 
-    /// <summary>
-    /// The bone hierarchy, parented under the model root so a clip written against
-    /// <c>CharacterSkeleton.Path</c> binds from the Animator that sits on that same node. Every
-    /// bone rests unrotated, which is what makes the bind poses in <see cref="BindPoses"/> pure
-    /// translations and the authored mesh its own rest pose.
-    /// </summary>
+    // Parented under the model root so clips written against CharacterSkeleton.Path bind from its Animator.
     private static Transform[] Skeleton(Transform model, Rig r)
     {
         Transform[] bones = new Transform[CharacterSkeleton.All.Length];
@@ -1802,24 +1470,8 @@ public static class CharacterBuilder
         anchor.localPosition = position;
     }
 
-    /// <summary>
-    /// Where a model authored with its feet at zero has to sit so the unit stands on the board.
-    ///
-    /// <para>
-    /// A unit is not spawned at the height it is drawn at. <c>NetworkHelper</c> puts it on the grid
-    /// and then <c>Helper.heightOffset</c> lifts the root by half its collider's world height, so
-    /// the board plane ends up at root-local <c>-height/2</c> rather than at the root. A model
-    /// parented at zero therefore floats by exactly that much — which is invisible in the prefab
-    /// view, where there is no board to float above.
-    /// </para>
-    ///
-    /// <para>
-    /// The answer is not that plane but the top of the unit's own base puck, which stands a few
-    /// centimetres proud of it: these characters are meant to stand on their plate, as the rest of
-    /// the roster does. Reading it off the prefab rather than hard-coding it means a unit with a
-    /// re-tuned collider or a thicker plate still lands on its feet.
-    /// </para>
-    /// </summary>
+    // NetworkHelper lifts the root by half its collider height, so the board sits at root-local -height/2; the
+    // model stands on the top of the base puck, read off the prefab.
     private static float GroundLine(GameObject root)
     {
         Transform puck = root.transform.Find("BasePuck");
@@ -1830,11 +1482,7 @@ public static class CharacterBuilder
         return capsule != null ? capsule.center.y - capsule.height * 0.5f : 0f;
     }
 
-    /// <summary>
-    /// The scale that makes a model authored one unit tall stand <paramref name="height"/> tall
-    /// under a root whose own scale is non-uniform, cancelling that non-uniformity out. Without
-    /// this the roots' 1.3 x/z squashes a procedurally built body that has no compensation baked in.
-    /// </summary>
+    // Cancels the root's non-uniform scale so a model authored one unit tall stands height tall.
     private static Vector3 FitUnderRoot(Vector3 rootScale, float height)
     {
         float uniform = height / rootScale.y;
@@ -1903,7 +1551,7 @@ public static class CharacterBuilder
         return colour;
     }
 
-    /// <summary>Same contract as <c>ArenaBuilder.WriteMesh</c>: rewrite in place so every prefab already pointing at the asset keeps pointing at it.</summary>
+    // Rewrites in place so every prefab already pointing at the asset keeps pointing at it.
     private static Mesh WriteMesh(Mesh mesh, string path)
     {
         Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
@@ -1955,22 +1603,10 @@ public static class CharacterBuilder
 
     // ================================================================= geometry
 
-    /// <summary>
-    /// Accumulates triangles across paint slots, as <c>ProjectileBuilder.Builder</c> does, with
-    /// winding taken from an outward hint so a section can never ship inside out.
-    ///
-    /// <para>
-    /// The one idea worth knowing here is that shading is decided by nothing but vertex sharing.
-    /// Every face adds its own area-weighted normal onto its three vertices and <see cref="Build"/>
-    /// normalises the sum, so a primitive that stitches a ring to its neighbour comes out smooth
-    /// and one that spends four fresh vertices on every quad comes out flat. That is the whole
-    /// difference between a body here and a weapon, and it is why there is no smoothing pass, no
-    /// angle threshold and no second code path.
-    /// </para>
-    /// </summary>
+    // Shading is decided only by vertex sharing: faces accumulate area-weighted normals onto their vertices, so
+    // stitched rings come out smooth and fresh-vertex quads flat. Winding comes from an outward hint.
     private class MeshBuilder
     {
-        /// <summary>Rings of latitude in a rounded end cap. Three is where a limb stops looking cut off.</summary>
         private const int CapRings = 3;
 
         private readonly List<Vector3> vertices = new();
@@ -1982,17 +1618,13 @@ public static class CharacterBuilder
 
         public int Paint { get; set; }
 
-        /// <summary>
-        /// The bone every vertex emitted from here on is locked to, weight one. Set alongside
-        /// <see cref="Paint"/> and read the same way: geometry asks for a bone, never for a
-        /// transform, so a limb can be re-jointed without touching a coordinate.
-        /// </summary>
+        // Every vertex emitted from here on is weighted one to this bone.
         public int Bone { get; set; }
 
-        /// <summary>Which bone each vertex belongs to, parallel to the mesh's vertex list.</summary>
+        // Parallel to the mesh's vertex list.
         public IReadOnlyList<int> VertexBones => bones;
 
-        /// <summary>Paint slots that actually got geometry, in the order their submeshes are written.</summary>
+        // In the order their submeshes are written.
         public IReadOnlyList<int> SubmeshPaints => order;
 
         private List<int> Triangles
@@ -2074,11 +1706,7 @@ public static class CharacterBuilder
             return ring;
         }
 
-        /// <summary>
-        /// Sews consecutive rings into a tube. Each ring comes with the point its surface bulges
-        /// away from — the path point for a body section, the sphere's centre for a cap — so
-        /// winding never has to be reasoned about at the call site.
-        /// </summary>
+        // Each ring comes with the point its surface bulges away from, which decides winding.
         private void Stitch(IReadOnlyList<int[]> rings, IReadOnlyList<Vector3> origins)
         {
             for (int i = 0; i < rings.Count - 1; i++)
@@ -2096,18 +1724,8 @@ public static class CharacterBuilder
             }
         }
 
-        /// <summary>
-        /// A tube of circular sections swept through <paramref name="points"/>, optionally closed
-        /// with a hemisphere at each end. Sections are framed by parallel transport rather than by
-        /// a fixed up vector, so a limb twists as little as it can between one joint and the next.
-        ///
-        /// <para>
-        /// <paramref name="squash"/> scales every section away from its own centre, which is how a
-        /// torso gets to be twice as wide as it is deep without needing an elliptical section: the
-        /// normals are accumulated from the squashed triangles, so they come out correct for the
-        /// shape that actually shipped rather than for the round one it was swept as.
-        /// </para>
-        /// </summary>
+        // Sections are framed by parallel transport. squash scales each section about its centre, and normals are
+        // accumulated from the squashed triangles.
         public void AddTube(
             IReadOnlyList<Vector3> points,
             IReadOnlyList<float> radii,
@@ -2221,11 +1839,7 @@ public static class CharacterBuilder
                 origins.Add(centre);
         }
 
-        /// <summary>
-        /// A flat disc closing an open end. Its ring is a second copy of the tube's own, which is
-        /// the point: fresh vertices mean the disc keeps its own normal instead of rounding the
-        /// barrel over into it.
-        /// </summary>
+        // The ring is a second copy of the tube's so the disc keeps its own normal.
         private void FlatCap(Vector3 centre, Vector3 outward, Vector3 u, Vector3 v, float radius, Vector3 squash, int segments)
         {
             int hub = Vertex(centre);
@@ -2269,7 +1883,7 @@ public static class CharacterBuilder
             Stitch(grid, origins);
         }
 
-        /// <summary>A ring of <paramref name="minor"/> thickness about the local +Y of <paramref name="rotation"/>.</summary>
+        // Ring about the local +Y of rotation.
         public void AddTorus(
             Vector3 centre,
             Quaternion rotation,
@@ -2303,7 +1917,6 @@ public static class CharacterBuilder
             Stitch(rings, hubs);
         }
 
-        /// <summary>A coil spring between two points, for the one unit whose legs are not posts.</summary>
         public void AddHelix(Vector3 from, Vector3 to, float coilRadius, float wireRadius, int turns, int stepsPerTurn)
         {
             int steps = Mathf.Max(turns * stepsPerTurn, 3);
@@ -2323,11 +1936,7 @@ public static class CharacterBuilder
 
         // ---------------------------------------------------------- flat-shaded pieces
 
-        /// <summary>
-        /// One cross-section: a rectangle with its corners cut, lying in the local XZ plane of
-        /// <paramref name="rotation"/>. Only weapons are built from these — the hand-made units are
-        /// rounded everywhere a body is and hard-edged everywhere a machine is.
-        /// </summary>
+        // A bevelled rectangle in the local XZ plane of rotation.
         private static Vector3[] Section(Vector3 centre, Quaternion rotation, float halfX, float halfZ, float bevel)
         {
             float bx = Mathf.Clamp(bevel, 0f, halfX * 0.85f);
@@ -2358,23 +1967,8 @@ public static class CharacterBuilder
             return sum / ring.Length;
         }
 
-        /// <summary>
-        /// A patch of cloth lying on a body: the arc of an elliptical section either side of front,
-        /// swept up a spine of rows and given a thickness.
-        ///
-        /// <para>
-        /// This exists because the President's suit needs two things at once that nothing else in
-        /// this builder can give together — an edge straight enough to read as tailoring, and a
-        /// face that holds the same distance off a curved chest all the way across it. A flat
-        /// prism has the edge and floats a centimetre clear at its corners; a squashed tube holds
-        /// the distance and has no edges at all, which is how a shirt ends up reading as a cravat.
-        /// A panel is the torso's own cross-section, so it cannot float, and it stops at an angle
-        /// rather than wrapping, so it has two straight sides.
-        /// </para>
-        /// </summary>
-        /// <param name="spine">Rows of (height, section half-width, section half-depth, radians either side of centre).</param>
-        /// <param name="thickness">How far the panel stands off the section it lies on.</param>
-        /// <param name="centreTurn">Radians around from front the panel is centred on.</param>
+        // spine rows are (height, section half-width, section half-depth, radians either side of centre); thickness
+        // is the stand-off from the section; centreTurn is radians from front.
         public void AddPanel(IReadOnlyList<Vector4> spine, float thickness, int segments, float centreTurn = 0f)
         {
             if (spine.Count < 2 || segments < 2)
@@ -2424,7 +2018,7 @@ public static class CharacterBuilder
             }
         }
 
-        /// <summary>A closed box section, extruded along the local +Y of <paramref name="rotation"/>.</summary>
+        // Extruded along the local +Y of rotation.
         public void AddPrism(Vector3 centre, Quaternion rotation, Vector3 halfExtents, float bevel) =>
             AddTaperedPrism(
                 centre,
@@ -2435,7 +2029,6 @@ public static class CharacterBuilder
                 bevel
             );
 
-        /// <summary>As <see cref="AddPrism"/>, but the top section may differ from the bottom one.</summary>
         public void AddTaperedPrism(
             Vector3 centre,
             Quaternion rotation,
@@ -2471,12 +2064,7 @@ public static class CharacterBuilder
                 AddTriangle(centre, ring[i], ring[(i + 1) % ring.Length], outward);
         }
 
-        /// <summary>
-        /// Revolves a profile of (distance along <paramref name="axis"/>, radius) pairs around an
-        /// arbitrary origin. Same contract as <c>ProjectileBuilder.Builder.AddLathe</c>, which has
-        /// no origin because a projectile is always turned about its own centre and a muzzle on a
-        /// character never is.
-        /// </summary>
+        // Profile pairs are (distance along axis, radius), revolved around origin.
         public void AddLathe(
             IReadOnlyList<Vector2> profile,
             Vector3 axis,

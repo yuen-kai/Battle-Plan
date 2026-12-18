@@ -3,12 +3,6 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>
-/// Guards the paths abilities draw for themselves while a player is aiming them. The point of
-/// these cases is that a preview is not allowed to be a look-alike: each one is checked against the
-/// same curve and the same destination resolution the ability uses when it actually runs, so a
-/// throw height or a wall rule that changes on one side and not the other fails here.
-/// </summary>
 [TestFixture]
 [Category("AbilityPathPreview")]
 public class AbilityPathPreviewEditModeTests
@@ -42,12 +36,7 @@ public class AbilityPathPreviewEditModeTests
 
     private static Vector3 Square(Vector2Int cell) => GameLoop.gridCoordToWorld(cell);
 
-    /// <summary>
-    /// Asserts a drawn lob is exactly the parabola <see cref="AbilityTrajectory.SampleLob"/>
-    /// produces between its own endpoints, at the apex the ability is specified to fly. Checking
-    /// every sample rather than just the peak is what rules out a preview that merely happens to
-    /// reach the right height on the way to a different shape.
-    /// </summary>
+    // Checks every sample, not just the peak, against AbilityTrajectory.SampleLob.
     private static void AssertLobShape(List<Vector3> drawn, float expectedApexHeight)
     {
         Assert.That(drawn.Count, Is.EqualTo(AbilityTrajectory.LobSegments + 1));
@@ -71,7 +60,7 @@ public class AbilityPathPreviewEditModeTests
         }
     }
 
-    /// <summary>Runs a case against a chosen wall layout, restoring the board afterwards.</summary>
+    // Restores the board afterwards.
     private static void WithWalls(IEnumerable<Vector2Int> walls, System.Action body)
     {
         MapDefinition original = MapCatalog.Active;
@@ -375,13 +364,7 @@ public class AbilityPathPreviewEditModeTests
         }
     }
 
-    /// <summary>
-    /// A lock is telegraphed as a line rather than a path, and both the dodge telegraph and the
-    /// planning preview run from the caster to
-    /// <see cref="GameLoop.ResolveLineAbilityEndpoint"/>. The square it is aimed at sits on the
-    /// floor while the caster stands above it, so an aim taken at the square itself tilts the line
-    /// down and the overshoot past it ends up metres underground.
-    /// </summary>
+    // The aim square sits on the floor below the caster, so aiming at it directly would tilt the line underground.
     [TestCase("Sniper")]
     [TestCase("Salvo")]
     public void LineAbilityEndpoint_RunsLevelWithTheCaster(string unitName)

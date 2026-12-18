@@ -2,11 +2,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
-// ModelHeadshotRenderer needs a live camera render and pixel readback, which edit-mode tests can
-// do directly -- no Play mode required, since Camera.Render()/ReadPixels work outside Play mode.
-// These tests use a small hand-built two-primitive stand-in rather than a real character: the
-// renderer only ever measures what the model draws, so it does not care what built the model, and a
-// bare cube+sphere is enough to prove the render, crop and cleanup contract.
+// Camera.Render()/ReadPixels work outside Play mode, so these run as edit-mode tests.
 [TestFixture]
 [Category("ModelHeadshotRenderer")]
 public class ModelHeadshotRendererEditModeTests
@@ -18,9 +14,7 @@ public class ModelHeadshotRendererEditModeTests
     {
         testModel = new GameObject("HeadshotTestModel");
 
-        // Torso: y in [0, 1]. Head: y in [1.0, 1.4]. The sphere stands proud of the cube's front
-        // face, so it reads to the renderer's side profile the way a held weapon does on a real
-        // character, and the crop lands under it -- a bust shot.
+        // Torso: y in [0, 1]. Head: y in [1.0, 1.4], proud of the cube's front face so the crop lands under it.
         GameObject torso = GameObject.CreatePrimitive(PrimitiveType.Cube);
         torso.name = "Torso";
         torso.transform.SetParent(testModel.transform, false);
@@ -94,11 +88,6 @@ public class ModelHeadshotRendererEditModeTests
         );
     }
 
-    /// <summary>
-    /// Corner pixels (outside the model entirely) must be fully transparent background, and at
-    /// least one sampled interior pixel must differ from that background -- i.e. the render is not
-    /// uniformly one flat color/alpha, so something from the model actually landed in the frame.
-    /// </summary>
     private static void AssertSomethingWasActuallyDrawn(Texture2D headshot)
     {
         Color32 topLeft = headshot.GetPixel(2, headshot.height - 3);

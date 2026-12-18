@@ -2,12 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-/// <summary>
-/// The look a unit's bought level adds on top of its model: a coloured trim at level 1, a shimmer
-/// sweeping up the body at level 2, and rising sparkles at level 3. Purely presentation. Each body
-/// renderer gets an overlay copy rather than an extra material, so hit flashes, team paint and
-/// corpses never see it, and the overlays follow fog and replay hiding through their source.
-/// </summary>
+// Each body renderer gets an overlay copy rather than an extra material, so hit flashes, team paint
+// and corpses never see it, and overlays follow fog and replay hiding through their source.
 public sealed class UnitCosmetics : MonoBehaviour
 {
     public const string RimShaderName = "BattlePlan/CosmeticRim";

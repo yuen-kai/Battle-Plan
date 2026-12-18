@@ -23,11 +23,6 @@ public class Helper : MonoBehaviour
         return Vector3.zero;
     }
 
-
-
-    /// <summary>
-    /// Helper to create a GameObject with a given name and parent.
-    /// </summary>
     public static GameObject CreateGameObject(string name, GameObject parent)
     {
         var obj = new GameObject(name);

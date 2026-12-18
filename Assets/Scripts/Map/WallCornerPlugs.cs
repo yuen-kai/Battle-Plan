@@ -2,16 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Squares off the corners a wall shares with a diagonally adjacent wall.
-///
-/// The wall's convex collider is an octagonal prism with <see cref="ChamferWorld"/> trimmed from
-/// each corner, so a bullet-sized sweep can peek diagonally past a single wall. Two of those
-/// trims meeting at a point open a slot of twice the single-corner clearance, and the clearance
-/// is sized to the projectile radius, so that slot always admits the projectile it was meant to
-/// stop. No chamfer width satisfies both cases at once, so the trim is filled back in wherever
-/// the diagonal neighbour supplies the other half of it.
-/// </summary>
+// Fills the collider's corner chamfer back in wherever a diagonal neighbour wall would otherwise form a projectile-sized slot with it.
 [DisallowMultipleComponent]
 public class WallCornerPlugs : MonoBehaviour
 {
@@ -36,8 +27,7 @@ public class WallCornerPlugs : MonoBehaviour
     private void OnEnable()
     {
         Apply();
-        // A replicated wall and the map it reads can arrive in the same frame in either order,
-        // so settle once more after everything for the frame has landed.
+        // A replicated wall and its map can arrive in the same frame in either order, so settle again once the frame has landed.
         if (gameObject.activeInHierarchy)
             StartCoroutine(ApplyNextFrame());
     }

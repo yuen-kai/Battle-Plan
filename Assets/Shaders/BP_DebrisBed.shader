@@ -1,13 +1,5 @@
-// Battle Plan — the charred matter a debris burn leaves lying on the floor.
-// A multiply can only scale what is already on the board, so a mark made of nothing but
-// BattlePlan/DebrisScorch is the tile grid repainted in a new hue: wherever the floor beneath is
-// dark the burn goes dark with it, and the seam ends up the most saturated line inside the mark.
-// This lays the burn's own material over that result at partial cover, so the mark keeps its hue
-// where the floor has none to give and the grid's contrast under it is attenuated rather than
-// amplified. Partial on purpose — full cover would erase the seam the occlusion test reads.
-// Tones are Vectors so no gamma conversion sits between the value authored in DebrisBurst.cs and
-// the frame, and the colour is premultiplied because the same alpha both carries it and cuts the
-// floor underneath.
+// Tones are Vectors so no gamma conversion sits between the values authored in DebrisBurst.cs and the frame.
+// Colour is premultiplied because the same alpha both carries it and cuts the floor underneath.
 Shader "BattlePlan/DebrisBed"
 {
     Properties
@@ -104,18 +96,13 @@ Shader "BattlePlan/DebrisBed"
             {
                 half4 mark = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
 
-                // Shares the char's silhouette and the char's per-patch heat rank, so the two
-                // cards flake away together instead of one outliving the other's outline.
+                // Shares the char's silhouette and per-patch heat rank so both cards flake away together.
                 float cooled = saturate((_Cool - mark.b) * 2.2);
                 clip(mark.a - _Cut - cooled * _Bite);
 
-                // Only the charred core carries matter. The thin edge of the mark is stain, and
-                // laying material there would give the burn a hard rim it has not earned.
                 float density = saturate((mark.a - _Cut) * _Edge) * _Density;
                 float body = saturate(density * (0.30 + mark.g * 1.15));
 
-                // Ash crusts over each patch as that patch stops burning, so the mark is still
-                // changing across its whole area for half a second after the flame has gone.
                 float arrive = saturate((_Lay - mark.b * 0.5) * 6.0);
                 float cover = saturate(_Cover * arrive * body * (1.0 - 0.72 * cooled));
                 cover *= BlastShadow(IN.positionWS);

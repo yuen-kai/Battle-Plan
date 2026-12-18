@@ -9,20 +9,11 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Drives the sandboxed tutorial end to end from the title screen: launches it, plays the three
-/// scripted lessons by writing plans straight into the client planner, and checks that each
-/// coaching gesture appeared at the moment it was meant to. Self-stopping, so a verification run
-/// never leaves the editor sitting in Play mode.
-/// </summary>
 public static class DevTutorialE2ETest
 {
     private const string AutoRunKey = "BattlePlan.TutorialE2E.AutoRun";
 
-    /// <summary>
-    /// Exiting Play mode reloads the domain and takes the console buffer with it, so the report is
-    /// parked in session state where it can still be read once the editor is back.
-    /// </summary>
+    // Exiting Play reloads the domain and clears the console, so the report is parked in SessionState.
     public const string LastReportKey = "BattlePlan.TutorialE2E.LastReport";
 
     public static string LastReport => UnityEditor.SessionState.GetString(LastReportKey, string.Empty);
@@ -108,11 +99,7 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             UnityEditor.EditorApplication.isPlaying = false;
     }
 
-    /// <summary>
-    /// Executions run at wall-clock speed in a normal match, which makes an unattended verification
-    /// run look like a hung editor. GameLoop only writes timeScale at the top of each round, so
-    /// re-applying it here holds for the execution without fighting the round loop.
-    /// </summary>
+    // GameLoop only writes timeScale at the top of each round, so re-applying it here holds for the execution.
     private const float ExecutionFastForward = 3f;
 
     private void Update()
@@ -267,10 +254,6 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Walks the alerted unit directly away from the thrower, as far as the dive allows, stopping
-    /// at the first cell that is out of bounds, walled, or already taken.
-    /// </summary>
     private static bool TryDive(GameObject unit, GameObject thrower)
     {
         PlanMovement planner = PlanMovement.Instance;
@@ -398,8 +381,7 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
 
         // === Lesson one: draw a route, then lock in ===
-        // Cues are pushed from the director's own Update, so every cue assertion waits a beat
-        // rather than sampling the exact frame a phase flipped.
+        // Cues are pushed from the director's own Update, so cue assertions wait a beat rather than sampling the flip frame.
         yield return WaitFor(
             () => Showing(TutorialDirector.Cue.DrawRoute),
             5f,
@@ -510,8 +492,7 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
 
         Check(Alive(player) && Alive(enemy), "both crews survived to the dodge lesson");
 
-        // Measured now rather than at execution start, because the dive is movement and takes the
-        // round to play out.
+        // Measured now, not at execution start: the dive is movement and takes the round to play out.
         Vector2Int enemyAfterDive = Cell(enemy);
         int abilityReach = enemy.GetComponent<Movement>().unitData.abilitySquareRange;
         string dive = $"{enemyCellBeforeThrow} -> {enemyAfterDive}, player {Cell(player)}";
@@ -522,8 +503,6 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             "the dive cleared the blast rather than shuffling inside it",
             dive
         );
-        // The point of biasing the dive toward the student: whatever cell it lands on has to keep
-        // the opponent's own throw in range for the next round.
         Check(
             GridDistance(enemyAfterDive, Cell(player)) <= abilityReach,
             "the dive left the opponent in range to throw back",
@@ -560,11 +539,8 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
         Check(!timedOut, "the hand drags the unit clear inside the window", Cue().ToString());
 
-        // Answer the alert the way a player would: the dodge session takes a movement path for the
-        // alerted unit and submits it when the window closes.
         Check(TryDive(player, enemy), "a dive was drawn away from the blast");
-        // The tutorial window is open for minutes and closes on the release of a real drag, which
-        // a plan written straight into the planner never has, so the release is stood in for here.
+        // A planner-written plan never gets the drag release that closes the window, so stand in for it.
         Check(SubmitDive(), "the dive was committed as a release would commit it");
 
         // === The sandbox closes itself once the last lesson has been read ===
@@ -579,7 +555,6 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
 
         Check(LessonDismissLabel() == "Finish", "the closing card offers to finish the tutorial");
 
-        // Nothing may end the sandbox on a clock: it waits here until the card is dismissed.
         float held = Time.realtimeSinceStartup + 8f;
         while (Time.realtimeSinceStartup < held && !loop.LastMatchResult.HasValue)
             yield return null;

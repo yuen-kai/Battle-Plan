@@ -1,23 +1,7 @@
-/* The base reset, layered under TacticalToybox.uss on every screen.
-
-   This file used to carry a second, hand-written copy of the whole palette:
-   forty-odd rgb() literals that disagreed with the tokens by a few points each.
-   The Toybox rules win on specificity wherever both define a property, so most
-   of that copy was invisible — but the gameplay unit cards sit outside
-   .toybox-ui on purpose, which meant the in-match HUD inherited the divergent
-   values and the menus did not. Two sources of truth, one of them silently
-   authoritative for the part of the game people look at most. Everything below
-   now reads the tokens. */
+/* The base reset, layered under TacticalToybox.uss on every screen. */
 @import url("TacticalToyboxTokens.uss");
 
-/* Jost is the reading face: a geometric sans in the place Overwatch uses
-   Futura. It is the default because prose must never be caught by the caps
-   face, and because the in-match unit and ability cards sit outside the
-   .toybox-ui scope on purpose and inherit their type from here.
-
-   Anything that is chrome rather than prose asks for the display face
-   explicitly. There is no shorthand for it: USS cannot put a var() inside a
-   url(), so the path is written out at each call site. */
+/* Gameplay cards sit outside .toybox-ui and inherit their type from here. USS cannot put a var() inside url(), so the display face path is written at each call site. */
 :root {
     -unity-font-definition: url("project://database/Assets/Fonts/Jost/Jost-Regular UI SDF.asset");
     color: var(--toy-text);
@@ -25,10 +9,6 @@
     letter-spacing: var(--toy-track-body);
 }
 
-/* Numerals, codes and timers. Condensed caps rather than a typewriter face:
-   a countdown in this interface should look like the one over an Overwatch
-   objective, and Oswald's digits are uniform enough not to jitter as they
-   count. */
 .mono {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
     letter-spacing: var(--toy-track-label);
@@ -107,9 +87,6 @@
     border-top-color: var(--toy-primary);
 }
 
-/* The oblique cut, available to the gameplay subtrees that sit outside the
-   component library's scope. Reserved for the big moments — a verdict, a
-   callout — never for a control. */
 .toy-oblique {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
 }
@@ -203,9 +180,7 @@
     border-color: var(--toy-focus);
 }
 
-/* Opacity stays at 1: the disabled fill and the muted label already say the
-   control is unavailable, and dimming on top of them dropped the text to
-   4.01:1, the one AA failure in the project. */
+/* Opacity stays at 1: dimming on top of the disabled fill fails AA contrast. */
 .button:disabled {
     background-color: var(--toy-disabled-surface);
     border-color: var(--toy-disabled-border);
@@ -239,9 +214,7 @@
     color: var(--toy-text-muted);
 }
 
-/* The red plate stays red in both themes, so its ink cannot be the one that
-   flips with them: --toy-text-on-deep turns near-black on the HUD and lands at
-   3.8:1 on this fill. */
+/* Fixed ink: --toy-text-on-deep flips with the theme and fails contrast on this red. */
 .button--danger {
     background-color: var(--toy-danger);
     border-color: var(--toy-danger);
@@ -386,9 +359,7 @@
     margin-top: 24px;
 }
 
-/* Every ScrollView in the game hides its scrollers and is driven by wheel, drag
-   and focus instead, so a scroller that reaches the tree from code rather than
-   UXML has nothing to render. */
+/* Every ScrollView hides its scrollers, so one added from code rather than UXML has nothing to render. */
 .unity-scroller {
     display: none;
 }

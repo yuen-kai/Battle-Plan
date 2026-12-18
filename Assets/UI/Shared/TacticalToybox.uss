@@ -1,26 +1,5 @@
-/* The component library, layered over the tokens on every screen.
-
-   Everything here is an implementation of one of the four moves described at
-   the top of TacticalToyboxTokens.uss: translucent near-black chrome, structure
-   drawn in light rather than in boxes, one warm accent for the objective, and a
-   chosen thing that inverts to a white plate.
-
-   Two rules are worth stating once because they explain most of the file:
-
-   The hover invert. Every plain control turns into a white plate with dark ink
-   when you point at it, and its icon and label flip with it. That single
-   behaviour does more to place this interface than any colour choice — it is
-   what a menu row does in Overwatch, and it is why the rest of the chrome can
-   stay as quiet as it is.
-
-   The two families. Display type is OswaldCaps, a condensed face whose
-   lowercase codepoints are mapped to uppercase glyphs, so anything set in it
-   renders as caps without a single ToUpper() in the codebase or a hand-edited
-   string in a UXML. It is applied to chrome only: titles, controls, labels,
-   chips, readouts, numerals. Prose stays in Jost, a geometric sans standing in
-   for the Futura the real thing uses, because a paragraph of condensed caps is
-   not readable and no shipping game sets one. If you add an element whose text
-   is a sentence, leave it in the inherited body face. */
+/* OswaldCaps maps lowercase codepoints to uppercase glyphs, so chrome renders as caps without ToUpper().
+   Prose stays in the inherited body face. */
 
 @import url("TacticalToyboxTokens.uss");
 
@@ -32,25 +11,17 @@
     background-color: var(--toy-transparent);
 }
 
-/* Opt in to the condensed caps face. Inherited, so a container wearing this
-   hands it to every label inside it. */
+/* Inherited, so a container wearing this hands it to every label inside it. */
 .toybox-ui .toy-display {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
 }
 
-/* The oblique cut. The reference leans its display type on the big moments and
-   only those: the wordmark, a screen's one-line statement, a match verdict, a
-   callout about the objective. Controls, labels, chips and figures stay upright,
-   which is what keeps the lean reading as emphasis rather than as a typeface. */
 .toybox-ui .toy-oblique {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
 }
 
 /* ------------------------------------------------------------------ panels */
 
-/* Panels are a tint over the world rather than a plate on a background, and
-   they are lit from above: the top hairline is brighter than the other three,
-   which is the whole of the depth model here. */
 .toybox-ui .toy-panel,
 .toybox-ui .panel {
     padding: var(--toy-space-panel);
@@ -66,8 +37,6 @@
     border-radius: var(--toy-radius-md);
 }
 
-/* A plate that announces itself: the orange rule across the top is how this
-   interface marks the thing you are meant to deal with next. */
 .toybox-ui .toy-panel--keyed {
     border-top-width: var(--toy-accent-rule);
     border-top-color: var(--toy-primary);
@@ -94,8 +63,7 @@
     transition-property: background-color, border-color, color;
 }
 
-/* The invert. Ink, icon and border all have to move together or the plate
-   comes up white with white text on it. */
+/* Ink, icon and border must flip together or the plate comes up white on white. */
 .toybox-ui .button:hover {
     background-color: var(--toy-select);
     color: var(--toy-text-on-deep);
@@ -116,9 +84,7 @@
     border-color: var(--toy-select-pressed);
 }
 
-/* Flat theme: the ring is a uniform two-pixel border rather than a thickening
-   of three sides. On the dark plate it is white; every light fill below
-   overrides it to the dark ink, where a white ring would not exist. */
+/* Every light fill below overrides the ring to the dark ink. */
 .toybox-ui .button:focus {
     border-width: var(--toy-focus-emphasis);
     border-color: var(--toy-focus);
@@ -146,10 +112,6 @@
     opacity: 1;
 }
 
-/* Dark ink on the orange. The reference puts white here and this sheet followed
-   it behind a drop shadow, which reads as contrast without being any: the
-   stroke stayed 2.4:1 from the fill and only its edge moved. The focus ring is
-   the same ink, which is now the plate's own — see the token. */
 .toybox-ui .button--primary,
 .toybox-ui .button--primary:hover {
     background-color: var(--toy-primary);
@@ -177,8 +139,6 @@
     border-color: var(--toy-primary-pressed);
 }
 
-/* The chosen one. Already inverted, so it wears the orange rule on its leading
-   edge to say that the inversion is a state and not a hover. */
 .toybox-ui .button--selected,
 .toybox-ui .button--selected:hover {
     background-color: var(--toy-select);
@@ -204,8 +164,6 @@
     border-left-color: var(--toy-primary);
 }
 
-/* Focus on an already-inverted control has nowhere brighter to go, so it steps
-   the plate down instead and rings it in the dark ink. */
 .toybox-ui .button--selected:focus {
     background-color: var(--toy-select-pressed);
     border-width: var(--toy-focus-emphasis);
@@ -214,12 +172,7 @@
     border-left-color: var(--toy-primary);
 }
 
-/* Danger keeps its own fill through hover rather than inverting: the invert is
-   how this interface says "this is the one", and a delete button is not.
-
-   Its ink is --toy-text-on-danger rather than --toy-text-on-deep, because the
-   fill does not flip with the theme and that token does: in the match settings
-   this button was near-black on red at 3.8:1. */
+/* Ink is --toy-text-on-danger because the fill does not flip with the theme. */
 .toybox-ui .button--danger {
     background-color: var(--toy-danger);
     color: var(--toy-text-on-danger);
@@ -245,8 +198,6 @@
     border-color: var(--toy-danger-pressed);
 }
 
-/* Secondary navigation — a back arrow, a quiet cancel. No plate until touched,
-   and then the same invert as everything else. */
 .toybox-ui .button--flat {
     min-height: var(--toy-target-compact);
     padding: var(--toy-space-sm) var(--toy-space-md);
@@ -421,11 +372,7 @@
 
 /* -------------------------------------------------------------- decoration */
 
-/* The angled cap. Flanking a rectangle with the left and right pair turns it
-   into a trapezoid that narrows downward — the shape Overwatch hangs its
-   objective banner and its tab strip in. Two fixed-width caps rather than one
-   stretched image, because a stretched bevel changes its angle with the width
-   of the element it is decorating. Tint them to match the plate they extend. */
+/* Two fixed-width caps rather than one stretched image, which would change the bevel angle with width. */
 .toybox-ui .toy-slant {
     width: var(--toy-slant);
     min-width: var(--toy-slant);
@@ -442,8 +389,6 @@
     background-image: url("project://database/Assets/UI/Shared/Icons/slant-right.svg");
 }
 
-/* Diagonal hatch, the texture this interface uses to mark a strip as chrome
-   rather than content. Always under something and always nearly invisible. */
 .toybox-ui .toy-hatch {
     position: absolute;
     left: 0;
@@ -457,19 +402,7 @@
     -unity-background-image-tint-color: var(--toy-text-copy);
 }
 
-/* Cinematic edges. The vignette and the three scrims are the only reason a lit
-   3D stage can sit directly behind white text and still lose to it. */
-/* All four masks are white with their shape in alpha, so the tint is what
-   decides whether an edge falls off into paper or into near-black. That is the
-   one hook the in-match HUD needs to keep its dark chrome while the front end
-   is light.
-
-   Which edge a screen needs is not decoration: type over the stage measures
-   whatever the stage happens to be lit to behind it, and the crew screen's
-   header ran at 1.45:1 against a dark model with only a vignette — whose alpha
-   is 36/255 at the frame edge and zero across the middle — nominally covering
-   it. A screen that puts a line of type on the stage takes the scrim on that
-   edge. */
+/* All four masks are white with their shape in alpha, so the tint decides the falloff colour. */
 .toybox-ui .toy-vignette {
     position: absolute;
     left: 0;
@@ -513,7 +446,6 @@
 
 /* -------------------------------------------------------------------- type */
 
-/* A screen's one-line statement, and the only heading level that leans. */
 .toybox-ui .title-xl {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
     font-size: var(--toy-type-display);
@@ -557,9 +489,6 @@
     color: var(--toy-primary-copy);
 }
 
-/* A group heading, and the one place a three-pixel orange tick is allowed to
-   appear on something that is not interactive: it is what turns a stack of
-   sections into a briefing rather than a form. */
 .toybox-ui .section-label {
     margin-bottom: var(--toy-space-sm);
     padding-left: 9px;
@@ -684,8 +613,6 @@
     letter-spacing: var(--toy-track-label);
 }
 
-/* A square well that fills with the accent when it is on. Overwatch's switches
-   do not slide and they do not tick — they light up. */
 .toybox-ui .toggle > .unity-toggle__input > .unity-toggle__checkmark {
     width: var(--toy-icon-size);
     min-width: var(--toy-icon-size);
@@ -717,9 +644,7 @@
     border-color: var(--toy-focus);
 }
 
-/* Volume-style slider. The built-in template is a hairline track with a small
-   round pill positioned absolutely, so each part is given its own geometry here
-   rather than nudged: a shallow inset channel and a rectangular grip. */
+/* The built-in template positions the tracker and dragger absolutely, so each gets its own geometry. */
 .toybox-ui .toy-slider {
     min-height: var(--toy-target-compact);
     margin: 0;
@@ -776,8 +701,6 @@
     background-color: var(--toy-primary);
 }
 
-/* Focus lights the grip rather than ringing it: a two-pixel outline on a
-   twelve-pixel bar is not a cue anyone finds. */
 .toybox-ui .toy-slider:focus .unity-base-slider__tracker,
 .toybox-ui .toy-slider .unity-base-slider__input:focus .unity-base-slider__tracker {
     border-color: var(--toy-focus);
@@ -816,8 +739,6 @@
     background-color: var(--toy-scrim);
 }
 
-/* The orange bar across the top is the dialog's whole chrome. It replaces the
-   title bar, the rounded corner and the shadow all at once. */
 .toybox-ui .modal {
     width: 680px;
     max-width: 92%;
@@ -872,7 +793,7 @@
     color: var(--toy-danger-copy);
 }
 
-/* The route glyph on the title board: a start pip, a run of orange, a stop. */
+/* Route glyph on the title board. */
 .toybox-ui .plan-path {
     height: 18px;
     flex-direction: row;

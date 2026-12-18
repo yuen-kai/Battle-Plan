@@ -1,61 +1,17 @@
-/* The crew screen: Overwatch's hero select, adapted to picking five.
-
-   Two blocks over a lit 3D stage. The screen's statement sits at the top in
-   type alone, with nothing beside it — no plate, no readout, no second column —
-   so the stage is unobstructed across the full width under it. Everything you
-   operate is one console anchored to the bottom edge: the portrait grid, the
-   match rail beside it, and your five slots under both, separated by hairlines
-   rather than by gaps. Three floating plates with stage showing between them is
-   what made this screen read as three unrelated screenshots.
-
-   The console is opaque, which is the one place this screen departs from the
-   library's "a panel is a tint over the world". The world behind it is a
-   character eight metres tall, and at the shared 0.9 it came through the
-   portrait grid as a pale mass nobody could place. Above the console the stage
-   is fully visible and the characters are framed in it; below, they are simply
-   behind a solid object.
-
-   The screen paints nothing of its own: .screen's --toy-ground is overridden
-   immediately below so the stage camera shows through. That is why the vignette
-   and the two scrims are in the markup rather than being decoration — without
-   them the header is navy type on whatever the stage happens to be lit to. */
-
 .roster-screen {
     background-color: var(--toy-transparent);
 }
 
-/* The scrim texture is a 4x256 alpha ramp with no intrinsic height, so it
-   collapses to nothing unless it is given one. Most of its height is spent
-   behind the console, where nothing can see it; what it is sized for is the
-   last of its tail reaching the crews' boots, so they settle onto the console's
-   top edge instead of being cut off at it. */
+/* The scrim texture is a 4x256 alpha ramp with no intrinsic height; it collapses unless given one. */
 .roster-screen .toy-scrim-bottom {
     height: 70%;
 }
 
-/* The header is the one block on this screen with no plate under it, and the
-   vignette does not cover it: its alpha is 36/255 at the frame edge and zero
-   across the middle, so the title, the eyebrow and the instruction were reading
-   against whatever the crew was lit to behind them.
-
-   A left mask and not a top one, because the type is all in one corner. Ruled
-   across the top it had to be deep enough to carry the instruction, which meant
-   it also lay over the crews standing in the middle of the frame and bleached
-   their heads to the colour of the page. Down the left it covers every line of
-   type at full strength and stops before the first character. Its width is the
-   title block's own plus a falloff. */
 .roster-screen .roster-scrim {
     width: 640px;
 }
 
-/* No horizontal or bottom inset: the console runs to three edges of the frame,
-   so the gutter belongs to the two blocks and not to the page. Inset, the
-   console read as a card floating on the stage with a 24px sliver of backdrop
-   under it, which is the one edge a bottom bar must not have.
-
-   Two classes deep on purpose, unlike the rest of the composition rules here:
-   the shared `.compact .screen-frame` is itself two deep and would otherwise
-   put the whole inset back on every aspect narrower than 16:9. */
+/* Two classes deep to outrank the shared `.compact .screen-frame`. */
 .roster-screen .roster-frame {
     padding: 30px 0 0 0;
 }
@@ -67,16 +23,6 @@
 
 /* ------------------------------------------------------------------ header */
 
-/* Type only, and nothing under it. The match readout used to sit at the far end
-   of this row as a second plate, which turned the header into a two-column form
-   and covered the top corner of the stage; it now lives in the console's match
-   rail, beside the board it describes.
-
-   The rule that used to close the header went with it. Ruled the full width of
-   the frame it was the strongest horizontal in the composition and it separated
-   the title from nothing — the console is the next thing down, and it draws its
-   own top edge. It also capped the stage at 190px, which is not enough height
-   for a character to be anything but a cropped head. */
 .roster-header {
     align-items: flex-start;
     margin-right: 38px;
@@ -84,63 +30,34 @@
     padding-bottom: var(--toy-space-sm);
 }
 
-/* Half the blur the shared title carries. The left mask now holds the whole
-   type block off the stage, so the halo is only closing the gap under a
-   descender; at 14px it was a haze around 46px of condensed caps and it read as
-   the type being out of focus. */
 .roster-title {
     margin-bottom: 6px;
     text-shadow: 0 1px 7px var(--toy-scrim);
 }
 
-/* The eyebrow sits on the stage with no plate under it, so it carries full ink
-   rather than the muted step a heading gets inside a panel. Navy on the
-   scrimmed periwinkle measures 3.8:1 unhelped, which is why the scrim above is
-   not optional on this screen. */
 .toybox-ui.roster-screen .roster-header .section-label {
     color: var(--toy-text);
 }
 
-/* A hole in the layout rather than an element. It eats the vertical slack so
-   the header floats at the top and the console sits on the bottom edge; what
-   shows through it is the stage, and how tall it is decides how much of a
-   character you see. The crews stand on the console's top edge and reach up
-   into the header band beside the title.
-
-   Whatever is left and no more: it carries no floor of its own, so a catalog
-   that needs a third row of tiles takes the height out of the stage rather than
-   pushing the confirm button off the bottom of the screen, and a 32:9 letterbox
-   simply has no stage. A floor here is also what left a strip of backdrop under
-   the console on every aspect where the slack had nowhere else to go. */
+/* Absorbs the vertical slack. It must carry no min-height, or a strip of backdrop shows under the console. */
 .roster-model-stage {
     flex-grow: 1;
 }
 
 /* ----------------------------------------------------------------- console */
 
-/* One plate for everything you operate. Opaque for the reason given at the top
-   of the file. The horizontal padding is the frame gutter the header carries as
-   a margin, so the word "Units" stands on the same line as the eyebrow above
-   it; the vertical is tighter, because the console holds two bands of its own
-   and a shared 24 outside both read as a margin around a margin. */
 .roster-screen .roster-console {
     flex-shrink: 0;
     padding: var(--toy-space-panel-compact) 38px 22px 38px;
     background-color: var(--toy-surface);
 }
 
-/* No height of its own. The band is as tall as the taller of the two columns,
-   which is the grid, which is as tall as the rows it happens to have — so a
-   thirteenth unit lengthens the console and shortens the stage instead of being
-   cut in half by a fixed band. Every breakpoint below therefore sets a column
-   count and a cell height and nothing else. */
+/* No height of its own: it is as tall as the grid's rows, so breakpoints set only a column count and a cell height. */
 .roster-body {
     flex-shrink: 0;
     flex-direction: row;
 }
 
-/* The grid and the rail are divided by a line, not by a gap. The gap is what
-   let the stage show between two panels that describe the same match. */
 .unit-library {
     width: 74%;
     padding-right: var(--toy-space-lg);
@@ -168,12 +85,6 @@
     margin-left: var(--toy-space-md);
 }
 
-/* Each chip is as wide as the word in it and no wider. Shrinking them to share
-   the row out evenly cost every chip the same width regardless of its label, so
-   "All" carried a pad of empty plate either side of it and "Controller" was
-   ellipsed to fit the same box — with a third of the row still unused. The six
-   of them together come to well under half the library head at every
-   breakpoint, and the phone case grows them to fill instead. */
 .roster-screen .class-chip {
     flex-grow: 0;
     flex-shrink: 0;
@@ -188,9 +99,7 @@
     white-space: nowrap;
 }
 
-/* Sized by its content, not by the space left over: this is a grid that
-   happens to sit in a ScrollView so a catalog taller than the screen can still
-   be reached, not a scroll pane with a grid in it. */
+/* Sized by its content; the ScrollView only keeps a tall catalog reachable. */
 .roster-options {
     flex-grow: 0;
     flex-shrink: 0;
@@ -203,17 +112,7 @@
     align-content: flex-start;
 }
 
-/* An instantiated template arrives wrapped in a container, and it is the
-   wrapper the grid lays out. Six to a row at a sixth of the width each, with
-   the gutter as the wrapper's own padding so the sixths still add up to the
-   width of the panel.
-
-   Six and not five because the shipped catalog is twelve units, and twelve at
-   five to a row is two full rows and a row of two. Every column count in this
-   file divides twelve — six here, four on the narrower two, three on a phone —
-   because a ragged last row and a band cutting the second row through its name
-   plates are the two things this grid looked unfinished for. Add a thirteenth
-   unit and it is a row of one; nothing clips, the console just grows. */
+/* An instantiated template arrives wrapped in a container, and the grid lays out the wrapper. */
 .unit-cell {
     flex-shrink: 0;
     width: 16.66%;
@@ -221,12 +120,8 @@
     padding: 0 var(--toy-space-md) var(--toy-space-md) 0;
 }
 
-/* The tile. Margin is stated because the default runtime theme puts three
-   pixels around every Button, which read as an uneven gutter between portraits.
-
-   The left border is three pixels in every state and only ever changes colour:
-   growing it on hover moved the portrait sideways under the pointer. At rest it
-   is the edge wash, which reads as a marker rail waiting to be lit. */
+/* Margin is stated because the default runtime theme puts 3px around every Button. The left
+   border stays 3px in every state so the portrait never shifts under the pointer. */
 .unit-option {
     position: relative;
     width: 100%;
@@ -258,8 +153,6 @@
     border-left-color: var(--toy-primary);
 }
 
-/* Pressing an already-chosen tile adds a second copy of that unit, so the
-   selected plate has to answer the pointer as well as the empty one does. */
 .unit-option:active,
 .unit-option.unit-option--selected:active {
     background-color: var(--toy-select-pressed);
@@ -274,8 +167,6 @@
     border-left-color: var(--toy-primary);
 }
 
-/* Every tile goes disabled the moment the fifth slot fills, so the disabled
-   plate has to be a resting state and not a warning. */
 .unit-option:disabled,
 .unit-option:disabled:hover {
     opacity: 1;
@@ -299,8 +190,6 @@
     border-left-color: var(--toy-primary);
 }
 
-/* A white ring on the white plate is not a ring, so focus steps the plate down
-   and outlines it in the dark ink instead. */
 .unit-option.unit-option--selected:focus,
 .unit-option:hover:focus {
     background-color: var(--toy-select-pressed);
@@ -322,10 +211,6 @@
     border-left-color: var(--toy-disabled-border);
 }
 
-/* Scaled to fit, never stretched, and the frame's aspect does not have to match
-   the file's: the portraits are cut-outs on transparency, so what fills the rest
-   of the frame is the bone plate the character is standing on and there is no
-   letterbox to see. */
 .unit-option__portrait {
     flex-grow: 1;
     flex-shrink: 1;
@@ -334,8 +219,6 @@
     -unity-background-scale-mode: scale-to-fit;
 }
 
-/* Tint the picture rather than fading the tile, so an unavailable unit still
-   reads as itself. */
 .unit-option--unavailable .unit-option__portrait {
     -unity-background-image-tint-color: var(--toy-disabled-border);
 }
@@ -367,8 +250,7 @@
     color: var(--toy-text-muted);
 }
 
-/* Title plate under the portrait. Extra bottom inset lifts Oswald's caps,
-   which sit low in the line box, onto the optical centre of the band. */
+/* Extra bottom inset: Oswald's caps sit low in the line box. */
 .unit-option__copy {
     height: 38px;
     flex-shrink: 0;
@@ -378,13 +260,8 @@
     border-top-color: var(--toy-edge);
 }
 
-/* The stack counter, flush into the corner. Inset from the edge it reads as a
-   sticker on the picture; flush it reads as part of the frame. It only appears
-   on a unit taken more than once — one copy is already announced by the plate
-   inverting and the name plate turning blue, and a word saying so over every
-   picked portrait was the loudest mark on the screen. Never give this a display
-   property: the controller hides it with the shared .hidden class, which this
-   rule would outrank. */
+/* Never give this a display property: the controller hides it with the shared .hidden class,
+   which this rule would outrank. */
 .unit-option__status {
     position: absolute;
     top: 0;
@@ -410,10 +287,6 @@
 
 /* -------------------------------------------------------------- match rail */
 
-/* The board and the rules that will be played on it, in one column: a 1v1
-   tactics match is chosen on the map as much as on the crew, and splitting the
-   two across opposite corners of the screen meant neither read as the answer to
-   "what am I picking for". */
 .match-rail {
     flex-grow: 1;
     min-width: 250px;
@@ -424,9 +297,7 @@
     align-self: flex-start;
 }
 
-/* Sized 3:2 by hand, because that is the thumbnail's own shape and USS has no
-   aspect-ratio property. Stretched to the rail it letterboxed on the grey the
-   file already has baked into it, which read as a screenshot of a screenshot. */
+/* Sized 3:2 by hand: USS has no aspect-ratio property. */
 .map-preview {
     width: 372px;
     max-width: 100%;
@@ -451,9 +322,6 @@
     letter-spacing: var(--toy-track-label);
 }
 
-/* The match readout. Keys and values are both display face because this is an
-   instrument panel, not prose, and a hairline per row is the only structure it
-   needs: boxing each pair produced a table nobody reads. */
 .match-summary {
     margin-top: var(--toy-space-control-x);
 }
@@ -486,7 +354,6 @@
 
 /* ------------------------------------------------------------------- crew */
 
-/* Under both bands, divided from them by the same hairline the rail uses. */
 .roster-screen .selection-dock {
     margin-top: var(--toy-space-panel-compact);
     padding-top: var(--toy-space-panel-compact);
@@ -502,8 +369,6 @@
     min-width: 0;
 }
 
-/* A fixed band over the slots so "Your crew" keeps the same gap to them
-   whichever breakpoint the dock is at. */
 .selection-head {
     min-height: 26px;
     flex-direction: row;
@@ -520,9 +385,6 @@
     margin-top: var(--toy-space-sm);
 }
 
-/* The five slots divide the strip between them rather than carrying a width per
-   breakpoint: the dock is the full width of the console at every size, and a
-   fixed slot left either a ragged gap at 1920 or an overflow at 1000. */
 .selected-slot {
     flex-grow: 1;
     flex-shrink: 1;
@@ -547,13 +409,6 @@
     transition-property: background-color, border-color, color;
 }
 
-/* An empty slot is disabled, so it must not light up under the pointer: there is
-   nothing in it to remove.
-
-   Disabled is not the same as unreadable, and this is the well — the darkest
-   surface on the paper theme. Muted ink measures 2.7:1 in here, so an empty
-   slot carries copy and takes its de-emphasis from the missing portrait and
-   the empty leading rule instead. */
 .selected-slot:disabled,
 .selected-slot:disabled:hover,
 .selected-slot:disabled:active {
@@ -596,8 +451,6 @@
     border-left-color: var(--toy-primary);
 }
 
-/* The numeral is the whole of an empty slot, so it is set at title size. Filled,
-   it drops to the quiet ink and lets the unit name lead. */
 .selected-slot__index {
     width: 24px;
     min-width: 24px;
@@ -614,12 +467,8 @@
     color: var(--toy-text-on-accent-quiet);
 }
 
-/* 4:3, because the portrait file is, and 60 tall because that is the slot's
-   whole inside — 78 less the 9 of padding top and bottom. The picture fills the
-   frame edge to edge at those numbers; a square frame let it sit in a letterbox
-   with a band of bare plate over and under it. USS has no aspect-ratio
-   property, so the two numbers have to be kept in step by hand, and every
-   breakpoint below that resizes one resizes both. */
+/* 4:3 to match the portrait file. USS has no aspect-ratio property, so every breakpoint that
+   resizes one dimension resizes both. */
 .selected-slot__portrait {
     visibility: hidden;
     width: 80px;
@@ -630,9 +479,7 @@
     -unity-background-scale-mode: scale-to-fit;
 }
 
-/* Hidden, not undisplayed: an empty slot has to measure exactly what a filled
-   one does, or the strip changes shape under you as the crew fills up and the
-   numerals stop lining up with the row above. */
+/* Hidden, not undisplayed: an empty slot must measure what a filled one does. */
 .selected-slot--filled .selected-slot__portrait {
     visibility: visible;
 }
@@ -658,9 +505,6 @@
     color: var(--toy-text-on-deep);
 }
 
-/* The ability line only exists once there is a unit to describe. Empty, the
-   numeral and "Open slot" already say everything, and a second line of filler
-   under them made five hollow slots look like five broken ones. */
 .selected-slot__detail {
     display: none;
     margin-top: 2px;
@@ -708,9 +552,7 @@
     -unity-text-align: middle-right;
 }
 
-/* Composition has to outrank the shared button: .toybox-ui .button justifies to
-   flex-start, so a plain .confirm-button rule left the check and the word parked
-   against the left edge of a 280px plate. */
+/* Must outrank the shared .toybox-ui .button, which justifies to flex-start. */
 .roster-screen .confirm-button {
     width: 100%;
     min-height: 64px;
@@ -729,13 +571,8 @@
 }
 
 /* -------------------------------------------------------------------------
-   Breakpoints. Every rule below is one class deep, which ties with the
-   composition rules above and wins on order. Naming the screen class here too
-   would bind each override to which element the controller happens to put the
-   breakpoint class on, and that is not the element the screen class is on.
-
-   The grid loses a column at each step rather than shrinking twelve tiles into
-   the same row: a portrait under about 150px wide stops being a portrait. */
+   Breakpoints. Every rule below is one class deep, which ties with the composition rules above
+   and wins on order. */
 
 .compact .roster-scrim {
     width: 560px;
@@ -789,9 +626,6 @@
     font-size: var(--toy-type-title-lg);
 }
 
-/* Under a thousand the rail goes below the grid rather than beside it, and the
-   board thumbnail goes with the second column: the rules are the part of the
-   rail you still need when there is no room to show the map. */
 .narrow .roster-body {
     height: auto;
     flex-direction: column;
@@ -845,11 +679,7 @@
     padding: 0 var(--toy-space-sm);
 }
 
-/* Below a thousand the dock stacks and the five slots split the whole width, so
-   a slot is down to 130px with a numeral already in it. Same call the phone case
-   makes, for the same reason: the name is what you are checking, so the picture
-   goes rather than being cropped to nothing. Hidden in both states, so an empty
-   slot still measures what a filled one does. */
+/* Hidden in both states, so an empty slot still measures what a filled one does. */
 .narrow .selected-slot__portrait,
 .narrow .selected-slot--filled .selected-slot__portrait {
     display: none;
@@ -884,9 +714,6 @@
     padding-bottom: var(--toy-space-sm);
 }
 
-/* Five slots across a phone leave room for a numeral and a name and nothing
-   else. The portrait is the first thing to go because the name is the thing you
-   are checking. */
 .phone .selected-slot {
     min-height: var(--toy-target-phone);
     margin-right: var(--toy-space-xs);
@@ -954,9 +781,7 @@
     height: 48px;
 }
 
-/* The handover curtain. Transparent and unpickable until the match is actually starting, so it
-   costs this screen nothing while a crew is being picked. Driven from C# rather than by a USS
-   transition because the load has to wait for it, and a transition cannot be waited on. */
+/* Driven from C# rather than a USS transition because the load has to wait for it. */
 .deploy-curtain {
     position: absolute;
     left: 0;
@@ -967,10 +792,7 @@
     background-color: var(--toy-curtain);
 }
 
-/* Handheld. The frame stops scrolling as a page and becomes the screen: the console is held to
-   whatever the stage leaves, the portrait grid scrolls inside it, and the crew strip and Confirm
-   stay pinned to the bottom edge. The heading and the two section labels give their height to
-   the grid; the tiles and the numbered slots already say what they are. */
+/* Handheld. */
 .handheld .roster-header,
 .handheld .library-head__label,
 .handheld .selection-head {
@@ -1049,8 +871,6 @@
     display: none;
 }
 
-/* The crews take a column on the left and the console stands full height on the right, the
-   match rail beside the grid as on a desktop. */
 .handheld .roster-model-stage {
     flex-grow: 1;
     min-width: 0;

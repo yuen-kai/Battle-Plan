@@ -7,17 +7,12 @@ public class PathSelection : MonoBehaviour
 
     private bool pathDragActive;
 
-    // Set once a drag has been told its route is resting somewhere it cannot stop, so the notice is
-    // stated instead of rewritten on every frame the pointer sits there.
     private bool reportedHeldCell;
 
-    // Whose route this drag is editing. Held separately from the selection because a drag can be
-    // ended by switching units, which has already moved the selection on by the time we settle.
+    // Held apart from the selection: switching units ends a drag after the selection has already moved on.
     private GameObject draggedUnit;
 
-    // The unit a press landed on while it was already selected with nothing drawn. Letting go on it
-    // without having drawn anything turns it to its ability, so a unit that is staying where it is
-    // can be pointed at a target on the board rather than through its card.
+    // Selected unit pressed with nothing drawn; releasing on it without drawing switches it to its ability.
     private GameObject abilityTapUnit;
 
     private List<Vector3> CurrentPlan =>
@@ -65,12 +60,7 @@ public class PathSelection : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Drops a route back to the last cell it may actually stop on. A drag is free to run through a
-    /// square a team-mate finishes on — routing around one would be a worse restriction than the
-    /// rule is worth — but letting go there would commit orders the server only has to cut short,
-    /// so the trailing cells are given up the moment the player stops asking for them.
-    /// </summary>
+    // Trims the route back to its last stoppable cell; drags may pass through a team-mate's end cell but not stop there.
     void SettleRouteEnd()
     {
         ClearHeldCellNotice();
@@ -95,15 +85,7 @@ public class PathSelection : MonoBehaviour
         return pathDragActive;
     }
 
-    /// <summary>
-    /// Arms a drag on whatever is selected right now, without re-reading the pointer.
-    /// <para>
-    /// <see cref="StartPath"/> is the press that goes and finds its own unit. This is for the
-    /// presses that have already found one somewhere else — the board click that turns the unit it
-    /// lands on out of ability mode — and only has to keep the gesture alive, so the press that
-    /// picked the unit is also the one that draws its route.
-    /// </para>
-    /// </summary>
+    // Like StartPath, but for a press that already resolved its unit elsewhere.
     public bool BeginRouteDrag()
     {
         if (
@@ -118,8 +100,7 @@ public class PathSelection : MonoBehaviour
             return false;
         }
 
-        // The unit has just been turned to movement by this very press, so releasing without
-        // drawing must leave it there rather than turning it straight back.
+        // This press just switched the unit to movement, so releasing must not switch it back.
         abilityTapUnit = null;
         pathDragActive = true;
         draggedUnit = SelectedUnit;
@@ -133,12 +114,6 @@ public class PathSelection : MonoBehaviour
         pathDragActive = false;
     }
 
-    /// <summary>
-    /// Turns the selected unit to its ability when a press and release both land on it without a
-    /// route being drawn in between. A unit already going somewhere is left alone: pressing it
-    /// gives up its route, and only the click after that — with nothing left to abandon — reads as
-    /// asking for the ability instead.
-    /// </summary>
     void ResolveAbilityTap()
     {
         GameObject unit = abilityTapUnit;
@@ -162,9 +137,7 @@ public class PathSelection : MonoBehaviour
 
         Vector3 pressedCell = GridSystem.GetNearestGridCell(pointer.Value);
 
-        // A press on the selected unit while it has drawn nothing may turn out to be the click that
-        // turns it to its ability. Only the release can say, since this is also the press a route
-        // is drawn out from.
+        // Only the release can tell an ability tap from the start of a route drag.
         if (
             SelectedUnit != null
             && CurrentPlan?.Count == 1
@@ -174,20 +147,14 @@ public class PathSelection : MonoBehaviour
             abilityTapUnit = SelectedUnit;
         }
 
-        // A unit standing on the pressed square outranks anything drawn across it, its own route
-        // included. Routes run over squares their team is standing on all the time — a unit is
-        // always sitting on the first cell of its own — so reading such a press as a grab on the
-        // route would take the press off the unit that was plainly pointed at, and where the two
-        // lie on one square there is no way to point at the unit any more precisely.
+        // A unit on the pressed square outranks any route drawn across it, including its own.
         if (PlanMovement.Instance.TrySelectUnitForMovementAtCell(pressedCell))
         {
             TruncatePlan(0);
             return CurrentRibbon != null;
         }
 
-        // Pressing on a drawn route grabs that route and trims it back to the pressed cell. The
-        // pick uses the exact pointer position, so where routes share a cell you grab the one you
-        // are actually pointing at rather than whichever happens to be checked first.
+        // Grabs and trims a drawn route; the pick uses the exact pointer position so shared cells resolve to the route under it.
         if (
             PlanMovement.Instance.TryFindPlannedRouteAtPoint(
                 pointer.Value,
@@ -203,7 +170,6 @@ public class PathSelection : MonoBehaviour
             return CurrentRibbon != null;
         }
 
-        // Nothing to take on this square: put the selection down so a click away clears the board.
         if (SelectedUnit != null)
             PlanMovement.Instance.SwitchToUnit(null);
         return false;
@@ -211,8 +177,7 @@ public class PathSelection : MonoBehaviour
 
     void ExtendPath(int moveDist)
     {
-        // A drag is only valid once a route exists for the selected unit. Ignore malformed or
-        // off-unit drags instead of mutating the plan and throwing every frame.
+        // Ignore drags without a route for the selected unit rather than mutating the plan and throwing every frame.
         if (
             !pathDragActive
             || CurrentPlan == null
@@ -242,17 +207,11 @@ public class PathSelection : MonoBehaviour
             return;
 
         CurrentPlan.Add(currentTile);
-        // The press has drawn somewhere, so it is a route being laid out rather than a click.
         abilityTapUnit = null;
         PlanMovement.Instance.NotifyCurrentRouteChanged();
         ReportRouteEnd();
     }
 
-    /// <summary>
-    /// Says once, while the route is resting on a square a team-mate finishes on, that letting go
-    /// here will not hold. The route itself is already drawn as unusable at that end; this only
-    /// puts the reason into words.
-    /// </summary>
     void ReportRouteEnd()
     {
         bool blocked = PlanMovement.Instance?.IsRouteEndBlocked(SelectedUnit) == true;
@@ -272,7 +231,6 @@ public class PathSelection : MonoBehaviour
         );
     }
 
-    /// <summary>Drops the notice once the route ends somewhere it can hold.</summary>
     void ClearHeldCellNotice()
     {
         if (!reportedHeldCell)
@@ -282,7 +240,6 @@ public class PathSelection : MonoBehaviour
         GameHUDController.Instance?.ClearTargetFeedback();
     }
 
-    /// <summary>Drops every step after the given plan index, keeping the start cell at index 0.</summary>
     void TruncatePlan(int keepThroughIndex)
     {
         List<Vector3> plan = CurrentPlan;
@@ -296,12 +253,7 @@ public class PathSelection : MonoBehaviour
         PlanMovement.Instance.NotifyCurrentRouteChanged();
     }
 
-    /// <summary>
-    /// Whether the route may be extended onto a cell. A square a team-mate finishes on is not
-    /// excluded here: marching through one another is already how units behave, and refusing the
-    /// step would make the player route around a body to reach open ground behind it. Stopping
-    /// there is what is disallowed, and that is settled when the drag ends.
-    /// </summary>
+    // A team-mate's end cell is allowed here; stopping on one is rejected when the drag ends.
     bool ValidMove(Vector3 last, Vector3 currentTile, int moveDist)
     {
         bool withinMoveDistance = CurrentPlan.Count - 1 < moveDist;

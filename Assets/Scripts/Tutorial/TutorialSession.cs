@@ -1,48 +1,28 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Lifetime and board setup for the sandboxed tutorial: a one-unit-per-side Elimination match
-/// against a scripted opponent, launched straight from the title screen. The tutorial player is
-/// always the loopback host, so the match reads this state statically rather than replicating it.
-/// </summary>
+// The tutorial player is always the loopback host, so this state is read statically rather than replicated.
 public static class TutorialSession
 {
     public const string CompletedPreferenceKey = "BattlePlan.Tutorial.Completed";
 
-    /// <summary>
-    /// One unit a side. Rosters stay the configured crew length so roster validation and
-    /// <c>GameLoop.ConfigureTeam</c> are untouched; only the number of units spawned changes.
-    /// </summary>
+    // Rosters stay full length so roster validation and GameLoop.ConfigureTeam are untouched; only spawning changes.
     public const int UnitsPerTeam = 1;
 
-    /// <summary>
-    /// Both crews field a Soldier (catalog index 4). Its Grenade is the only ability that both
-    /// reaches across the teaching distance and opens a dodge window on whoever it lands near, so
-    /// a single unit type covers the ability lesson and the dodge lesson from both sides.
-    /// </summary>
+    // Soldier: its Grenade reaches across the spawn gap and opens a dodge window, which the script relies on.
     public const int TutorialUnitIndex = 4;
 
-    /// <summary>
-    /// Long enough that planning never expires under someone reading a prompt. The tutorial hides
-    /// the timer and ends each round on the student's lock-in instead.
-    /// </summary>
+    // The tutorial hides the timer and ends each round on lock-in.
     public const float PlanningSeconds = 600f;
 
-    /// <summary>
-    /// Column 6 carries no wall at any row, so neither crew can break the script by pathing around
-    /// cover. Five cells apart starts them outside rifle reach (Soldier <c>targetRange</c> 4) and
-    /// inside Grenade reach (<c>abilitySquareRange</c> 5).
-    /// </summary>
+    // Column 6 has no walls at any row. Five cells apart is outside Soldier targetRange (4) and inside
+    // Grenade abilitySquareRange (5).
     public static readonly Vector2Int PlayerSpawn = new(6, 2);
     public static readonly Vector2Int EnemySpawn = new(6, 7);
 
     public static bool IsActive { get; private set; }
 
-    /// <summary>
-    /// Set once the join screen has kicked off this session's loopback host, so a scene re-enable
-    /// cannot start a second one.
-    /// </summary>
+    // Set once the join screen starts this session's loopback host, so a scene re-enable cannot start a second.
     public static bool HostStartRequested { get; set; }
 
     public static bool HasCompleted => PlayerPrefs.GetInt(CompletedPreferenceKey, 0) != 0;

@@ -1,13 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// The saved crew standing on the home screen. Models are built the way
-/// <see cref="CharacterCarousel"/> builds them — instanced in a deactivated holder and stripped of
-/// behaviour — then laid out in a shallow arc that is refit whenever the window changes shape.
-/// A screen that covers parts of the stage hands over the viewport rectangle it leaves open, and
-/// the lineup is fitted inside that instead of around the fixed anchor.
-/// </summary>
 public class HomeCrewStage : MonoBehaviour
 {
     [SerializeField]
@@ -88,11 +81,7 @@ public class HomeCrewStage : MonoBehaviour
         Fit();
     }
 
-    /// <summary>
-    /// Fits the lineup inside a viewport rectangle (origin bottom left) the screen's chrome leaves
-    /// open: feet on its lower edge, centred across it, shrunk until the tallest unit fits under its
-    /// upper edge.
-    /// </summary>
+    // Viewport rect has its origin bottom left: the area the screen's chrome leaves open.
     public void SetFreeArea(Rect viewport)
     {
         if (viewport.width <= 0f || viewport.height <= 0f)
@@ -135,7 +124,6 @@ public class HomeCrewStage : MonoBehaviour
         shownCrew = null;
     }
 
-    /// <summary>The point under a unit's feet, for pinning its name plate.</summary>
     public bool TryGetFootPosition(int slot, out Vector3 world)
     {
         world = default;
@@ -145,7 +133,6 @@ public class HomeCrewStage : MonoBehaviour
         return true;
     }
 
-    /// <summary>The world-space box around a standing unit, for sizing its tap area.</summary>
     public bool TryGetFigureBounds(int slot, out Bounds bounds)
     {
         bounds = default;

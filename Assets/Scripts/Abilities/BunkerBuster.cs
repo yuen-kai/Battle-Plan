@@ -21,9 +21,6 @@ public class BunkerBuster : Ability
     public GameObject rocketPrefab;
     public GameObject rocketExplosionPrefab;
 
-    // The rocket detonates on the first wall in its path and the blast takes that wall down with
-    // it, which is what this ability is named for — so a blocked shot is never a wasted one, and
-    // the aim only wants a clear line where it can have one for free.
     public override AbilityLineOfFire LineOfFire => AbilityLineOfFire.Preferred;
 
     public override AbilityPathKind BuildPlannedPath(

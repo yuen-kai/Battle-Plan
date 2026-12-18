@@ -16,8 +16,6 @@ public class ArcSurge : Ability
 
     private const float RecoverySeconds = 1f;
 
-    // Every arc is raycast out of the caster's own hands, so a unit inside the radius but behind a
-    // wall is not a target at all.
     public override AbilityLineOfFire LineOfFire => AbilityLineOfFire.Required;
 
     public override IEnumerator ExecuteAbility(Vector3 abilitySquare, float AreaRadius = 3f)
@@ -180,14 +178,10 @@ public class ArcSurge : Ability
 
     private const float BoltIntensity = 2.2f;
 
-    // A single arc left standing for the length of the surge reads as a decal stuck to the board.
-    // The discharge is held open by restriking it instead: each burst redraws every arc with fresh
-    // geometry, so the fan is never the same shape two frames running.
     private const float BoltLifetime = 0.34f;
     private const int SurgeBursts = 5;
     private const float BurstSeconds = 0.16f;
 
-    // Nearest target first, a beat apart, so the fan snaps outward instead of appearing whole.
     private const float ArcStaggerSeconds = 0.04f;
 
     private const float DischargeIntensity = 1.1f;
@@ -246,7 +240,6 @@ public class ArcSurge : Ability
 
         ArcSurgeVFX.SpawnDischarge(casterPosition, bolt, blast, DischargeIntensity);
 
-        // No ground dust: a discharge displaces nothing, and the dirt read as a grenade's leftovers.
         ImpactShockwave.Spawn(
             casterPosition,
             LightningBolt.ElectricBlue,

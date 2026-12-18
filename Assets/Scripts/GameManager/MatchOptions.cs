@@ -6,7 +6,7 @@ public enum GameMode : byte
     Elimination = 0,
     KingOfTheHill = 1,
 
-    // 2 is retired (was Capture the Flag) and older peers can still send it.
+    // 2 is retired; older peers can still send it.
     EscortThePresident = 3,
 }
 
@@ -48,8 +48,7 @@ public struct MatchOptions : INetworkSerializable, IEquatable<MatchOptions>
         };
     public MapDefinition Map => MapCatalog.ById(mapId);
 
-    // The single point where the live board is chosen. Both peers reach this through the
-    // replicated options, so the walls a client validates paths against are always the server's.
+    // Both peers reach this through replicated options, so client path validation always uses the server walls.
     public static void SetCurrent(MatchOptions options)
     {
         current = options.Sanitized();

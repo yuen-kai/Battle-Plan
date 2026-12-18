@@ -3,26 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Fits the shared UI panel to the device it is running on.
-/// <para>
-/// A desktop panel is measured against its authored 1920x1080 reference. A phone is instead given
-/// a panel whose short side is fixed, so the same layout comes out the same on every phone whatever its
-/// pixel count, density or browser: a native build, a mobile web page that only reports CSS pixels
-/// and the Editor driving Unity Remote all land on one canvas. A tablet is measured by density.
-/// Every handheld panel carries the <c>handheld</c> class, which is where the stylesheets give
-/// the landscape phone layout its sizes. Registered screens are also told how much of each edge a
-/// display cutout or a home indicator covers, in panel units, so their content can stay clear of it.
-/// </para>
-/// </summary>
+// Desktop panels use the 1920x1080 reference; phones fix the short side and tablets scale by density.
+// Handheld panels get the `handheld` USS class, and registered screens receive cutout insets in panel units.
 public static class MobileDisplay
 {
     public const string HandheldClass = "handheld";
 
-    /// <summary>The short side every phone is laid out in, roughly 0.65pt per unit.</summary>
     public const float PhonePanelShortSide = 600f;
 
-    /// <summary>A handheld whose short side is at least this long is laid out as a tablet.</summary>
     public const float TabletShortSideInches = 3.6f;
 
     public const float DensityIndependentDpi = 160f;
@@ -124,11 +112,7 @@ public static class MobileDisplay
         root.EnableInClassList("short", height < shortHeight);
     }
 
-    /// <summary>
-    /// Left, top, right and bottom screen pixels that lie outside the safe area. Unity reports the
-    /// safe area from the bottom left, while UI insets are read from the top, so the vertical pair
-    /// is flipped here rather than at each call site.
-    /// </summary>
+    // Left, top, right, bottom pixels outside the safe area. Unity reports it from the bottom left, so the vertical pair is flipped here.
     public static Vector4 SafeAreaInsetPixels(Rect safeArea, Vector2 screenPixels)
     {
         if (
@@ -147,10 +131,7 @@ public static class MobileDisplay
         );
     }
 
-    /// <summary>
-    /// Scales the panel for this device and pads its screen element clear of any cutout. Screens
-    /// whose chrome must keep bleeding to the display edge pass their own inset handler instead.
-    /// </summary>
+    // Screens whose chrome must bleed to the display edge pass their own inset handler instead.
     public static void ConfigureScreen(UIDocument document) => ConfigureScreen(document, null);
 
     public static void ConfigureScreen(UIDocument document, Action<Vector4> applyPanelInsets)
@@ -169,8 +150,7 @@ public static class MobileDisplay
         EnsureDriver();
         Apply(registration);
 
-        // The panel's scale is not known until it has laid out once, so the insets are measured
-        // again on the first geometry pass rather than against an unresolved layout.
+        // The panel's scale is unknown until its first layout, so insets are measured again on the first geometry pass.
         document.rootVisualElement?.schedule.Execute(() => Apply(registration));
     }
 
@@ -229,10 +209,7 @@ public static class MobileDisplay
             ApplyScreenPadding(root, insets);
     }
 
-    /// <summary>
-    /// Unity Remote streams the Game view to a phone but reports the Editor's own device and the
-    /// monitor's density, so while it is connected the Editor lays out as the phone it is showing.
-    /// </summary>
+    // Unity Remote reports the Editor's own device and monitor density, so while connected the Editor lays out as the phone.
     private static DeviceType CurrentDeviceType(out float screenDpi)
     {
 #if UNITY_EDITOR
@@ -286,14 +263,8 @@ public static class MobileDisplay
         return pixels / (screenPixels.x / panelWidth);
     }
 
-    /// <summary>
-    /// Pads the screen element rather than the document root. A background paints a padding box, so
-    /// the screen's opaque ground still reaches the display edge while its content moves inside the
-    /// cutout; padding the root would pull that ground inwards and leave a band the camera behind
-    /// it does not necessarily clear. Absolutely positioned chrome is laid out against the padding
-    /// box and ignores that padding, so it takes the inset as margins instead; decoration and modal
-    /// shades, which are meant to cover the whole display, are left alone.
-    /// </summary>
+    // Pads the screen element, not the root, so its background still reaches the display edge.
+    // Absolutely positioned chrome ignores padding and takes the inset as margins; full-display shades are left alone.
     public static void ApplyScreenPadding(VisualElement root, Vector4 insets)
     {
         VisualElement screen = root.Q("screen") ?? root;
@@ -318,10 +289,7 @@ public static class MobileDisplay
         && element.pickingMode == PickingMode.Position
         && !element.ClassListContains("modal-shade");
 
-    /// <summary>
-    /// The reference resolution lives on a shared asset, so a handheld run inside the Editor's
-    /// device simulator would otherwise leave its phone-sized value written into the project.
-    /// </summary>
+    // The reference resolution lives on a shared asset, so the device simulator would otherwise write its phone value into the project.
     private static void HookAuthoredReferenceRestore()
     {
         if (restoreHooked)
@@ -358,9 +326,6 @@ public static class MobileDisplay
         public Action<Vector4> ApplyPanelInsets;
     }
 
-    /// <summary>
-    /// Re-fits every registered screen when the display resizes or rotates, or Unity Remote connects.
-    /// </summary>
     private sealed class Driver : MonoBehaviour
     {
         private Vector2Int screenPixels;

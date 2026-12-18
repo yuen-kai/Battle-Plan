@@ -9,40 +9,29 @@ public enum ReplayPlanLayer
     Both,
 }
 
-/// <summary>
-/// Shows a recorded round on the live board, Chess.com style: step to a round and the board takes
-/// its opening position, scrub and the round plays out. Nothing live is posed or moved — the real
-/// units are only hidden, and stand-in copies stripped of every behaviour are posed in their place —
-/// so closing the viewer hands back exactly the board that was there.
-/// </summary>
+// Live units are only hidden while behaviour-stripped stand-ins are posed, so closing restores the board exactly.
 public class ReplayViewer : MonoBehaviour
 {
-    // Stepping between rounds plays the recorded frames between them over this long, so a round
-    // reads as time moving rather than as a cut, whatever its length.
     private const float TimelapseSeconds = 0.3f;
 
-    // The live planning board is the end of the round that led to it, so the slider's far right
-    // on the latest round is the live board rather than a frame of the replay.
+    // The live planning board is the end of the latest round, so the slider's far right is live.
     private const float LiveEndTolerance = 0.001f;
     private const float ScrubPlanAlpha = 0.35f;
     private const float RoundStartTolerance = 0.05f;
     private const float MovingThreshold = 0.05f;
 
-    // A one-shot effect fires when the shown time passes it going forward. A jump further than
-    // this is a seek, and firing everything it skipped would bury the board in explosions.
+    // A forward jump larger than this is a seek, so the one-shots it skipped do not fire.
     private const float MaxCueCatchUpSeconds = 0.75f;
     private const float TrailBreakSeconds = 0.25f;
     private const float DefaultBulletSpeed = 30f;
 
-    // How long a one-shot animation holds before its rig falls back to the held state, matching
-    // AnimationHandler.TriggerAnimation's default.
+    // Matches AnimationHandler.TriggerAnimation's default.
     private const float OneShotAnimationSeconds = 1f;
     private const float CasterFlashSeconds = 0.4f;
     private const float CasterFlashIntensity = 1.5f;
     private const float BeamFadeSeconds = 0.2f;
 
-    // How long the board has to rest on a round's opening frame before it is handed over to orders,
-    // so stepping or dragging through a round start does not stand a whole board up on the way past.
+    // Scrubbing through a round start must not hand the board over to orders on the way past.
     private const float BranchSettleSeconds = 0.3f;
     private static readonly Color BranchTint = new(0.56f, 0.38f, 1f, 0.13f);
 
@@ -103,12 +92,7 @@ public class ReplayViewer : MonoBehaviour
     private readonly HashSet<int> beamsFading = new();
     private readonly List<(Vector2Int cell, int range)> fogViewers = new();
 
-    /// <summary>
-    /// A unit's body for the replay, plus the presentation pieces its live components would have
-    /// driven: the health bar, the charge dial, status pulses, the boost ring, the guard orb, the
-    /// vision cone, the shield slab and the lock laser. Each is the same visual class the live unit
-    /// uses, handed the state that was recorded instead of the state on the network.
-    /// </summary>
+    // Uses the live unit's visual classes, fed recorded state instead of network state.
     private sealed class StandIn
     {
         public GameObject body;
@@ -177,11 +161,7 @@ public class ReplayViewer : MonoBehaviour
         return inBranchSession && !IsViewing && round >= 0;
     }
 
-    /// <summary>
-    /// Resting on a position the board can be ordered from — a round's opening frame, or the end of
-    /// the last round with both crews still standing — hands the live board over to orders for that
-    /// round, Chess.com style: the next move made from here is a test of the line, not the line.
-    /// </summary>
+    // Resting on an orderable position hands the live board over to orders for that round.
     private void SettleIntoBranch()
     {
         int target = -1;
@@ -234,7 +214,6 @@ public class ReplayViewer : MonoBehaviour
         return round >= 0;
     }
 
-    /// <summary>Reopens the full replay on a given moment, which is how a copied match picks up where its room left off.</summary>
     public void OpenPostMatchAt(int roundNumber, float time)
     {
         ReplayArchive archive = Archive;
@@ -261,7 +240,6 @@ public class ReplayViewer : MonoBehaviour
         return System.Array.TrueForAll(standing, crew => crew);
     }
 
-    /// <summary>A branch round that ended with a crew wiped out has no next orders; show how it ended.</summary>
     private void FollowBranch()
     {
         if (loop.IsBranchExecuting || loop.BranchPlanningRound >= 0)
@@ -313,7 +291,6 @@ public class ReplayViewer : MonoBehaviour
             branchTint.SetActive(tinted);
     }
 
-    /// <summary>A violet wash over the deck: the board being shown is a test of the line, not the line.</summary>
     private static GameObject BuildBranchTint()
     {
         GameObject tint = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -470,10 +447,7 @@ public class ReplayViewer : MonoBehaviour
         BeginTimelapse(next >= 0 ? next : shownRound, 0f, next < 0);
     }
 
-    /// <summary>
-    /// Scrubs the round on the bar. Live planning is the latest round's last frame, so dragging off
-    /// the right end opens the replay on that round and dragging back onto it hands the board back.
-    /// </summary>
+    // Dragging off the right end opens the replay on the latest round; dragging back onto it hands the board back.
     private void Scrub(float progress)
     {
         ReplayArchive archive = Archive;
@@ -681,11 +655,7 @@ public class ReplayViewer : MonoBehaviour
 
     // === TIMELAPSE ===
 
-    /// <summary>
-    /// Runs the board from where it is now to the start of <paramref name="targetRound"/> through
-    /// the recorded frames in between, so stepping reads as time moving rather than a cut. Asked
-    /// again mid-flight, it simply sets off from wherever the board has got to.
-    /// </summary>
+    // Asked again mid-flight, it sets off from wherever the board has got to.
     private void BeginTimelapse(int targetRound, float targetTime, bool closeAfter)
     {
         timelapse.Clear();
@@ -818,8 +788,7 @@ public class ReplayViewer : MonoBehaviour
             standIn.body.SetActive(true);
             if (standIn.deathPlayed)
             {
-                // A replayed death hides the body it fell out of; scrubbing back before it has to
-                // stand that body up again.
+                // Scrubbing back before a replayed death must stand the hidden body up again.
                 foreach (Renderer renderer in standIn.body.GetComponentsInChildren<Renderer>(true))
                     renderer.forceRenderingOff = false;
                 standIn.deathPlayed = false;
@@ -838,11 +807,7 @@ public class ReplayViewer : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Puts every card on both strips at its unit's recorded health and life, so a hit replayed
-    /// knocks the card and a death replayed turns it over, exactly as the live round did. Only
-    /// playback moving forward animates; a scrub or a cut simply sets the cards.
-    /// </summary>
+    // Only forward playback animates the cards; a scrub or cut simply sets them.
     private void ShowCardHealth(ReplayRound round, float time, bool advancing)
     {
         if (boundHud == null)
@@ -870,11 +835,7 @@ public class ReplayViewer : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// The rig's state at this moment, from the states the server asked for: a one-shot for as long
-    /// as it plays, otherwise whatever was last held. A round recorded before states were kept
-    /// falls back to reading movement off the samples.
-    /// </summary>
+    // Rounds recorded before rig states were kept fall back to reading movement off the samples.
     private void PoseAnimation(ReplayRound round, int unitIndex, float time, StandIn standIn)
     {
         string held = null;
@@ -1000,7 +961,7 @@ public class ReplayViewer : MonoBehaviour
         }
     }
 
-    /// <summary>When the status lit at <paramref name="frame"/> came on, and how long it stayed on.</summary>
+    // When the status lit at frame came on, and how long it stayed on.
     private static (float started, float length) StatusRun(ReplayRound round, int unitIndex, int frame, ReplayStatus flag)
     {
         int first = frame;
@@ -1098,10 +1059,7 @@ public class ReplayViewer : MonoBehaviour
         return standIn;
     }
 
-    /// <summary>
-    /// Stands back up every wall that was still standing at this moment: the ones brought down
-    /// later in this round, and every one brought down in a later round.
-    /// </summary>
+    // Also restores walls destroyed later in this round or in later rounds.
     private void ShowWallsAt(int roundNumber, float time)
     {
         wantedWalls.Clear();
@@ -1148,11 +1106,7 @@ public class ReplayViewer : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// What this screen's crew could see at this moment, worked out the way the live fog works it
-    /// out — their vision ranges from where they stood, cut by walls and the smoke then standing —
-    /// and drawn on the live fog tiles and the replayed smoke alike.
-    /// </summary>
+    // Computed like the live fog: vision ranges cut by walls and the smoke standing at that moment.
     private void ShowFog(ReplayRound round, float time)
     {
         int localTeam = loop.LocalTeamIndex;
@@ -1183,7 +1137,6 @@ public class ReplayViewer : MonoBehaviour
             smokeVisual.GetComponent<SmokeScreenVisual>()?.SetSeenCells(visible);
     }
 
-    /// <summary>The smoke standing at this moment: the round's opening cloud, then each one thrown.</summary>
     private void ShowSmoke(ReplayRound round, float time)
     {
         int change = round.smokeChanges.FindLastIndex(candidate => candidate.Time <= time);
@@ -1208,12 +1161,7 @@ public class ReplayViewer : MonoBehaviour
 
     // === EFFECTS ===
 
-    /// <summary>
-    /// What flew and what went off. Anything that has a position at every instant — a bullet, a
-    /// thrown grenade, a held beam — is posed from the time shown, so a scrub either way draws the
-    /// same frame. One-shot effects can only be played, so they fire as the shown time passes them
-    /// going forward.
-    /// </summary>
+    // Continuous effects are posed from the shown time; one-shots only fire as playback passes them going forward.
     private void ShowEffects(ReplayRound round, float time)
     {
         if (effectsRound != round.roundNumber)
@@ -1291,11 +1239,7 @@ public class ReplayViewer : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// The held laser, as the live one draws it: pulsing while it is armed, surging down to its
-    /// victim when it fires, and fading as it is put away. A scrub lands on the posed beam rather
-    /// than replaying the surge.
-    /// </summary>
+    // A scrub lands on the posed beam rather than replaying the surge.
     private void ShowBeam(ReplayRound round, int index, ReplayEvent beam, float time, bool advancing)
     {
         // The live beam hangs off its caster, so it goes when the caster does.
@@ -1382,8 +1326,7 @@ public class ReplayViewer : MonoBehaviour
         if (scale > 0f)
             visual.transform.localScale = Vector3.one * scale;
 
-        // Particles are simulated to the object's age rather than left to run, which is what lets an
-        // explosion be scrubbed back through as well as forward.
+        // Simulated to the object's age so explosions can be scrubbed in both directions.
         float age = time - track.StartTime;
         foreach (ParticleSystem particles in trackParticles[index])
         {
@@ -1481,7 +1424,6 @@ public class ReplayViewer : MonoBehaviour
         }
     }
 
-    /// <summary>Where a surge's arcs landed, recorded strike by strike alongside the zap.</summary>
     private Vector3[] StrikePointsFor(ReplayRound round, ReplayEvent zap)
     {
         strikePoints.Clear();
@@ -1500,10 +1442,6 @@ public class ReplayViewer : MonoBehaviour
         return strikePoints.ToArray();
     }
 
-    /// <summary>
-    /// A landed hit, as the victim's own health callback draws it live: the body takes the blow
-    /// (or falls, if it was the last) and the number rises off it.
-    /// </summary>
     private static void PlayHit(ReplayUnit victim, ReplayEvent hit, StandIn standIn)
     {
         bool lethal = (hit.detail & ReplayDetail.LethalHit) != 0;
@@ -1577,11 +1515,7 @@ public class ReplayViewer : MonoBehaviour
         return found;
     }
 
-    /// <summary>
-    /// A copy of a prefab with every behaviour, collider and network identity stripped out, built
-    /// under an inactive parent so not one of its behaviours wakes up first — a copy that ran
-    /// Unit.Awake or a Bullet's Start would join the match it is only depicting.
-    /// </summary>
+    // Built under an inactive parent so no behaviour wakes first; a copy running Unit.Awake would join the match.
     private GameObject MakeDisplayCopy(GameObject prefab, string copyName, bool keepPresentation = false)
     {
         if (prefab == null || stage == null)
@@ -1603,12 +1537,7 @@ public class ReplayViewer : MonoBehaviour
         return copy;
     }
 
-    /// <summary>
-    /// Takes the game's own behaviours and the network identity off a unit copy and leaves the rest:
-    /// its canvas and UI graphics, which the health bar is drawn with, and its colliders, which the
-    /// guard orb, the boost ring and the shield footprint all size themselves from and which a
-    /// replayed blast is clipped against.
-    /// </summary>
+    // Keeps canvas/UI graphics for the health bar and colliders, which overlays size from and replayed blasts clip against.
     private static void StripGameplay(GameObject copy)
     {
         System.Reflection.Assembly game = typeof(ReplayViewer).Assembly;

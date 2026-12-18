@@ -84,7 +84,6 @@ Shader "BattlePlan/GroundGlow"
                 // Radial distance from quad center, 0 center -> 1 at inscribed circle edge
                 half r = length(IN.uv - 0.5) * 2.0;
 
-                // Outer edge fade
                 half outer = 1.0 - smoothstep(1.0 - edgeSoft, 1.0, r);
                 // Inner cut for ring mode (ringWidth 1 leaves a filled disc)
                 half innerEdge = 1.0 - ringWidth;

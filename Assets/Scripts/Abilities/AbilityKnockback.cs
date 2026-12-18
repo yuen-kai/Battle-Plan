@@ -2,25 +2,11 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// A knockback off a line-shaped dash: the unit in the way is pushed to whichever side of the
-/// dash's path is open, or squeezed to the nearest free cell if both sides are blocked, and left
-/// stunned once it lands. Server-only, like the ability code that calls it — it moves a unit by
-/// Transform the same way GameLoop's own overlap shoves do, which only ever happens on the server
-/// and replicates through each unit's NetworkTransform.
-/// </summary>
+// Server-only: moves units by Transform, replicated through each unit's NetworkTransform.
 public static class AbilityKnockback
 {
-    // Long enough to read as being knocked aside rather than teleporting, matching the shove the
-    // overlap pass itself uses so every push on the board reads the same way.
     private const float ShoveSlideSeconds = 0.3f;
 
-    /// <summary>
-    /// Shoves <paramref name="unit"/> off the cell it is standing on, to one side of
-    /// <paramref name="dashDirection"/>, then stuns it for <paramref name="stunSeconds"/>. If both
-    /// perpendicular cells are blocked, falls back to the nearest free cell within the same budget
-    /// the overlap pass uses. If nothing is free at all, the unit is stunned in place.
-    /// </summary>
     public static IEnumerator ShoveOffPath(GameObject unit, Vector2Int dashDirection, float stunSeconds)
     {
         if (unit == null)
@@ -85,11 +71,6 @@ public static class AbilityKnockback
             && !occupiedCells.Contains(cell);
     }
 
-    /// <summary>
-    /// Every living unit's current cell except <paramref name="excluding"/>, recomputed fresh off
-    /// live transforms rather than tracked in a persistent registry — the same approach
-    /// GameLoop's own overlap pass uses to decide whether a cell is taken right now.
-    /// </summary>
     private static HashSet<Vector2Int> CollectOccupiedCells(GameObject excluding)
     {
         HashSet<Vector2Int> occupied = new();
@@ -119,13 +100,7 @@ public static class AbilityKnockback
         return health != null ? health.IsAlive : unit.activeSelf;
     }
 
-    /// <summary>
-    /// Direct-transform lerp onto <paramref name="cell"/>, matching GameLoop's SlideUnitsToCells:
-    /// the slide stays server-side and reaches clients through each unit's NetworkTransform, and
-    /// Physics.SyncTransforms() afterwards is required because shooting acquires targets with
-    /// casts against colliders, which would otherwise still see the unit at its pre-shove position
-    /// for the rest of the frame.
-    /// </summary>
+    // Physics.SyncTransforms() is required: shooting acquires targets with collider casts that would otherwise see the pre-shove position this frame.
     private static IEnumerator SlideToCell(GameObject unit, Vector2Int cell)
     {
         Transform unitTransform = unit.transform;

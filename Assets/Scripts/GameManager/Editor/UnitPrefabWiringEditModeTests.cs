@@ -5,19 +5,7 @@ using Unity.Netcode;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>
-/// A unit's stats reach the game through TWO independent references, and nothing previously checked
-/// that they agree: the catalog (AllUnits.asset) hands the HUD its name, ability name and cooldown,
-/// while gameplay reads <c>unitData</c> off components on the spawned prefab
-/// (<c>Movement.unitData</c>, <c>Shooting.unitData</c>, ...). A prefab created by duplicating another
-/// unit's keeps the original's <c>unitData</c> until it is repointed by hand, and the result is a unit
-/// whose card reads correctly while every number driving its behaviour belongs to the unit it was
-/// copied from — targeting mode, ability range, radius, health, weapon, all of it.
-///
-/// That is exactly what shipped for Sentinel: its prefab pointed at Commander.asset, so it aimed with
-/// Commander's radius-4 smoke targeting instead of its own adjacent-direction picker, while asset-only
-/// tests kept passing because they read Sentinel.asset directly and never opened the prefab.
-/// </summary>
+// The catalog and the prefab unitData fields are independent references; these tests assert they agree.
 [TestFixture]
 [Category("UnitPrefabWiring")]
 public class UnitPrefabWiringEditModeTests
@@ -31,11 +19,7 @@ public class UnitPrefabWiringEditModeTests
         return catalog;
     }
 
-    /// <summary>
-    /// Every serialized <see cref="UnitData"/>-typed field on the prefab, whatever the component and
-    /// whatever the field is called — found by reflection rather than by asking named components, so
-    /// a component added later is covered without editing this test.
-    /// </summary>
+    // Found by reflection so components added later are covered.
     private static IEnumerable<(string component, string field, UnitData value)> EnumerateUnitDataRefs(
         GameObject prefabRoot
     )
@@ -103,11 +87,6 @@ public class UnitPrefabWiringEditModeTests
         }
     }
 
-    /// <summary>
-    /// The reverse direction: a UnitData naming someone else's prefab. Already covered indirectly by
-    /// an existing roster test that requires distinct prefabs, but asserted here in the terms that
-    /// actually matter — the prefab a catalog entry spawns must be the prefab that carries it.
-    /// </summary>
     [Test]
     public void EveryUnitData_IsCarriedByThePrefabItSpawns()
     {
@@ -131,13 +110,6 @@ public class UnitPrefabWiringEditModeTests
         }
     }
 
-    /// <summary>
-    /// The shield physics contract (footprint width, collision layer, bullets stopping) is asserted
-    /// elsewhere against Ramrod's prefab, which still carries a permanently-inactive Shield child
-    /// left over from when it owned that kit — Ramrod's ability is DashRush now and never raises it.
-    /// So that suite proves the contract against dead art on a unit that cannot use it. This checks
-    /// the prefab that actually raises a shield has the parts ShieldStance reaches for.
-    /// </summary>
     [Test]
     public void ShieldStancePrefabs_CarryAShieldChildWithACollider()
     {
@@ -152,10 +124,7 @@ public class UnitPrefabWiringEditModeTests
                 continue;
 
             checkedPrefabs++;
-            // ShieldStance resolves the slab with transform.Find("Shield"), which matches immediate
-            // children only. Sentinel also has a cosmetic forearm accessory named "Shield" deeper in
-            // the model hierarchy, so this asserts the immediate-child lookup finds the real one
-            // rather than relying on that ambiguity staying harmless.
+            // transform.Find matches immediate children only; Sentinel has a deeper cosmetic "Shield" too.
             Transform shield = unit.unitModel.transform.Find("Shield");
             Assert.That(
                 shield,

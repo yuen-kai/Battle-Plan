@@ -2,12 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// The tutorial's ghost hand. Rather than describing a gesture it performs one over the live board
-/// or HUD — pressing the unit and drawing the route, tapping the card, tapping the target — and
-/// loops it until the student has done the same. Nothing here takes the pointer: the layer and the
-/// hand ignore picking so the real gesture lands on the board underneath.
-/// </summary>
+// Nothing here takes the pointer: the layer and hand ignore picking so the real gesture lands underneath.
 public sealed class TutorialGuide
 {
     public enum Gesture
@@ -75,7 +70,6 @@ public sealed class TutorialGuide
     public bool IsUsable => overlay != null && hand != null && camera != null;
     public Gesture Current => visible ? gesture : Gesture.None;
 
-    /// <summary>Presses on the first cell and draws through the rest, as a route is drawn.</summary>
     public void ShowDrag(IReadOnlyList<Vector3> cells)
     {
         if (cells == null || cells.Count < 2)
@@ -130,10 +124,7 @@ public sealed class TutorialGuide
         overlay.AddToClassList("hidden");
     }
 
-    /// <summary>
-    /// The HUD re-binds whenever its document is re-enabled and the element tree outlives that, so
-    /// the paint callbacks come off here rather than piling up across rebinds.
-    /// </summary>
+    // The HUD rebinds whenever its document re-enables and the element tree outlives that, so callbacks come off here.
     public void Dispose()
     {
         Hide();
@@ -206,10 +197,6 @@ public sealed class TutorialGuide
         overlay.MarkDirtyRepaint();
     }
 
-    /// <summary>
-    /// Arrive over the unit, press, draw the route at a readable pace, let go on the last cell,
-    /// then fade so the loop does not read as the hand dragging the unit back.
-    /// </summary>
     private void StepDrag(float u, out Vector2 point, out float alpha, out float lift)
     {
         const float pressAt = 0.3f;
@@ -230,7 +217,6 @@ public sealed class TutorialGuide
         point = PointAlong(screenPath, travel);
     }
 
-    /// <summary>A hover, a press with a ripple, and back up, so it reads as "tap here" and not "hold".</summary>
     private void StepTap(float u, out Vector2 point, out float alpha, out float lift)
     {
         const float pressAt = 0.35f;
@@ -298,10 +284,6 @@ public sealed class TutorialGuide
         return overlay.WorldToLocal(panelPoint);
     }
 
-    /// <summary>
-    /// Near the bottom of the screen the hand would hang off the edge, so it turns over and points
-    /// down from above. The dock's buttons are the usual reason.
-    /// </summary>
     private void PlaceHand(Vector2 point, float lift, float alpha)
     {
         bool flipped = point.y > overlay.layout.height - FlipMargin;
@@ -372,10 +354,6 @@ public sealed class TutorialGuide
         painter.Stroke();
     }
 
-    /// <summary>
-    /// Footprints rather than a line, so the guide never reads as a route that has already been
-    /// ordered. The stretch the hand has covered fills in behind it.
-    /// </summary>
     private void PaintRoute(Painter2D painter)
     {
         float length = PathLength(screenPath);
@@ -429,10 +407,7 @@ public sealed class TutorialGuide
         painter.Stroke();
     }
 
-    /// <summary>
-    /// A pointing hand drawn in the hand element's own space, fingertip at <see cref="Fingertip"/>.
-    /// White with an ink edge so it holds against both the pale deck and the dark walls.
-    /// </summary>
+    // Drawn in the hand element's local space, fingertip at Fingertip.
     private void PaintHand(MeshGenerationContext context)
     {
         Painter2D painter = context.painter2D;

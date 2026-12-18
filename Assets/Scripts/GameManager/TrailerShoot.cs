@@ -6,15 +6,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// One-command trailer shoot: enters Play, stands up a bot match, films every
-/// <see cref="TrailerStudio"/> beat, writes a report and leaves Play again.
-///
-/// The whole session is scripted up front because Play mode is the expensive resource here — the
-/// editor must never sit running while the next step is being decided. Nothing waits on a fixed
-/// sleep either; each stage polls the condition that actually gates it and the run stops itself the
-/// moment the last beat lands.
-/// </summary>
+// Enters Play, stands up a bot match, films every TrailerStudio beat, writes a report and exits Play.
 public static class TrailerShoot
 {
     const string AutoRunKey = "BattlePlan.TrailerShoot.AutoRun";
@@ -27,16 +19,14 @@ public static class TrailerShoot
     const string ScaleKey = "BattlePlan.TrailerShoot.Scale";
     const string ReportPath = "Captures/Trailer/shoot-report.txt";
 
-    // Entering Play reloads the domain, so the shot selection has to outlive statics to be
-    // configurable from outside the editor.
-    /// <summary>Tag the frames land under, so an earlier take is never silently overwritten.</summary>
+    // Stored in SessionState because entering Play reloads the domain.
     public static string Tag
     {
         get => UnityEditor.SessionState.GetString(TagKey, "r1");
         set => UnityEditor.SessionState.SetString(TagKey, value);
     }
 
-    /// <summary>Beat names to film; empty films the whole shot list.</summary>
+    // Empty films the whole shot list.
     public static string[] Only
     {
         get
@@ -53,32 +43,26 @@ public static class TrailerShoot
             );
     }
 
-    /// <summary>Capture size multiplier; 2 films at 4K so the edit can punch in losslessly.</summary>
+    // 2 films at 4K.
     public static int Scale
     {
         get => Mathf.Clamp(UnityEditor.SessionState.GetInt(ScaleKey, 1), 1, 2);
         set => UnityEditor.SessionState.SetInt(ScaleKey, Mathf.Clamp(value, 1, 2));
     }
 
-    /// <summary>Board the shoot plays on.</summary>
     public static MapId Map
     {
         get => (MapId)UnityEditor.SessionState.GetInt(MapKey, (int)MatchOptions.Default.mapId);
         set => UnityEditor.SessionState.SetInt(MapKey, (int)value);
     }
 
-    /// <summary>Mode the match runs under, which is what puts a mode's own furniture on the board.</summary>
     public static GameMode Mode
     {
         get => (GameMode)UnityEditor.SessionState.GetInt(ModeKey, (int)GameMode.KingOfTheHill);
         set => UnityEditor.SessionState.SetInt(ModeKey, (int)value);
     }
 
-    /// <summary>
-    /// Crews to field, by catalogue index. A beat can only stage a unit that is already on the
-    /// board, and a match fields five a side, so a shoot that films more than five characters is
-    /// several shoots. Empty fields the ordinary dev crews.
-    /// </summary>
+    // Catalogue indices; null fields the default dev crews. A beat can only stage a unit already fielded.
     public static int[] HostCrew
     {
         get => Unpack(HostCrewKey);
@@ -110,7 +94,7 @@ public static class TrailerShoot
             crew == null ? "" : string.Join(",", crew)
         );
 
-    /// <summary>Configures and launches a shoot in one call, for driving from outside the editor.</summary>
+    // For driving a shoot from outside the editor.
     public static void Shoot(string tag, params string[] beats)
     {
         Tag = tag;
@@ -118,21 +102,18 @@ public static class TrailerShoot
         RunFromMenu();
     }
 
-    /// <summary>Same, on a named board.</summary>
     public static void ShootOn(string tag, MapId map, params string[] beats)
     {
         Map = map;
         Shoot(tag, beats);
     }
 
-    /// <summary>Same, on a named board, at a capture size multiplier.</summary>
     public static void ShootBig(string tag, MapId map, int scale, params string[] beats)
     {
         Scale = scale;
         ShootOn(tag, map, beats);
     }
 
-    /// <summary>Same, in a named mode with named crews on both sides.</summary>
     public static void ShootMatch(
         string tag,
         MapId map,
@@ -214,7 +195,6 @@ public sealed class TrailerShootRunner : MonoBehaviour
         TrailerShoot.WriteReport(body);
         Debug.Log("[Trailer] " + body);
 
-        // Leave the editor stopped: a shoot that finishes should not keep the machine busy.
         UnityEditor.EditorApplication.isPlaying = false;
     }
 
@@ -226,53 +206,29 @@ public sealed class TrailerShootRunner : MonoBehaviour
             yield return WaitFor(() => NetworkManager.Singleton != null, 30f, "NetworkManager");
         }
 
-        // Production spawns, dev-speed rounds. Dev mode has to stay on — it is what stands the
-        // match up without a menu and lets a round advance the moment plans are submitted — but
-        // its deployment starts the crews almost on top of each other, which is the wrong opening
-        // to film. This asks for the real one.
-        //
-        // A live take is otherwise deterministic: the same board plays out the same way every
-        // time. Changing the map is the honest way to get a different match rather than a
-        // different advantage, so which board to play is part of the shoot config.
-        // Every wall shows the plain block silhouette. The container and stack variants are depot
-        // detail that reads as black striping from the board camera's distance.
         CoverVariant.devForcedVariant = 0;
 
+        // Dev mode stands the match up without a menu and advances rounds on submit; production spawns
+        // replace its clustered deployment.
         GameLoop.devUseProductionSpawns = true;
         GameLoop.devMode = true;
 
-        // Who is on the board is the shoot's decision, not dev mode's: a beat can only stage a
-        // character the match already fielded, and the roster is five a side.
         GameLoop.devHostRosterOverride = TrailerShoot.HostCrew;
         GameLoop.devOpponentRosterOverride = TrailerShoot.BotCrew;
 
-        // Real time, not the dev fast-forward. GameLoop drives Time.timeScale from this the moment
-        // execution starts, overriding the capture rig, so at its default of 6 the footage is the
-        // game at six times speed and a whole round goes by in about three seconds.
+        // GameLoop drives Time.timeScale from this once execution starts, overriding the capture rig.
         GameLoop.devSpeedMultiplier = 1f;
         DevMppmAutoJoin.DisableAutoJoin();
         MatchOptions options = MatchOptions.Default;
 
-        // King of the Hill by default, not Elimination, because of where it puts the fighting.
-        // Both crews deploy along opposite edges, so in Elimination each unit simply engages
-        // whoever is opposite it and the round becomes four or five separate duels strung out from
-        // one end of the board to the other — impossible to frame, since half the action is at the
-        // top of the screen and half at the bottom. The hill gives both sides the same reason to
-        // converge on the middle, so the fight happens in one place and a single shot can hold all
-        // of it.
-        //
-        // A mode beat overrides it, because a mode's furniture — an extraction zone, a president
-        // in the crew — only exists in the match that mode stands up.
         options.gameMode = TrailerShoot.Mode;
 
-        // Leg one's escort is drawn at random, so filming it unpinned would shoot a different
-        // board half the time: the crews change ends and the zone the president walks at moves to
-        // the other edge. The host escorts, every take.
+        // Leg one's escort is otherwise random, which would flip which end each crew starts on.
         EscortSeries.End();
         if (options.gameMode == GameMode.EscortThePresident)
             EscortSeries.Begin(GameLoop.HostTeamIndex);
         options.opponentType = OpponentType.AI;
-        // Fog is a per-beat decision inside the rig, so the match itself starts without it.
+        // Fog is set per beat inside the rig.
         options.fogOfWar = false;
         options.mapId = TrailerShoot.Map;
         MatchOptions.SetCurrent(options);
@@ -307,8 +263,7 @@ public sealed class TrailerShootRunner : MonoBehaviour
         else
             TrailerStudio.CaptureAll(TrailerShoot.Tag);
 
-        // Dev-mode planning waits indefinitely, so the board stays parked while the rig films and
-        // the only thing worth polling is the rig's own completion flag.
+        // Dev-mode planning waits indefinitely, so only the rig's completion flag needs polling.
         while (!TrailerStudio.Finished)
             yield return null;
 

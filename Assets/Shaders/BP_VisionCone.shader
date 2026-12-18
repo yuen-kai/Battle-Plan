@@ -1,4 +1,3 @@
-// Battle Plan — soft light-shaft for procedural vision cone meshes (Bullet Echo flashlight).
 // Expects a fan mesh with UV.x = angular position across the cone (0..1, 0.5 = center ray)
 // and UV.y = normalized distance from the apex (0 apex -> 1 far edge). See VisionConeVisual.cs.
 Shader "BattlePlan/VisionCone"
@@ -66,14 +65,11 @@ Shader "BattlePlan/VisionCone"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // Fade toward the far edge of the cone
                 half distFade = 1.0 - smoothstep(_FarFade, 1.0, IN.uv.y);
 
-                // Fade toward the lateral edges (uv.x: 0 and 1 are the cone sides)
                 half side = 1.0 - abs(IN.uv.x - 0.5) * 2.0;
                 side = smoothstep(0.0, _SideSoftness, side);
 
-                // Slightly hotter near the apex, like a real lamp
                 half apex = lerp(1.0, 1.0 + _ApexIntensity, saturate(1.0 - IN.uv.y * 2.5));
 
                 half flicker = 1.0;

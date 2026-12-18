@@ -1,10 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Local board-camera navigation. A mouse can wheel to zoom, drag with the middle or right button
-/// to pan, and use WASD/arrows. Touch keeps one finger for the game's existing tap/route controls;
-/// two fingers pan and pinch, claiming the gesture until both fingers have lifted.
-/// </summary>
+// One touch stays with gameplay; two fingers pan and pinch, claiming input until both have lifted.
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Camera))]
 [DefaultExecutionOrder(-200)]
@@ -71,10 +67,7 @@ public sealed class BoardCameraController : MonoBehaviour
         UpdateKeyboardPan();
     }
 
-    /// <summary>
-    /// Called after the match assigns the local team's camera pose. It ends any gesture without
-    /// changing that authored pose.
-    /// </summary>
+    // Call after the match assigns the local team's camera pose; it does not move the camera.
     public void ResetInputState()
     {
         mousePanActive = false;
@@ -96,9 +89,8 @@ public sealed class BoardCameraController : MonoBehaviour
             {
                 touchGestureClaimed = false;
                 touchCameraMotionAllowed = false;
-                // Hold the claim through this frame. Legacy touch-to-mouse simulation can report a
-                // mouse-up as the last finger vanishes; releasing next frame keeps that synthetic
-                // event from settling or submitting a gameplay drag.
+                // Hold the claim through this frame: legacy touch-to-mouse simulation can report a mouse-up
+                // as the last finger lifts, which would otherwise submit a gameplay drag.
                 releaseCameraGestureNextFrame = true;
                 return;
             }
@@ -139,9 +131,8 @@ public sealed class BoardCameraController : MonoBehaviour
         Touch first = Input.GetTouch(0);
         Touch second = Input.GetTouch(1);
 
-        // Two touches always claim gameplay, even when one is over the HUD. Whether the camera is
-        // allowed to move is a separate decision: gestures must begin fully on the board so a
-        // two-finger card/scroll interaction cannot drag the battlefield behind the UI.
+        // Two touches always claim input, but the camera only moves if the gesture began fully on the
+        // board, so two-finger HUD scrolling cannot drag it.
         if (!singleTouchTracked)
             PlanMovement.Instance?.BeginPotentialCameraGesture();
         PlanMovement.Instance?.RestorePotentialCameraGesture();
@@ -330,13 +321,7 @@ public sealed class BoardCameraController : MonoBehaviour
         return (clampedHeight - currentHeight) / forwardY;
     }
 
-    /// <summary>
-    /// Where a camera held at <paramref name="rotation"/> has to stand so the whole board footprint,
-    /// and anything standing on it up to <paramref name="contentHeight"/> no closer to the edge than
-    /// <paramref name="contentInset"/>, sits inside its view with <paramref name="margin"/> left on every side, balanced top to bottom.
-    /// Derived from the view itself rather than authored, so anything that changes how much screen
-    /// the board gets — a taller dock, a breakpoint, a different aspect — reframes it for free.
-    /// </summary>
+    // Camera position that fits the board, plus content up to contentHeight inset by contentInset, inside the view with margin on every side.
     public static Vector3 FrameBoard(
         Rect footprint,
         Quaternion rotation,

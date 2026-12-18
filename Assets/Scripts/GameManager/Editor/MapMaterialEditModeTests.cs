@@ -2,13 +2,6 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>
-/// The arena is painted in flat token colours, and the wall cap was the one surface that had
-/// drifted off that rule: it kept a brushed-steel albedo from an abandoned texture pass, tiled
-/// (2, 1) across a cube scaled 2.75 x 0.12 x 2.75, which striped the whole cover kit. These
-/// assertions are on the shipped assets rather than on ArenaBuilder's table, because the striping
-/// came from the asset disagreeing with the table.
-/// </summary>
 [TestFixture]
 public class MapMaterialEditModeTests
 {
@@ -58,11 +51,6 @@ public class MapMaterialEditModeTests
         );
     }
 
-    /// <summary>
-    /// The cap is the brightest of the four steps from deck to shaded face, which is what makes a
-    /// 2.0 m blocker read as solid from a 73-degree camera. A re-grade that darkened it below the
-    /// deck would take that away silently.
-    /// </summary>
     [Test]
     public void WallCapIsBrighterThanTheCoverBodyAndTheDeck()
     {

@@ -1,15 +1,7 @@
 using UnityEngine;
 
-/// <summary>
-/// Picks which cover silhouette a spawned wall shows. Purely cosmetic: it enables one of the
-/// variant children and touches nothing else, so it can never disagree between clients.
-///
-/// The choice folds the cell about column 7 and row 4.5 first, because <c>GameLoop.wallLayout</c>
-/// is mirror-symmetric on both axes and the camera flips per team. A variant picked from the raw
-/// coordinate would give the two players visually different boards and destroy the shared
-/// landmark vocabulary the layout is built on. The 18 walls fold into exactly five groups, so the
-/// mapping below is a table rather than a hash.
-/// </summary>
+// Purely cosmetic and deterministic per cell. Cells fold about the board's centre lines because the
+// wall layout is mirror-symmetric and the camera flips per team, so both players see the same board.
 [ExecuteAlways]
 [DisallowMultipleComponent]
 public class CoverVariant : MonoBehaviour
@@ -21,12 +13,7 @@ public class CoverVariant : MonoBehaviour
     public int forcedVariant = -1;
 
 #if UNITY_EDITOR
-    /// <summary>
-    /// DEV: forces one silhouette on every wall, for capture. This existed because the container
-    /// and stack variants carried grooves that collapsed into black slots at board scale and read
-    /// as a broken texture. Those bodies are unbroken boxes now, so the override is only a capture
-    /// convenience rather than a way around an artefact.
-    /// </summary>
+    // DEV: forces one silhouette on every wall, for capture.
     public static int devForcedVariant = -1;
 #endif
 
@@ -62,10 +49,7 @@ public class CoverVariant : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Maps a wall's world position to a variant index. Kept static and side-effect free so the
-    /// arena builder can call it in edit mode to preview the same distribution.
-    /// </summary>
+    // Static and side-effect free so the arena builder can call it in edit mode.
     public static int VariantForWorldPosition(Vector3 world)
     {
         int column = Mathf.RoundToInt(world.x / GameLoop.cellSize);
@@ -73,12 +57,7 @@ public class CoverVariant : MonoBehaviour
         return VariantForCell(column, row);
     }
 
-    /// <summary>
-    /// Turns the detailed face of a block toward the middle of the board, in 90° steps — now only
-    /// the pillar's lit ID strip, since the bodies are unbroken on all four sides. Only the visual
-    /// child is rotated; the root's transform and its collider are never touched. Folding leaves
-    /// the magnitudes unchanged, so this stays mirror-symmetric too.
-    /// </summary>
+    // Only the visual child is rotated; the root transform and collider are never touched.
     public static float YawForCell(int column, int row)
     {
         float toCentreX = (GridSystem.ColumnCount - 1) * 0.5f - column;
@@ -91,16 +70,12 @@ public class CoverVariant : MonoBehaviour
         int foldedColumn = Mathf.Min(column, GridSystem.ColumnCount - 1 - column);
         int foldedRow = Mathf.Min(row, GridSystem.RowCount - 1 - row);
 
-        // The five folded groups the 18-wall layout collapses into. Only the pillar group still
-        // looks different: slots 0, 1 and 2 all carry the same unbroken box now that the grooved
-        // bodies are gone, so the table is a place to hang a future form rather than a live
-        // distinction between three.
         if (foldedColumn == 7)
-            return 3; // Central approach plug — the pillar is the board's primary landmark.
+            return 3; // Central approach plug
         if (foldedRow <= 1)
-            return 1; // Deployment-rank shoulder.
+            return 1; // Deployment-rank shoulder
         if (foldedColumn == 5)
-            return 2; // Hill shoulder — the contested corners.
-        return 0; // Flank spine and edge closers — the quiet base block.
+            return 2; // Hill shoulder
+        return 0; // Flank spine and edge closers
     }
 }

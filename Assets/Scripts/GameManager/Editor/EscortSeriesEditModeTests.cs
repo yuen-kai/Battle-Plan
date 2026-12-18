@@ -3,9 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
-// Pure/serialized coverage for Escort the President: leg rules, series arithmetic, board geometry
-// and the president's serialized contract. The server-authoritative half (the round hook, the leg
-// intermission, the scene rebuild between legs) needs a spawned GameLoop and is not exercised here.
+// Pure/serialized coverage only; the server-authoritative half needs a spawned GameLoop.
 [TestFixture]
 [Category("Escort")]
 public class EscortSeriesEditModeTests
@@ -748,24 +746,18 @@ public class EscortSeriesEditModeTests
     [Test]
     public void TheRallyAnimationFitsInsideTheRoundItIsCastIn()
     {
-        // The recall holds the round open for as long as it runs, so the rally stays inside the
-        // range the existing abilities already hold for (ShieldRush's 4.5s is the longest).
         Assert.That(PresidentialRecall.BeckonSeconds, Is.GreaterThan(0f));
         Assert.That(
             PresidentialRecall.MaxRecallSeconds(RosterRules.UnitsPerPlayer - 1),
             Is.LessThan(2.5f)
         );
 
-        // Every ally after the first sets off a stagger later, so the crew converges rather than
-        // snapping in as one block.
         Assert.That(PresidentialRecall.LeapStaggerSeconds, Is.GreaterThan(0f));
         Assert.That(
             PresidentialRecall.MaxRecallSeconds(4),
             Is.GreaterThan(PresidentialRecall.MaxRecallSeconds(1))
         );
 
-        // Travel is priced in cells per second, so nobody crosses the board faster than the fastest
-        // thing the game already moves at (a dodge dive).
         Assert.That(PresidentialRecall.MinLeapSeconds, Is.GreaterThan(0f));
         Assert.That(
             PresidentialRecall.MaxLeapSeconds,
@@ -786,8 +778,7 @@ public class EscortSeriesEditModeTests
             "A warning fired on the opening round is not a warning."
         );
 
-        // Rounds remaining falls by exactly one a round, so an equality check on the threshold
-        // fires once per leg rather than on every round after it.
+        // Rounds remaining must fall by exactly one a round so the threshold equality check fires once per leg.
         int remaining = EscortSeries.RoundsPerLeg;
         int announcements = 0;
         while (remaining > 0)

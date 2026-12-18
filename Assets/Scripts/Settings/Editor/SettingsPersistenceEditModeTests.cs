@@ -32,10 +32,10 @@ public class SettingsPersistenceEditModeTests
     private const string TestSourcePath =
         "Assets/Scripts/Settings/Editor/SettingsPersistenceEditModeTests.cs";
 
-    /// <summary>The only prefabs whose AudioSource is authored into a scene, not spawned.</summary>
+    // The only prefabs whose AudioSource is authored into a scene, not spawned.
     private static readonly string[] AudioPrefabPaths = { MusicPrefabPath, EffectsPrefabPath };
 
-    /// <summary>The files allowed to name the detached call, because they warn against it.</summary>
+    // Allowed to name the detached call because they warn against it.
     private static readonly string[] DetachedPlayExemptPaths =
     {
         AudioManagerSourcePath,
@@ -56,10 +56,7 @@ public class SettingsPersistenceEditModeTests
         "sfx-volume-value",
     };
 
-    /// <summary>
-    /// The title panel and the in-match sheet are the same panel, so every contract below is asserted
-    /// against both. Sharing the element names is what lets one binder wire either one.
-    /// </summary>
+    // The title panel and the in-match sheet are the same panel, so every contract is asserted against both.
     private static readonly object[] SettingsPanels =
     {
         new object[] { TitleMarkupPath, "settings-modal" },
@@ -73,10 +70,7 @@ public class SettingsPersistenceEditModeTests
     private float editorListenerVolume;
     private int editorQualityLevel;
 
-    /// <summary>
-    /// These tests write the same PlayerPrefs and global audio state the editor itself uses, so the
-    /// developer's own choices are captured and put back afterwards.
-    /// </summary>
+    // These tests write the editor's own PlayerPrefs and audio state, so it is captured and restored.
     [SetUp]
     public void StartFromAFirstRun()
     {
@@ -413,11 +407,7 @@ public class SettingsPersistenceEditModeTests
         );
     }
 
-    /// <summary>
-    /// The one hole the manager cannot close on its own: a source that spawns mid-match and plays
-    /// without telling anyone. This fails the moment such a prefab or call appears, rather than
-    /// leaving it to be noticed by ear.
-    /// </summary>
+    // Catches a source that spawns mid-match and plays without registering.
     [Test]
     public void SpawnedAudioIsRoutedThroughTheManagerRatherThanPlayingItself()
     {
@@ -607,11 +597,7 @@ public class SettingsPersistenceEditModeTests
         }
     }
 
-    /// <summary>
-    /// The in-match sheet borrows the dock and hands it back. It must not hand back a card that the
-    /// match wanted disabled — a pending rejoin disables the cards while the player may well be in
-    /// the settings sheet, and the two paths must not fight over the same flag.
-    /// </summary>
+    // A pending rejoin can disable the cards while the sheet is open; closing it must not re-enable them.
     [Test]
     public void ClosingTheSheetHandsBackTheDockWithoutRevivingADisabledCard()
     {
@@ -667,12 +653,8 @@ public class SettingsPersistenceEditModeTests
         );
     }
 
-    /// <summary>
-    /// The dodge window is the shortest reaction in the game, so an open sheet is dismissed when the
-    /// prompt arrives. It has to be hooked to something that actually runs on the client that owns
-    /// the units: currentPhase is a server-set static and is never replicated, so keying off it would
-    /// dismiss nothing on a remote seat.
-    /// </summary>
+    // currentPhase is server-set and never replicated, so dismissal must hook something that runs on
+    // the owning client.
     [Test]
     public void TheDodgeDismissalRidesAClientSignalRatherThanTheServerPhase()
     {
@@ -766,10 +748,7 @@ public class SettingsPersistenceEditModeTests
         );
     }
 
-    /// <summary>
-    /// A level chosen a moment before the window opened has to survive being closed out of the way,
-    /// and has to still be showing when the player goes back in.
-    /// </summary>
+    // A level chosen just before the window opens must survive the forced close and still show on reopen.
     [Test]
     public void AForcedCloseKeepsTheLevelThePlayerJustChose()
     {
@@ -779,7 +758,7 @@ public class SettingsPersistenceEditModeTests
         try
         {
             GameSettings.SetSfxVolume(0.3f);
-            // What closing the sheet does on the way out, forced or not.
+            // Mirrors closing the sheet, forced or not.
             GameSettings.Flush();
             GameSettings.Reload();
 
@@ -869,11 +848,7 @@ public class SettingsPersistenceEditModeTests
         );
     }
 
-    /// <summary>
-    /// The rows live in one sheet both screens load, so a column width can only be changed for both
-    /// at once. The load order is part of that: the panel width relies on being read after the shared
-    /// modal width it overrides.
-    /// </summary>
+    // The panel width relies on being read after the shared modal width it overrides.
     [Test]
     public void SettingRowsAreDefinedOnceForBothScreens()
     {
@@ -936,10 +911,6 @@ public class SettingsPersistenceEditModeTests
         PlayerPrefs.Save();
     }
 
-    /// <summary>
-    /// Reads back the body of the manager's only per-frame callback, so the test still fails if
-    /// anything beyond the crossfade starts running there every frame.
-    /// </summary>
     private static string UpdateBody(string source)
     {
         int start = source.IndexOf("private void Update()", StringComparison.Ordinal);
@@ -956,10 +927,7 @@ public class SettingsPersistenceEditModeTests
         return source.Substring(open + 1, close - open - 1).Trim();
     }
 
-    /// <summary>
-    /// Stands in for a source that spawns mid-match. Kept out of the open scene so a test run never
-    /// dirties whatever the developer has loaded.
-    /// </summary>
+    // Kept out of the open scene so a test run never dirties it.
     private AudioSource TemporarySource(float authoredVolume)
     {
         GameObject host = new("Late Audio Source") { hideFlags = HideFlags.HideAndDontSave };
@@ -1024,7 +992,6 @@ public class SettingsPersistenceEditModeTests
         return count;
     }
 
-    /// <summary>Reads one region of a source file so an assertion can be about that region alone.</summary>
     private static string Between(string source, string start, string end)
     {
         int from = source.IndexOf(start, StringComparison.Ordinal);

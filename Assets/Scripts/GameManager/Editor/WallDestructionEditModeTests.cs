@@ -5,12 +5,8 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
-// GameLoop.TryDestroyWallCell is IsServer-gated, and IsServer is only meaningful on a spawned
-// NetworkBehaviour, which edit mode cannot provide (see SmokeScreenEditModeTests for the same
-// constraint on TryRegisterSmokeFootprint). These tests instead drive the private helpers the
-// gated method delegates to -- ApplyWallDestructionLocal, EnsureWallInstanceRegistry,
-// EnsureWallDestructionMap, ClearWallDestructionState -- via reflection on a bare, unspawned
-// GameLoop component, which exercises the exact same production code without needing IsServer.
+// TryDestroyWallCell is IsServer-gated, which edit mode cannot satisfy, so these tests reflect
+// into the private helpers it delegates to on an unspawned GameLoop.
 [TestFixture]
 [Category("WallDestruction")]
 public class WallDestructionEditModeTests
@@ -36,8 +32,7 @@ public class WallDestructionEditModeTests
         }
         spawnedObjects.Clear();
 
-        // MatchOptions.Reset() re-resolves MapCatalog.Active to the canonical catalog singleton,
-        // so it also undoes any MapCatalog.SetActive(...) a test above pointed at a Scratch clone.
+        // MatchOptions.Reset() also undoes any MapCatalog.SetActive(...) pointing at a Scratch clone.
         GameLoop.ResetMatchState();
         MatchOptions.Reset();
     }

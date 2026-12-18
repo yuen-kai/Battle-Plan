@@ -1,10 +1,5 @@
-// Battle Plan — the impact flash, drawn as material rather than as light (see ImpactCore.cs).
-//
-// The board floor sits at luminance 183 of 255 and the Neutral tonemapper resolves pure white to
-// 217, so an additive layer on this board can lift the frame by a handful of levels and no more.
-// Everything here therefore alpha-blends at full coverage: the written radiance survives verbatim,
-// the shape gets a silhouette the board cannot show through, and the ramp can carry real chroma
-// instead of whatever the floor bleaches it down to.
+// Battle Plan — the impact flash (see ImpactCore.cs).
+// Alpha-blended at full coverage rather than additive: the tonemapper leaves almost no additive headroom over the floor.
 //
 // A mesh only has to carry its normalised radius in uv.x; the ramp does the rest:
 //   uv.x below _MidStart   -> _CoreColor, dead flat, no gradient at all
@@ -108,9 +103,7 @@ Shader "BattlePlan/ImpactCoreBurst"
                 float3 tint = lerp(_CoreColor.rgb, _MidColor.rgb, smoothstep(midStart, midEnd, radius));
                 tint = lerp(tint, _EdgeColor.rgb, smoothstep(midEnd, 1.0, radius));
 
-                // At _FadeStart = 1 this collapses to a hard geometric edge: coverage holds full
-                // right up to the rim, so the silhouette terminates within a pixel instead of
-                // trailing off over a gradient. Lower values buy a soft shoulder for light spill.
+                // _FadeStart = 1 gives a hard geometric edge; lower values give a soft shoulder.
                 float fade = saturate((1.0 - radius) / max(1.0 - _FadeStart, 1e-3));
                 float alpha = _Opacity * fade * fade * (3.0 - 2.0 * fade)
                     * BlastShadow(IN.positionWS);

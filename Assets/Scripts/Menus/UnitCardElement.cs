@@ -200,7 +200,6 @@ public sealed class UnitCardElement : IDisposable
         RefreshEnemyState();
     }
 
-    /// <summary>The unit's live condition, as the server reports it.</summary>
     public void SetHealth(float currentHealth, float maxHealth, bool alive, bool animate)
     {
         liveKnown = true;
@@ -211,7 +210,7 @@ public sealed class UnitCardElement : IDisposable
             PresentHealth(currentHealth, maxHealth, alive, animate);
     }
 
-    /// <summary>Shows a recorded moment over the live condition until <see cref="ClearReplayHealth"/>.</summary>
+    // Overrides the live condition until ClearReplayHealth.
     public void ShowReplayHealth(float currentHealth, float maxHealth, bool alive, bool animate)
     {
         replayShown = true;
@@ -306,7 +305,6 @@ public sealed class UnitCardElement : IDisposable
         SetBackgroundImage(portrait, CardSprite(data));
     }
 
-    // A phone card is cropped to the unit's face, which only the rendered headshot carries.
     private static Sprite CardSprite(UnitData data)
     {
         if (data == null)
@@ -577,10 +575,6 @@ public sealed class UnitCardElement : IDisposable
             : $"Order {configuredAbilityName} instead of moving.";
     }
 
-    /// <summary>
-    /// Hands an enemy card to the sandbox designer: it starts answering presses and showing which
-    /// order it holds, exactly as a card on their own dock does.
-    /// </summary>
     public void EnableSandboxCommand(Action onActivate)
     {
         if (!enemyCard || sandboxCommandable)
@@ -597,15 +591,7 @@ public sealed class UnitCardElement : IDisposable
         RefreshAbilityState();
     }
 
-    /// <summary>
-    /// Makes the card's portrait the way into the sandbox's crew composing: press the character to
-    /// change it or take it off the board. Pass null to take the affordance away.
-    /// <para>
-    /// The portrait lives inside the card's own press, which orders the ability, so the press is
-    /// claimed here and stopped before it reaches the button. A face-down card answers on its back,
-    /// so a fallen unit can still be swapped out.
-    /// </para>
-    /// </summary>
+    // Pass null to remove. The press is stopped here so it never reaches the card's ability button.
     public void SetSandboxSlotAction(Action onOpen)
     {
         sandboxSlotAction = onOpen;

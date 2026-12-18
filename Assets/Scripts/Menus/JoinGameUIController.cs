@@ -117,19 +117,13 @@ public class JoinGameUIController : MonoBehaviour
             ShowPanel(PanelState.Create, true);
     }
 
-    /// <summary>
-    /// The tutorial is launched from the title screen but still needs this scene's NetworkManager,
-    /// so it passes through here and creates its loopback host without the player touching the
-    /// lobby. <see cref="NetworkHandler"/> then skips character selection.
-    /// </summary>
+    // The title-screen tutorial passes through here for this scene's NetworkManager; NetworkHandler then skips character selection.
     private bool TryStartTutorialMatch()
     {
         if (!TutorialSession.IsActive)
             return false;
 
-        // Arriving here with a host already requested means the tutorial did not survive its boot,
-        // so the session is dropped and the lobby shown rather than stranding the player on an
-        // empty screen.
+        // A host already requested means the tutorial failed its boot, so drop the session and show the lobby.
         if (TutorialSession.HostStartRequested)
         {
             TutorialSession.End();
@@ -158,11 +152,7 @@ public class JoinGameUIController : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// The character sandbox is launched from the Editor and routes through here for exactly the
-    /// same reason the tutorial does: it needs this scene's NetworkManager, and it has already
-    /// picked both crews itself.
-    /// </summary>
+    // The Editor sandbox routes through here for the same reason as the tutorial and brings its own crews.
     private bool TryStartSandboxMatch()
     {
         if (!SandboxSession.IsActive)
@@ -195,11 +185,7 @@ public class JoinGameUIController : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// Creates a loopback host for a session that brings its own match options and crews. The setup
-    /// chrome is hidden for the second that takes, leaving the screen's own backdrop, so the
-    /// match-setup screen never flashes up on the way to the board.
-    /// </summary>
+    // Setup chrome stays hidden while the host starts so the match-setup screen never flashes up.
     private void StartDirectHostMatch(MatchOptions options, System.Func<bool> stillWanted)
     {
         VisualElement screen = root.Q<VisualElement>("screen");
@@ -212,8 +198,7 @@ public class JoinGameUIController : MonoBehaviour
         pendingOptions = options;
         fogToggle?.SetValueWithoutNotify(pendingOptions.fogOfWar);
 
-        // Deferred a frame: this runs from OnEnable, which is not ordered against the scene's
-        // NetworkManager waking up, and CreateMatch needs the singleton.
+        // Deferred a frame: OnEnable is not ordered against the scene's NetworkManager waking, and CreateMatch needs the singleton.
         root.schedule.Execute(() =>
         {
             if (isActiveAndEnabled && stillWanted())
@@ -507,10 +492,7 @@ public class JoinGameUIController : MonoBehaviour
         SetOpponent(OpponentType.Player);
     }
 
-    /// <summary>
-    /// Built from <see cref="MapCatalog.All"/> rather than authored in UXML, so adding a board to
-    /// the catalog is the only step needed to make it playable.
-    /// </summary>
+    // Built from MapCatalog.All, so adding a board to the catalog makes it playable.
     private void BuildMapOptions()
     {
         if (mapRow == null)
@@ -543,15 +525,7 @@ public class JoinGameUIController : MonoBehaviour
         SetCreateStatus(string.Empty, false);
     }
 
-    /// <summary>
-    /// Same drawing routine the character-select panel uses, so the chip a player picks here and
-    /// the board they see next are the same picture. The texture is owned by this screen and
-    /// replaced on every choice, which is affordable because a choice is a click, not a frame.
-    ///
-    /// Redrawn on a mode change as well as a board change: the deployment and the objective pad
-    /// both follow the mode, so a picture drawn for the mode a player has since left is wrong
-    /// about where their crew starts.
-    /// </summary>
+    // Redrawn on mode changes too, since the deployment and objective pad follow the mode.
     private void ShowMapPreview()
     {
         if (mapPreview == null)

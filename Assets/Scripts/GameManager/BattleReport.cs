@@ -2,37 +2,28 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// What a unit spent a round doing, as recorded for the post-match reveal.
-/// </summary>
 public enum BattleReportOrder : byte
 {
-    /// <summary>Alive with no submitted route — it held its cell.</summary>
     Held = 0,
     Move = 1,
     Ability = 2,
 
-    /// <summary>Dove during the dodge window, which replaced whatever it had planned.</summary>
     Dodge = 3,
 
-    /// <summary>Already eliminated when the round began.</summary>
     Eliminated = 4,
 }
 
-/// <summary>One unit's committed order and outcome for one round.</summary>
 public struct BattleReportEntry
 {
     public int teamIndex;
     public int rosterSlot;
     public BattleReportOrder order;
 
-    /// <summary>Cell occupied when the round began.</summary>
     public Vector2Int startCell;
 
-    /// <summary>Cell occupied when the round resolved.</summary>
     public Vector2Int endCell;
 
-    /// <summary>Committed route, start-inclusive. Empty for abilities and held orders.</summary>
+    // Start-inclusive. Empty for abilities and held orders.
     public List<Vector2Int> path;
 
     public bool hasAbilityTarget;
@@ -41,17 +32,16 @@ public struct BattleReportEntry
     public bool aliveAtRoundEnd;
     public bool diedThisRound;
 
-    /// <summary>Rounded up, because the reveal shows a number rather than a bar.</summary>
+    // Rounded up.
     public int healthAtRoundEnd;
 }
 
-/// <summary>Roster identity, sent once instead of on every round entry.</summary>
 public struct BattleReportCrewMember
 {
     public int teamIndex;
     public int rosterSlot;
 
-    /// <summary>Index into <c>UnitDatabase.units</c>, so the client resolves name and portrait.</summary>
+    // Index into UnitDatabase.units.
     public int catalogIndex;
     public int maxHealth;
 }
@@ -61,28 +51,16 @@ public class BattleReportRound
     public int roundNumber;
     public List<BattleReportEntry> entries = new();
 
-    /// <summary>King of the Hill only. <see cref="GameLoop.NoHillController"/> when uncontrolled.</summary>
+    // King of the Hill only. GameLoop.NoHillController when uncontrolled.
     public int hillControllerTeamIndex = GameLoop.NoHillController;
     public int hillStreak;
     public bool hillContested;
 }
 
-/// <summary>
-/// The match seen from outside both fogs: every committed order from both crews, round by round.
-///
-/// This exists because the game's whole conceit is that orders are hidden and simultaneous, and
-/// until the match is over a player only ever sees what physically happened, never what the
-/// opponent actually intended. It is therefore built server-side and withheld until
-/// <c>GameLoop.FinishGame</c> — replicating it any earlier would hand a client the enemy's plans
-/// mid-match, which is exactly the information fog of war exists to deny.
-/// </summary>
+// Server-only until GameLoop.FinishGame: replicating it earlier would leak the enemy's orders mid-match.
 public class BattleReport : INetworkSerializable
 {
-    /// <summary>
-    /// Bounds the end-of-match payload. Ten units at roughly 27 bytes per entry is about 270 bytes
-    /// a round, so the cap keeps a pathological match well inside a single reliable message.
-    /// Rounds past the cap are dropped from the reveal, not from the match.
-    /// </summary>
+    // Keeps the payload within a single reliable message; rounds past the cap are dropped from the reveal only.
     public const int MaxRecordedRounds = 40;
 
     public GameMode gameMode;
@@ -106,8 +84,7 @@ public class BattleReport : INetworkSerializable
         return false;
     }
 
-    // Cells are a byte pair rather than a Vector2Int because the board is 15x10 and the report is
-    // the one payload in the game whose size scales with match length.
+    // Byte pair because this is the one payload whose size scales with match length.
     private static void SerializeCell<T>(BufferSerializer<T> serializer, ref Vector2Int cell)
         where T : IReaderWriter
     {

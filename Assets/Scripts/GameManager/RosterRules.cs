@@ -61,17 +61,8 @@ public readonly struct RosterValidationResult : System.IEquatable<RosterValidati
 
 public static class RosterRules
 {
-    /// <summary>
-    /// Authoritative player roster size. Change this value to alter the number of units each
-    /// player controls; roster validation, selection UI, and match spawning consume this value.
-    /// </summary>
     public const int UnitsPerPlayer = 4;
 
-    /// <summary>
-    /// Builds a configured roster from a preference seed. Preferred indices are used first, then
-    /// ascending indices fill any remaining slots. Catalog validation later reports if the project
-    /// does not contain enough eligible units.
-    /// </summary>
     public static int[] BuildPreferredRoster(params int[] preferredUnitIndices)
     {
         if (UnitsPerPlayer <= 0)
@@ -97,12 +88,7 @@ public static class RosterRules
         return roster.ToArray();
     }
 
-    /// <summary>
-    /// A crew of distinct eligible units drawn at random, with no more than
-    /// <paramref name="maxPerClass"/> sharing a role while the catalog allows it. Returns fewer
-    /// than <see cref="UnitsPerPlayer"/> units only when the catalog cannot supply them, which
-    /// <see cref="Validate"/> then reports.
-    /// </summary>
+    // May return fewer than UnitsPerPlayer when the catalog cannot supply them; Validate reports that.
     public static int[] BuildRandomRoster(
         IReadOnlyList<UnitData> unitCatalog,
         System.Random random,
@@ -164,11 +150,7 @@ public static class RosterRules
             : RosterValidationResult.Invalid(RosterValidationReason.InsufficientEligibleUnits);
     }
 
-    /// <summary>
-    /// Validates an externally supplied crew. Failure priority is stable: shape, catalog,
-    /// index range, then per-unit availability. Repeated picks of the same unit are allowed —
-    /// a crew may field the same unit in more than one slot.
-    /// </summary>
+    // Failure priority: shape, catalog, index range, then per-unit availability. Duplicate picks are allowed.
     public static RosterValidationResult Validate(
         IReadOnlyList<int> roster,
         IReadOnlyList<UnitData> unitCatalog

@@ -96,8 +96,7 @@ public class GrenadeEscapeEditModeTests
                 explosionCenter + Vector3.right * (distanceCells * GameLoop.cellSize);
             Physics.SyncTransforms();
 
-            // Align to the collider's widest horizontal section. This is at least as strict as the
-            // runtime grenade, whose center height is derived from the throwing Soldier.
+            // Widest horizontal section of the collider: at least as strict as the runtime grenade's center height.
             explosionCenter.y = targetCollider.bounds.center.y;
             bool overlaps = Physics
                 .OverlapSphere(

@@ -16,14 +16,7 @@ public enum AbilityTargetValidationReason : byte
 
 public partial class PlanMovement
 {
-    /// <summary>
-    /// Planning-phase ability targeting: while a unit is in ability mode (card toggled yellow),
-    /// clicks pick a target square inside the displayed range. Directional abilities use one of
-    /// the eight adjacent cells as a direction anchor; self-targeted abilities need no square.
-    /// The square is stored as the plan's second element: (true, [startCell, targetSquare]).
-    /// Clicks that land on one of your own units are read as picking that unit instead; the
-    /// square it stands on is still a square, and still aimable.
-    /// </summary>
+    // Ability plans are stored as (true, [startCell, targetSquare]).
     void AbilitySelection()
     {
         Movement movement = selectedUnit != null ? selectedUnit.GetComponent<Movement>() : null;
@@ -38,18 +31,7 @@ public partial class PlanMovement
             return;
         }
 
-        // Pointing at a unit asks for that unit; pointing at the board names a square. What the
-        // pointer is actually over decides which, so a team-mate standing inside an ability's
-        // range can be given its orders without the click reading as an aim, while the ground it
-        // stands on stays aimable — smoke underfoot is one of the Commander's better plays.
-        //
-        // The sandbox commands both crews, so an enemy body is the same pick; elsewhere an enemy
-        // keeps answering with its cell because aiming at it is the point.
-        //
-        // Picking a unit and drawing its route is one press in movement mode, and aiming is no
-        // reason for it to be two. The press on a team-mate goes straight to the route drag, which
-        // finds and takes the unit itself and leaves the gesture live, so the press that moves the
-        // selection off this unit is already laying the next one's route.
+        // A press on a team-mate goes straight to the route drag, which selects that unit and keeps the gesture live.
         GameObject pointedUnit = DualControl
             ? Mouse.GetUnitUnderMouse()
             : Mouse.GetFriendlyUnitUnderMouse();
@@ -64,9 +46,6 @@ public partial class PlanMovement
 
         if (pointedUnit != null && TrySelectPlanningUnit(pointedUnit))
         {
-            // The press landed on the unit that was aiming, which has just turned itself back to
-            // movement. It gets a drag too, so that press draws a route rather than only deciding
-            // what the next press will do.
             if (plans.TryGetValue(selectedUnit, out (bool, List<Vector3>) picked) && !picked.Item1)
                 PathSelection.Instance?.BeginRouteDrag();
             return;
@@ -136,8 +115,7 @@ public partial class PlanMovement
         plans[selectedUnit] = (true, new List<Vector3> { start, square });
         currentPlan = plans[selectedUnit].Item2;
         RefreshAbilityIndicators();
-        // An ability that carries its caster hands back the square it leaves and takes the one it
-        // is aimed at, so the team's routes are redrawn against the cells this aim just changed.
+        // A caster-carrying ability frees its start square and takes its target, so routes must be redrawn.
         RefreshAllRibbons();
         GameHUDController.Instance?.SetTargetFeedback("Target locked.", false);
     }
@@ -206,42 +184,21 @@ public partial class PlanMovement
         GameHUDController.Instance?.SetTargetFeedback(GetAbilityTargetFeedback(reason), true);
     }
 
-    // Runtime-generated ability target visuals (AOE disc, single/multi-cell square outline, or
-    // preview line), mirroring how AreaLock builds its laser at runtime — no prefab/scene
-    // references needed. Held per unit like route ribbons are, so an ability plan stays on the
-    // board while its owner sits in the background and another unit takes its orders.
     private Dictionary<GameObject, GameObject> abilityVisuals = new();
 
-    // The blast disc is a filled shape rather than a line, so it needs to sit further back than
-    // the outlines it is drawn among to avoid swamping them.
     private const float AbilityDiscAlphaScale = 0.55f;
 
     private static readonly List<Vector3> abilityPathPoints = new();
 
-    /// <summary>
-    /// The colour a unit's ability plan draws in. This is the same per-roster-slot colour its
-    /// movement route uses, so a plan on the board — move or ability — carries its owner's
-    /// identity and shape alone signals move-versus-ability, leaving no need to read a label to
-    /// tell whose grenade is landing where.
-    /// </summary>
     private static Color GetAbilityPreviewColor(int rosterSlot, bool selected)
     {
         return PlanPathStyle.GetRouteColor(rosterSlot, selected);
     }
 
-    // MoveOverlayCell's root plane is opaque (URP Lit, ZWrite on) at world y=0.2, and its "Inner"
-    // highlight sits at y=0.227; both are shown under the target cell whenever an ability's range
-    // is displayed. A transparent marker placed at or below that height fails the depth test
-    // against the opaque tile and is fully hidden, even at full alpha. Keep ability target
-    // markers clearly above both so they render on top of the range overlay.
+    // MoveOverlayCell is opaque at y=0.2 (Inner at 0.227); transparent markers at or below that fail the
+    // depth test against it, so ability markers must sit above both.
     private const float AbilityIndicatorHeight = 0.26f;
 
-    /// <summary>
-    /// Redraws the whole team's ability plans. Every unit holding a target keeps its preview on the
-    /// board, not just the selected one, so a turn can be judged as a whole — whether the grenade
-    /// lands clear of where the Pogo Rider is about to come down — instead of one card at a time.
-    /// The unit being edited draws bright and the rest step back.
-    /// </summary>
     private void RefreshAbilityIndicators()
     {
         ClearAbilityIndicators();
@@ -257,25 +214,18 @@ public partial class PlanMovement
             if (unitData == null)
                 continue;
 
-            // A self-cast ability names no square, so its plan is just [start] — which used to be
-            // filtered out here twice over (plan.Count < 2, and the selectAbilitySquare check), so
-            // an ability centred on its own caster drew nothing at all during planning. It still has
-            // a footprint worth showing whenever it has a radius: the player needs to see how far a
-            // self-centred zap or an ally buff actually reaches before committing to it.
             bool selfCast = !unitData.selectAbilitySquare;
             if (selfCast)
             {
                 if (unitData.abilityRadius <= 0f)
-                    continue; // nothing to draw: a self-only effect has no area to outline
+                    continue;
             }
             else if (plan.Count < 2)
             {
-                continue; // a square-targeted ability has no target yet
+                continue;
             }
 
-            // Mirrors GameLoop's own square resolution for an activation
-            // (!selectAbilitySquare || plan.Count < 2 ? plan[0] : plan[^1]) so the disc previewed
-            // during planning is centred exactly where the ability will actually resolve.
+            // Mirrors GameLoop's square resolution so the preview centres where the ability resolves.
             Vector3 square = selfCast || plan.Count < 2 ? plan[0] : plan[^1];
 
             abilityVisuals[unit] = BuildAbilityIndicator(
@@ -288,11 +238,6 @@ public partial class PlanMovement
         }
     }
 
-    /// <summary>
-    /// Builds one unit's ability preview: the path the ability travels, plus a marker on whatever
-    /// it arrives at. Everything hangs off a single host so one unit's plan can be dropped or
-    /// rebuilt without disturbing anyone else's.
-    /// </summary>
     GameObject BuildAbilityIndicator(
         GameObject unit,
         Vector3 start,
@@ -310,12 +255,7 @@ public partial class PlanMovement
             selected
         );
 
-    /// <summary>
-    /// The board half of <see cref="BuildAbilityIndicator"/>, with the planning screen's own state
-    /// handed in rather than read off this component. Tooling that has to put a plan on the board
-    /// without a planning screen behind it draws the shipping telegraph through here instead of a
-    /// lookalike built to match it.
-    /// </summary>
+    // Public so tooling can draw the shipping telegraph without a planning screen behind it.
     public static GameObject BuildAbilityPreview(
         Transform parent,
         GameObject unit,
@@ -332,10 +272,7 @@ public partial class PlanMovement
 
         Vector3? abilityPathEnd = ShowAbilityPathPreview(host, unit, square, unitData, color);
 
-        // A shield is the one plan whose footprint stands up off the deck, so it is previewed as the
-        // slab it will raise rather than only as the cell it faces. Read off the picked square
-        // before the directional resolution below rewrites it, since the facing is what the slab is
-        // built from. Same telegraph the dodge window shows, in this unit's own plan colour.
+        // Must read the picked square before the directional resolution below rewrites it.
         ShieldStancePreview.Create(unit, square, color, host.transform);
 
         if (unit.GetComponent<Smoke>() != null)
@@ -379,9 +316,7 @@ public partial class PlanMovement
                 unitData.abilityFixedDistance,
                 GameLoop.wallLayout
             );
-            // A wall right against the caster resolves the travel back to the caster's own cell.
-            // Marking that cell reads as "aimed at myself"; keep the picked cell so the telegraph
-            // still points at the thing being shot/leapt into.
+            // A wall against the caster resolves travel to the caster's own cell; keep the picked cell instead.
             if (destination != startCoords)
                 square = GameLoop.gridCoordToWorld(destination);
         }
@@ -419,21 +354,12 @@ public partial class PlanMovement
         }
         else
         {
-            // Point-target abilities have no blast radius to draw as an AOE disc (e.g. the Pogo
-            // Rider's Jump — it lands on exactly one cell). Outline that single target square
-            // instead so the selection reads clearly, matching the other units' visible markers.
             CreateSquareFootprintIndicator(host, square, 0, color);
         }
 
         return host;
     }
 
-    /// <summary>
-    /// Draws the route the ability itself will travel, from points the ability samples off its own
-    /// execution maths — the Ramrod's rush, the Soldier's grenade arc, the Pogo Rider's jump.
-    /// Abilities that reach their target without travelling report nothing and draw nothing, so no
-    /// new ability needs this method changed to be previewed.
-    /// </summary>
     static Vector3? ShowAbilityPathPreview(
         GameObject host,
         GameObject unit,
@@ -500,7 +426,6 @@ public partial class PlanMovement
         }
     }
 
-    /// <summary>Drops one unit's ability preview, leaving the rest of the team's plans drawn.</summary>
     void ClearAbilityIndicator(GameObject unit)
     {
         if (unit == null || !abilityVisuals.TryGetValue(unit, out GameObject indicator))

@@ -1,25 +1,10 @@
 // Battle Plan — the matter knocked off a body at the moment of contact (see HitReaction.cs).
-//
-// One uneven lump of spall on a camera-facing card, planted on the side the blow arrived from so
-// that it bites into the victim's silhouette and spills onto the floor beyond it. The board floor
-// sits at luminance 182 of 255: an additive wash has seventy levels to climb and an occluder has a
-// hundred and eighty to fall, so the structure here is opaque matter darker than the board and the
-// light is a small core burning inside it, never a glow laid over it.
-//
-// The ember is authored so that red clips and green and blue do not. A warm colour driven past the
-// scene's 1.8 bloom threshold in all three channels tonemaps to cream whatever hue it started as,
-// and its halo eats the dark outline it is supposed to sit against — which is exactly how the
-// previous version of this effect deleted the unit it was marking.
-//
-// Every boundary is a one-pixel step. A silhouette that fades over twenty pixels reads as light;
-// only a stopped edge reads as material.
+// The ember is authored so only red clips past the 1.8 bloom threshold; clipping all three channels tonemaps to cream.
 Shader "BattlePlan/HitStamp"
 {
     Properties
     {
-        // Vector rather than Color throughout: a Color property is converted from gamma on upload
-        // in a linear project, and every value here was solved against the measured post chain, so
-        // it has to arrive at the frame exactly as written.
+        // Vector rather than Color: a Color property is gamma-converted on upload in a linear project, and these values must arrive as written.
         _MassLit ("Mass Lit (linear rgb)", Vector) = (0.07, 0.058, 0.055, 1)
         _MassShade ("Mass Shade (linear rgb)", Vector) = (0.016, 0.012, 0.013, 1)
         _HotColor ("Ember (linear rgb)", Vector) = (1.55, 0.32, 0.045, 1)
@@ -107,39 +92,27 @@ Shader "BattlePlan/HitStamp"
                 float angle = atan2(blow.y, blow.x);
                 float aa = max(fwidth(span), 1e-4);
 
-                // One decisive body with needles off its rim, which is what the reference impacts
-                // are: a stopped edge and a few long points, never a lumpy outline. Three prime
-                // frequencies on unrelated phases means no two points are the same length and the
-                // ring of them never closes into a cog.
+                // Three prime frequencies on unrelated phases so the needle ring never closes into a cog.
                 float points =
                       0.34 * pow(max(0.0, cos(7.0 * angle + 0.90)), 8.0)
                     + 0.27 * pow(max(0.0, cos(3.0 * angle - 2.10)), 6.0)
                     + 0.13 * pow(max(0.0, cos(11.0 * angle + 0.30)), 10.0);
 
-                // Slightly long away from the body and short across it: the mass lies on the floor
-                // it was struck onto while still covering the near edge of the silhouette. The
-                // clamp keeps the longest needle inside the card at full reach.
+                // The clamp keeps the longest needle inside the card at full reach.
                 float lean = 0.58 + 0.42 * saturate(0.5 + 0.5 * blow.x / max(span, 1e-4));
                 float edge = min(0.42 + points, 0.76) * lean * _Reach * (1.0 - 0.3 * _Break);
 
-                // Chunks leave one at a time. A shape that dissolves on a single opacity ramp is a
-                // decal fading out; a shape that loses pieces is matter coming apart.
                 float chunk = floor((angle + 3.14159265) * 9.0 / 6.28318531);
                 float chunkLife = 0.2 + 0.8 * frac(sin(chunk * 12.9898 + _Seed * 7.13) * 43758.5453);
                 float mass = 1.0 - smoothstep(edge - aa, edge + aa, span);
                 mass *= step(_Break, chunkLife);
 
-                // Three struck-off pieces at a third, a fifth and a tenth of the body's size, so
-                // the event has a size hierarchy and its outline is not one closed curve.
                 float grit = 1.0 - smoothstep(0.085 - aa, 0.085 + aa, length(blow - float2(0.70, 0.30) * _Reach));
                 grit = max(grit, 1.0 - smoothstep(0.052 - aa, 0.052 + aa, length(blow - float2(0.52, -0.55) * _Reach)));
                 grit = max(grit, 1.0 - smoothstep(0.034 - aa, 0.034 + aa, length(blow - float2(0.82, -0.16) * _Reach)));
                 mass = max(mass, grit * step(_Break, 0.55));
                 mass *= 1.0 - smoothstep(0.955, 0.995, length(card));
 
-                // The ember sits in the outer half of the lump, with a band of spall left between
-                // it and the unit: the light has to be a separate mass in front of the character,
-                // not a wash across it.
                 float2 emberOffset = blow - float2(0.34, 0.0);
                 float emberDistance = length(emberOffset);
                 float emberAngle = atan2(emberOffset.y, emberOffset.x);
@@ -155,8 +128,7 @@ Shader "BattlePlan/HitStamp"
                 core *= mass;
                 glint *= mass;
 
-                // A lit side and a shadow side with a hard terminator, keyed off the screen rather
-                // than off the blow, so the lump is lit by the board and not by its own rotation.
+                // Keyed off the screen rather than the blow, so the lump's lighting ignores its own rotation.
                 float shade = dot(normalize(card + float2(1e-5, 1e-5)), float2(-0.55, 0.835));
                 float shadeAA = max(fwidth(shade), 1e-4);
                 float lit = smoothstep(-0.12 - shadeAA, -0.12 + shadeAA, shade);

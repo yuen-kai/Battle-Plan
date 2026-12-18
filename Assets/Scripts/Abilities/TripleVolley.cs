@@ -150,8 +150,7 @@ public class TripleVolley : Ability
         if (visual == null)
             return;
 
-        // Enlarge only the renderer child so the ability reads as heavy without silently widening
-        // the ordinary arrow collider or changing Farsight's basic shots.
+        // Scale only the renderer child so the arrow collider stays unchanged.
         visual.transform.localScale = new Vector3(
             VolleyVisualLocalWidth,
             VolleyVisualLocalLength,

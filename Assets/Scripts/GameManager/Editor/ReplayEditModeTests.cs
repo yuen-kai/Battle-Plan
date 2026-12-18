@@ -15,10 +15,7 @@ public class ReplayEditModeTests
 
     private static Vector3 Cell(int x, int y) => GameLoop.gridCoordToWorld(new Vector2Int(x, y));
 
-    /// <summary>
-    /// One unit a side. The opponent walks three cells but is only in the viewer's sight for the
-    /// first half of the round, then fires from the fog.
-    /// </summary>
+    // The opponent is in the viewer's sight only for the first half of the round, then fires from the fog.
     private static ReplayRound BuildRound()
     {
         ReplayRound round = new() { roundNumber = 3 };

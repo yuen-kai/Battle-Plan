@@ -1,11 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// One side of a sandbox board: which characters stand on it, where each of them stands, and
-/// whether they can be killed. Slots are dense — index 0 through <see cref="Count"/>-1 — because a
-/// slot is a fielded unit rather than a roster position that may be empty.
-/// </summary>
+// Slots are dense (0..Count-1): a slot is a fielded unit, never an empty roster position.
 public sealed class SandboxCrew
 {
     public readonly List<int> unitIndices = new();
@@ -17,50 +13,19 @@ public sealed class SandboxCrew
     public bool HasSlot(int slot) => slot >= 0 && slot < Count;
 }
 
-/// <summary>
-/// Lifetime and board setup for the sandbox: a loopback-host Elimination match on Concourse where
-/// the designer owns both crews outright — who is on the board, where they stand, and what each of
-/// them does with its round.
-///
-/// The sandbox player is always the loopback host, so this is read statically rather than
-/// replicated, the same arrangement <see cref="TutorialSession"/> and <c>EscortSeries</c> use. Every
-/// rule here is a pure function of the two crews so it can be exercised in edit mode; anything that
-/// touches live units belongs in <see cref="SandboxDirector"/>.
-///
-/// The opponent is planned by hand, so the bot is frozen for the whole session: it never chooses a
-/// move or an ability, and the orders it would have contributed are replaced by the designer's.
-/// What it is still left to do is answer dodge windows, which a frozen team answers by standing
-/// still — the "unplanned units hold" rule, applied to the one phase the panel has no say in.
-/// </summary>
+// The sandbox player is always the loopback host, so this is read statically rather than replicated.
 public static class SandboxSession
 {
-    /// <summary>
-    /// A crew may field up to the ordinary roster size, which is what keeps <c>ConfigureTeam</c>,
-    /// <see cref="RosterRules"/> validation and both HUD card strips untouched by the sandbox.
-    /// </summary>
+    // Must not exceed the roster size, which ConfigureTeam, RosterRules and the HUD card strips assume.
     public const int MaxUnitsPerTeam = RosterRules.UnitsPerPlayer;
 
-    /// <summary>Soldier: the plainest kit on the board, so a fresh sandbox reads as a control.</summary>
     public const int DefaultUnitIndex = 4;
 
-    /// <summary>
-    /// Effectively open-ended. The sandbox is paced by a designer inspecting a kit, so the round
-    /// ends on the ready button and the HUD hides the countdown.
-    /// </summary>
     public const float PlanningSeconds = 3600f;
 
-    /// <summary>
-    /// The rows the two crews open on: three cells apart, so every weapon on the board reaches
-    /// across and there is still room to move, dash or drop an ability in between.
-    /// </summary>
     private const int HostRow = 2;
     private const int OpponentRow = 5;
 
-    /// <summary>
-    /// Columns clear of cover on both of those rows, ordered so a growing crew spreads outward from
-    /// the middle rather than hugging an edge. Checked against the live wall layout before use, so a
-    /// board that disagrees falls back to a search instead of standing a unit inside a wall.
-    /// </summary>
     private static readonly int[] PreferredColumns = { 5, 4, 6, 2, 8 };
 
     private static readonly SandboxCrew[] crews = { new(), new() };
@@ -70,31 +35,14 @@ public static class SandboxSession
 
     public static bool IsActive { get; private set; }
 
-    /// <summary>
-    /// Whether the board runs under fog, hiding each crew from the other exactly as a real match
-    /// does. Off by default: the designer plans both sides, and a crew that cannot be seen cannot be
-    /// given orders. Part of the remembered setup rather than session state, so a board kept for
-    /// fog work comes back as one.
-    /// </summary>
     public static bool FogOfWar { get; set; }
 
-    /// <summary>
-    /// Set once the join screen has kicked off this session's loopback host, so a scene re-enable
-    /// cannot start a second one.
-    /// </summary>
+    // Prevents a scene re-enable from starting a second loopback host.
     public static bool HostStartRequested { get; set; }
 
-    /// <summary>
-    /// Board-edit mode: planning input is suspended and a drag moves a unit between squares
-    /// instead of drawing it a route. <see cref="SandboxDirector"/> owns the gesture.
-    /// </summary>
     public static bool BoardEditActive { get; set; }
 
-    /// <summary>
-    /// Whether that gesture is actually live: armed, and between rounds. A unit dragged while it is
-    /// running a route would be pulled two ways at once, and the dodge window wants the pointer for
-    /// a drag of its own — so leaving the mode armed never costs the designer a dodge.
-    /// </summary>
+    // A unit dragged mid-route would be pulled two ways, and the dodge window needs the pointer for its own drag.
     public static bool IsBoardEditLive =>
         IsActive
         && BoardEditActive
@@ -135,7 +83,6 @@ public static class SandboxSession
         BotFrozenUnits.ClearAll();
     }
 
-    /// <summary>One default character on its opening cell — the smallest legal crew.</summary>
     public static void ResetCrew(int teamIndex)
     {
         SandboxCrew crew = Crew(teamIndex);
@@ -164,11 +111,7 @@ public static class SandboxSession
         return true;
     }
 
-    /// <summary>
-    /// Drops a unit, closing the gap behind it so the remaining slots stay dense. A crew never
-    /// empties: a side with nobody on it is a wiped crew, which the round loop would resolve as a
-    /// finished match rather than as a board waiting to be set up.
-    /// </summary>
+    // A crew never empties: the round loop would resolve an empty side as a finished match.
     public static bool RemoveUnit(int teamIndex, int slot)
     {
         SandboxCrew crew = Crew(teamIndex);
@@ -217,10 +160,6 @@ public static class SandboxSession
         return GridSystem.IsCellInBounds(cell) && !GameLoop.wallLayout.Contains(cell);
     }
 
-    /// <summary>
-    /// Whether no other unit on either side is set up on the given cell. Two units cannot share a
-    /// square, and the crews are placed as one board rather than two.
-    /// </summary>
     public static bool IsCellFree(Vector2Int cell, int exceptTeamIndex = -1, int exceptSlot = -1)
     {
         for (int teamIndex = 0; teamIndex < crews.Length; teamIndex++)
@@ -237,10 +176,6 @@ public static class SandboxSession
         return true;
     }
 
-    /// <summary>
-    /// The next cell a newly added unit should stand on: its team's opening row first, then any
-    /// legal square, searched outward from that row so a crew stays together on a crowded board.
-    /// </summary>
     public static bool TryFindFreeCell(int teamIndex, out Vector2Int cell)
     {
         int row = teamIndex == GameLoop.OpponentTeamIndex ? OpponentRow : HostRow;
@@ -281,19 +216,8 @@ public static class SandboxSession
             yield return row + offset;
     }
 
-    /// <summary>
-    /// A full-length roster for <c>GameLoop.ConfigureTeam</c>, naming exactly who is on the board.
-    /// Only the fielded slots are ever read — for spawning, for the cards and for the battle report
-    /// — and the tail repeats the crew's first pick to fill the shape the rest of the game expects.
-    /// <para>
-    /// The picks ride through as themselves, restricted characters included. Standing one in for an
-    /// eligible substitute was tried and dropped: it needs a catalog to test eligibility against,
-    /// and the roster is built on the join screen before any of them is loaded, so a restricted pick
-    /// reached spawning unsubstituted and threw. It also lied to everything downstream that names a
-    /// unit from its roster slot. <c>GameLoop.SetupUnitsAndCards</c> skips the eligibility rule for
-    /// a sandbox board instead, which is the rule the sandbox is actually outside of.
-    /// </para>
-    /// </summary>
+    // Only fielded slots are read; the tail repeats the first pick to fill the expected shape. Restricted
+    // picks pass through unsubstituted because GameLoop.SetupUnitsAndCards skips eligibility for sandbox boards.
     public static int[] BuildRoster(int teamIndex)
     {
         SandboxCrew crew = Crew(teamIndex);
@@ -339,11 +263,7 @@ public static class SandboxSession
         }.Sanitized();
     }
 
-    /// <summary>
-    /// The opponent's orders for this round, authored by the designer through the same planning
-    /// session as their own crew. Held here rather than sent over the wire because the sandbox host
-    /// owns both seats: the submit RPC only ever accepts the sender's own team.
-    /// </summary>
+    // Held here rather than sent over the wire: the submit RPC only accepts the sender's own team.
     public static void SetPendingEnemyPlan(PathsDict plan)
     {
         pendingEnemyPlan = plan;
@@ -356,11 +276,7 @@ public static class SandboxSession
         return plan ?? new PathsDict();
     }
 
-    /// <summary>
-    /// The opposing crew's dives for the open dodge window. Held apart from its orders because the
-    /// two are answered in different phases and are accepted by different server paths — a dive
-    /// replaces the order it was given in response to.
-    /// </summary>
+    // Held apart from orders: dives are accepted by a different server path in a different phase.
     public static void SetPendingEnemyDodge(PathsDict dives)
     {
         pendingEnemyDodge = dives;

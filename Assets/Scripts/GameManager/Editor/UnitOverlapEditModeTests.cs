@@ -5,14 +5,6 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
-// Pure coverage for the one-unit-per-cell rule. Both halves of it are expressed as static grid
-// math so they can be pinned down without a scene, a NetworkManager, or Play mode: the planning
-// half trims routes until each finishes somewhere unclaimed, and the execution half picks the cell
-// a unit is set down on when it has to give one up. The parts that genuinely need live units — the
-// client refusing to draw onto a held cell, and the slide that runs the moment a unit arrives on an
-// occupied cell — are runtime acceptance and are intentionally not exercised here. Which cell a plan
-// reserves is the one exception: an ability that carries its caster is asked where it puts it down,
-// so those cases build a bare unit carrying the ability component and nothing else.
 [TestFixture]
 [Category("UnitOverlap")]
 public class UnitOverlapEditModeTests
@@ -37,13 +29,12 @@ public class UnitOverlapEditModeTests
         MatchOptions.Reset();
     }
 
-    // === Planning: routes are trimmed until every one of them ends somewhere different ===
+    // === Planning: route end-cell trimming ===
 
     [Test]
     public void EndCellTrim_UnitHoldingItsGroundKeepsTheCellAndTheWalkerStopsShort()
     {
-        // A unit staying put submits a one-cell route, so it is resolved first by the caller and
-        // simply claims where it is standing.
+        // A holding unit's one-cell route is resolved first by the caller and claims its own cell.
         List<Vector2Int> holdingRoute = new() { new Vector2Int(5, 5) };
         List<Vector2Int> walkingRoute =
             new()
@@ -108,8 +99,7 @@ public class UnitOverlapEditModeTests
     [Test]
     public void EndCellTrim_SeededClaimsRepresentUnitsThatAreNotMovingAtAll()
     {
-        // Units with no orders, and ability casters, never leave their cell — the caller hands
-        // those cells in up front so a route cannot be drawn to finish on top of one.
+        // Units without orders and ability casters never leave their cell; the caller seeds those claims.
         HashSet<Vector2Int> claimed = new() { new Vector2Int(3, 1) };
         List<Vector2Int> route =
             new()
@@ -172,8 +162,7 @@ public class UnitOverlapEditModeTests
     [Test]
     public void EndCellTrim_RouteWithNowhereLeftFallsBackToItsOwnStart()
     {
-        // Every cell of this route is already spoken for. Collapsing to the start keeps the order
-        // legal to execute; the execution-time overlap pass is what untangles the leftover stack.
+        // Every cell is claimed; collapsing to the start keeps the order executable for the overlap pass.
         HashSet<Vector2Int> claimed = new() { new Vector2Int(1, 1), new Vector2Int(2, 1) };
         List<Vector2Int> route = new() { new Vector2Int(1, 1), new Vector2Int(2, 1) };
 
@@ -352,7 +341,6 @@ public class UnitOverlapEditModeTests
         return data;
     }
 
-    /// <summary>Runs a case against a chosen wall layout, restoring the board afterwards.</summary>
     private static void WithWalls(IEnumerable<Vector2Int> walls, Action body)
     {
         MapDefinition original = MapCatalog.Active;
@@ -367,7 +355,7 @@ public class UnitOverlapEditModeTests
         }
     }
 
-    // === Execution: which cell a displaced unit is set down on ===
+    // === Execution: displaced unit placement ===
 
     [Test]
     public void Displacement_TakesTheNearestFreeCellAndSettlesTiesRowMajor()
@@ -443,8 +431,7 @@ public class UnitOverlapEditModeTests
     [Test]
     public void Displacement_NeverLandsOnAWallEvenWhenOneIsTheNearestGap()
     {
-        // (7,2) is a wall directly below the contested cell, and the three open neighbours are
-        // taken, so the wall is the only unoccupied cell in the first ring.
+        // (7,2) is a wall below the contested cell and the open neighbours are taken, so it is the only free first-ring cell.
         Vector2Int contested = new(7, 3);
         Assert.That(
             GameLoop.wallLayout,
@@ -521,8 +508,7 @@ public class UnitOverlapEditModeTests
     [Test]
     public void Displacement_AlwaysProducesALegalCellFromAnywhereOnTheBoard()
     {
-        // Sweep every playable cell with its whole first ring taken, which is the worst case the
-        // round can hand the pass, and hold the result to the rules the shove must never break.
+        // Every playable cell with its whole first ring taken: the worst case the pass can face.
         int resolvedCount = 0;
         foreach (Vector2Int contested in PlayableCells())
         {

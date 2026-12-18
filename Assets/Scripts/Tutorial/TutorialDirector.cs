@@ -2,15 +2,9 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Runs the sandboxed tutorial match: decides which gesture the ghost hand should be performing off
-/// live match state, and supplies the scripted opponent's orders. <see cref="GameLoop"/> attaches
-/// this at runtime when a <see cref="TutorialSession"/> is active, and only ever on the loopback
-/// host, so it reads server state and the local planner directly instead of going through RPCs.
-/// </summary>
+// Attached by GameLoop only on the loopback host, so it reads server state and the local planner directly instead of through RPCs.
 public class TutorialDirector : MonoBehaviour
 {
-    /// <summary>What the student is being shown how to do right now.</summary>
     public enum Cue
     {
         None,
@@ -31,10 +25,6 @@ public class TutorialDirector : MonoBehaviour
 
     public Cue ActiveCue { get; private set; }
 
-    /// <summary>
-    /// The script advances on what the player has actually done, never on a round number, so
-    /// ignoring a cue stalls that lesson instead of desyncing the script from the board.
-    /// </summary>
     private enum Stage
     {
         Move,
@@ -44,17 +34,8 @@ public class TutorialDirector : MonoBehaviour
         Done,
     }
 
-    /// <summary>
-    /// A player who walks out of the scripted opponent's throwing range would otherwise hold the
-    /// dodge lesson open forever. After this many rounds waiting for the shot, the tutorial gives
-    /// up on it and moves on.
-    /// </summary>
     private const int MaxRoundsWaitingToThrow = 3;
 
-    /// <summary>
-    /// Where the demonstrated route stops short of the opponent: inside Soldier rifle reach, but
-    /// not so close that the next round has nowhere left to go.
-    /// </summary>
     private const int PreferredApproachDistance = 3;
 
     private Stage stage = Stage.Move;
@@ -109,10 +90,7 @@ public class TutorialDirector : MonoBehaviour
         ApplyCue(ResolveCue(phase));
     }
 
-    /// <summary>
-    /// The HUD comes up on its own schedule relative to the match spawn, so the sandbox's chrome
-    /// changes are applied on the first frame it exists rather than fired once and hoped for.
-    /// </summary>
+    // The HUD appears on its own schedule relative to the match spawn, so this applies on the first frame it exists.
     private void PrepareHud()
     {
         if (hudPrepared)
@@ -124,18 +102,11 @@ public class TutorialDirector : MonoBehaviour
 
         hud.SuppressTimer(true);
         hud.SetFieldedCardCount(TutorialSession.UnitsPerTeam);
-        // The sandbox cannot be won or lost and its clock is hidden, so it never reaches the
-        // results overlay every other match is left from. Without this there is no way out of it
-        // short of closing the game.
         hud.ShowExitMatch("Exit tutorial", LeaveTutorial);
         hudPrepared = true;
     }
 
-    /// <summary>
-    /// Leaves partway through. The session is not marked completed — a tutorial walked out of has
-    /// not been taken — and the title screen ends the session on arrival, so nothing here has to
-    /// unwind the sandbox by hand.
-    /// </summary>
+    // Not marked completed; the title screen ends the session on arrival.
     private static void LeaveTutorial()
     {
         GameHUDController.Instance?.TutorialGuide?.Hide();
@@ -160,8 +131,7 @@ public class TutorialDirector : MonoBehaviour
                 break;
 
             case GameLoop.Phase.Executing:
-                // A dodge window can open and close without ever surfacing to Update, so the round
-                // record is read again here rather than relying on having seen the phase.
+                // A dodge window can open and close without surfacing to Update, so the round record is re-read here.
                 LatchDodgeAlerts();
                 ShowLesson(ExecutionLesson());
                 AdvanceStage();
@@ -169,10 +139,6 @@ public class TutorialDirector : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// The sandbox exists to teach three things, so it closes when the last card is dismissed
-    /// rather than running on until a crew dies.
-    /// </summary>
     private void OnClosingLessonDismissed()
     {
         activeLesson = string.Empty;
@@ -186,8 +152,6 @@ public class TutorialDirector : MonoBehaviour
         switch (phase)
         {
             case GameLoop.Phase.Planning:
-                // A card left up into planning is pointed at before anything else, so the next
-                // gesture is never demonstrated underneath an unread lesson.
                 if (!string.IsNullOrEmpty(activeLesson))
                     return Cue.DismissLesson;
                 return canEdit ? PlanningCue() : Cue.None;
@@ -205,13 +169,9 @@ public class TutorialDirector : MonoBehaviour
         switch (stage)
         {
             case Stage.Move:
-                // A student who aimed the ability early has already had the next lesson; the cue
-                // only has to get them to commit it.
                 return HasQueuedAbility() ? Cue.LockIn : MovementCue();
 
             case Stage.Ability:
-                // Out of throwing reach the ability is a dead end, so the student is walked back
-                // into range first.
                 if (!IsEnemyWithinAbilityReach())
                     return MovementCue();
                 if (!TryGetLocalPlan(out (bool ability, List<Vector3> cells) plan) || !plan.ability)
@@ -219,7 +179,6 @@ public class TutorialDirector : MonoBehaviour
                 return plan.cells.Count >= 2 ? Cue.LockIn : Cue.PickTarget;
 
             case Stage.Dodge:
-                // Nothing to teach until the opponent throws, which happens once this round runs.
                 return Cue.LockIn;
 
             default:
@@ -227,10 +186,6 @@ public class TutorialDirector : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Withholding the lock-in from a route that backs away is the whole nudge toward the opponent.
-    /// Nothing is blocked: a player who insists can still commit it, and the next round asks again.
-    /// </summary>
     private Cue MovementCue()
     {
         return TryGetLocalPlan(out (bool ability, List<Vector3> cells) plan)
@@ -251,7 +206,6 @@ public class TutorialDirector : MonoBehaviour
 
         if (cue == Cue.DrawRoute && !TryGetGuideRoute(cue, out _))
         {
-            // Already as close as a route can usefully take it: holding is the right order.
             cue = Cue.LockIn;
             ActiveCue = cue;
         }
@@ -292,10 +246,7 @@ public class TutorialDirector : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// The demonstrated route is searched only when the board under it changes, not every frame,
-    /// and is the same list instance each time so the hand's loop is not restarted needlessly.
-    /// </summary>
+    // Recomputed only when the board changes, reusing the same list so the hand's loop is not restarted.
     private bool TryGetGuideRoute(Cue cue, out List<Vector3> route)
     {
         route = guideRoute;
@@ -318,10 +269,6 @@ public class TutorialDirector : MonoBehaviour
         return guideRouteValid;
     }
 
-    /// <summary>
-    /// The route the hand draws to teach movement: toward the opponent, stopping inside rifle
-    /// reach, and within what the unit can walk this round.
-    /// </summary>
     private static bool TryBuildApproachRoute(GameObject player, GameObject enemy, List<Vector3> route)
     {
         UnitData data = player.GetComponent<Movement>()?.unitData;
@@ -342,10 +289,6 @@ public class TutorialDirector : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// The dive the hand draws during the dodge window: the fewest steps that clear the incoming
-    /// blast, preferring cells further from the thrower.
-    /// </summary>
     private bool TryBuildDodgeRoute(GameObject player, GameObject enemy, List<Vector3> route)
     {
         UnitData data = player.GetComponent<Movement>()?.unitData;
@@ -365,10 +308,7 @@ public class TutorialDirector : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Breadth-first over open cells within <paramref name="maxSteps"/>, then the qualifying cell
-    /// with the lowest score, fewest steps breaking ties.
-    /// </summary>
+    // Breadth-first within maxSteps; lowest score wins, fewest steps breaking ties.
     private static bool TryBuildRoute(
         Vector2Int from,
         int maxSteps,
@@ -451,8 +391,6 @@ public class TutorialDirector : MonoBehaviour
         switch (stage)
         {
             case Stage.Move:
-                // A student who threw during the movement lesson has already had the next one, and
-                // the cooldown would otherwise hold the tutorial open for rounds.
                 stage = playerQueuedAbility ? Stage.Dodge : Stage.Ability;
                 break;
 
@@ -465,19 +403,13 @@ public class TutorialDirector : MonoBehaviour
                 break;
 
             case Stage.Dodge:
-                // The opponent throws during this round's execution, so the lesson is spent either
-                // way: the player either answered the alert or watched the blast land.
                 if (playerWasAlerted || ++roundsWaitingToThrow >= MaxRoundsWaitingToThrow)
                     stage = Stage.Closing;
                 break;
         }
     }
 
-    /// <summary>
-    /// A window every alerted team answers at once (the opponent always does) can open and close
-    /// inside a single frame, so who was warned comes from the round-scoped record rather than from
-    /// the live alert sets.
-    /// </summary>
+    // An all-answered window can open and close within a frame, so alerts come from the round-scoped record, not the live sets.
     private void LatchDodgeAlerts()
     {
         GameLoop loop = GameLoop.Instance;
@@ -488,10 +420,7 @@ public class TutorialDirector : MonoBehaviour
         playerWasAlerted |= loop.WasTeamAlertedToDodgeThisRound(GameLoop.HostTeamIndex);
     }
 
-    /// <summary>
-    /// True once the student has an ability order with a target on it. Latched by the caller, since
-    /// the plan is cleared as the round resolves.
-    /// </summary>
+    // Latched by the caller, since the plan is cleared as the round resolves.
     private bool HasQueuedAbility()
     {
         return TryGetLocalPlan(out (bool ability, List<Vector3> cells) plan)
@@ -536,10 +465,7 @@ public class TutorialDirector : MonoBehaviour
         return plan.cells != null;
     }
 
-    /// <summary>
-    /// Lesson cards have no clock: they stay up across phase changes until the player dismisses
-    /// them, which is why an empty lesson is ignored rather than treated as "clear the card".
-    /// </summary>
+    // Lesson cards persist until dismissed, so an empty lesson is ignored rather than clearing the card.
     private void ShowLesson(string lesson)
     {
         if (string.IsNullOrEmpty(lesson) || lesson == activeLesson)
@@ -569,11 +495,7 @@ public class TutorialDirector : MonoBehaviour
         activeLesson = string.Empty;
     }
 
-    /// <summary>
-    /// The scripted opponent's orders for the round about to be planned. It holds position through
-    /// the movement and ability lessons so the student always has a still target, then throws its
-    /// own Grenade at them to open the dodge window. Server-only.
-    /// </summary>
+    // Server-only.
     public PathsDict CreateEnemyPlan()
     {
         PathsDict plans = new();
@@ -594,11 +516,7 @@ public class TutorialDirector : MonoBehaviour
         return plans;
     }
 
-    /// <summary>
-    /// The scripted opponent's answer to an incoming ability. It dives clear of the blast but
-    /// biases toward the student, so the round it throws back opens from a range that actually
-    /// reaches them instead of from wherever "away" happened to land it. Server-only.
-    /// </summary>
+    // Server-only.
     public PathsDict CreateEnemyDodge(
         IReadOnlyCollection<GameObject> alerted,
         IReadOnlyList<(GameObject unit, Vector3 square, UnitData data)> activations,
@@ -624,11 +542,6 @@ public class TutorialDirector : MonoBehaviour
         return dives;
     }
 
-    /// <summary>
-    /// Picks the dive that clears the blast and finishes nearest the student. Searched breadth
-    /// first rather than as four straight runs, because the cell that both escapes and closes the
-    /// gap is usually round a corner: stepping straight at the student is blocked by the student.
-    /// </summary>
     private static bool TryPlanDive(
         Vector2Int from,
         Vector2Int blast,
@@ -674,8 +587,7 @@ public class TutorialDirector : MonoBehaviour
         Vector2Int best = from;
         foreach (Vector2Int cell in reachable)
         {
-            // The blast resolves on a radius, not on step count, so a diagonal neighbour is still
-            // inside it however many moves it took to get there.
+            // The blast resolves on radius, not step count.
             int escaped = Vector2Int.Distance(cell, blast) > blastRadius ? 1 : 0;
             int closeness = GridDistance(cell, playerCell);
             if (escaped < bestEscaped || (escaped == bestEscaped && closeness >= bestCloseness))

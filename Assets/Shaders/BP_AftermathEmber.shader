@@ -1,19 +1,6 @@
 // Battle Plan — spark thrown out of an aftermath, drawn as a comet rather than a dot.
-// The quad is stretched along the spark's screen velocity by Aftermath.cs; this shader fills it
-// with a tail that widens into a head, so a fast spark leaves a motion streak and a slow one
-// collapses into a mote.
-//
-// Blending is premultiplied rather than additive, and that is the whole point of this shader. The
-// board floor sits at scene-linear (0.46, 0.58, 0.62); anything added on top of it inherits that
-// green and blue, which caps an additive spark at saturation 0.29 while it is still bright — a
-// cream sliver, whatever colour is fed in. Pushing the red hard enough to beat the floor only
-// reaches saturation 0.62 by falling to 1.11x board luminance, so there is no additive answer. A
-// spark is burning matter and occludes what is behind it: covering the floor first frees the hue
-// entirely, and the tail lands at rgb (251, 177, 0) — saturation 1.0 at 0.97x board.
-//
-// The core is a lift toward yellow, not toward white. A core bright enough to clip green as well
-// as red tonemaps to cream and takes the tail's hue with it, so it is authored to leave the head
-// at rgb (255, 228, 94) — still saturation 0.63 at luminance 224.
+// Aftermath.cs stretches the quad along the spark's screen velocity.
+// Premultiplied rather than additive: additive output inherits the floor's green and blue and cannot hold saturation.
 Shader "BattlePlan/AftermathEmber"
 {
     Properties
@@ -113,13 +100,9 @@ Shader "BattlePlan/AftermathEmber"
 
                 float body = saturate(1.0 - offAxis / max(width, 1e-4));
 
-                // The spine covers the board outright and the streak thins to a smear behind it,
-                // so the head keeps its hue and the trail still reads as motion rather than as a
-                // second solid object.
                 float coverage = saturate(body * _Solidity) * lerp(_TailAlpha, 1.0, along * along)
                     * BlastShadow(IN.positionWS);
 
-                // Fragments cool along the trail: the head is where the material still burns.
                 float heat = body * lerp(0.28, 1.0, along * along);
                 float core =
                     saturate((body - _CoreCut) / max(1.0 - _CoreCut, 1e-3))

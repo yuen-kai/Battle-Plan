@@ -26,9 +26,6 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <!-- The objective banner. Its two angled caps make the plate a trapezoid that narrows
-                 downward, which is what stops a tab hanging onto the board from reading as a
-                 rectangle someone forgot to align. -->
             <ui:VisualElement name="phase-notch" class="phase-notch toybox-ui" picking-mode="Ignore">
                 <ui:VisualElement class="toy-slant toy-slant--left phase-notch__cap" picking-mode="Ignore" />
                 <ui:VisualElement class="phase-cluster toy-readout" picking-mode="Ignore">
@@ -41,9 +38,6 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="escort-alert" class="escort-alert hidden" picking-mode="Ignore">
-            <!-- Two of the shared edge scrims, back to back, so the band is strongest where the
-                 type sits and falls off to the live board above and below it. Still not a plate:
-                 it has no edge to read as one. -->
             <ui:VisualElement class="escort-alert__veil toybox-ui" picking-mode="Ignore">
                 <ui:VisualElement class="toy-scrim-top escort-alert__veil-above" picking-mode="Ignore" />
                 <ui:VisualElement class="toy-scrim-top escort-alert__veil-below" picking-mode="Ignore" />
@@ -120,11 +114,7 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
-        <!-- The leg briefing. Full screen because the roles change hands between legs and the
-             readout that carries the role afterwards is the size of a caption; a player who has
-             to go looking for it has already spent the round that mattered. Leg 1's coin is
-             drawn by Painter2D in EscortRoleBriefing, so the only child here is the word on its
-             face, which cannot be drawn there. -->
+        <!-- Leg 1's coin is drawn by Painter2D in EscortRoleBriefing; only the word on its face lives here. -->
         <ui:VisualElement name="escort-briefing" class="escort-briefing toybox-ui hidden">
             <ui:VisualElement name="escort-briefing-curtain" class="escort-briefing__curtain" picking-mode="Ignore" />
             <ui:VisualElement class="toy-hatch" picking-mode="Ignore" />
@@ -186,8 +176,7 @@
 
         <ui:VisualElement name="results-overlay" class="modal-shade results-overlay toybox-ui hidden">
             <ui:VisualElement class="toy-hatch" picking-mode="Ignore" />
-            <!-- The impact. Painted by MatchVerdictScreen, behind the rail, because a burst is
-                 rings and spokes whose geometry all derives from one strike point. -->
+            <!-- Painted by MatchVerdictScreen. -->
             <ui:VisualElement name="results-stage" class="results-stage" picking-mode="Ignore" />
             <ui:VisualElement name="results-panel" class="modal results-panel" focusable="true" tabindex="-1">
                 <ui:ScrollView name="results-scroll" mode="Vertical" class="results-scroll" focusable="true" tabindex="0" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">

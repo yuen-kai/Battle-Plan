@@ -4,15 +4,7 @@ using System.Linq;
 using System.Text;
 using UnityEngine;
 
-/// <summary>
-/// The sandbox board and this round's orders, written out as plain text for the clipboard. A board
-/// worth turning into a test case is described here rather than replayed in the sandbox: the
-/// designer hands this to a coding agent, which writes the test against it.
-///
-/// It reads the live board rather than <see cref="SandboxSession"/>'s setup, because a round is
-/// planned on the units as they stand — moved, hurt and recharging — not on the cells a rebuild
-/// would put them back on.
-/// </summary>
+// Reads the live board rather than SandboxSession's setup, since units may have moved, been hurt or be recharging.
 public static class SandboxRoundSummary
 {
     public static string Build()
@@ -41,10 +33,6 @@ public static class SandboxRoundSummary
         return text.ToString();
     }
 
-    /// <summary>
-    /// Which question the orders below answer. The planner holds routes during planning and dives
-    /// during a dodge window, and the two are read very differently by anyone rebuilding the round.
-    /// </summary>
     private static string DescribeOrderSource()
     {
         if (PlanMovement.Instance == null)
@@ -112,10 +100,6 @@ public static class SandboxRoundSummary
         return $"ability=\"{data.abilityName}\" {state}";
     }
 
-    /// <summary>
-    /// What this unit was told to do with the round. A plan is one order or the other — a route or
-    /// an ability — so a unit with neither is spending the round holding its square.
-    /// </summary>
     private static string DescribeOrder(GameObject unit, UnitData data)
     {
         PathsDict plans = PlanMovement.Instance?.plans;
@@ -149,10 +133,6 @@ public static class SandboxRoundSummary
         return $"order: ability \"{abilityName}\" target={FormatCell(target)}";
     }
 
-    /// <summary>
-    /// Cover the round has already blown open. The map names the rest of the walls, so only the
-    /// holes cut in it since it was loaded need saying.
-    /// </summary>
     private static IEnumerable<Vector2Int> DestroyedCoverCells(MatchOptions options)
     {
         HashSet<Vector2Int> pristine = MapCatalog.ById(options.mapId).Walls;

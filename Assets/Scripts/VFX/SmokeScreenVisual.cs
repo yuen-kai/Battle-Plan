@@ -1,10 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Local smoke-screen presentation: camera-facing masses over smoked cells, thinned where the
-/// local crew can see into a cell. Occupant hiding for opaque cells lives on <see cref="GameLoop"/>.
-/// </summary>
+// Occupant hiding for opaque cells lives on GameLoop.
 public sealed class SmokeScreenVisual : MonoBehaviour
 {
     private static readonly Layer[] Layers =

@@ -5,14 +5,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.TestTools.Utils;
 
-// ShieldStance is the stationary half of what used to be ShieldRush's kit: it reuses ShieldRush's own
-// static footprint/collision helpers rather than duplicating them, so this suite exercises that
-// reuse directly on a bare, unspawned GameObject the same way GameplayNetworkEditModeTests exercises
-// those helpers against the live Ramrod prefab -- ApplyShieldState and EnsureExpandedShieldFootprint
-// are private here, so they are driven by reflection the same way WallDestructionEditModeTests drives
-// GameLoop's own IsServer-gated private helpers. ExecuteAbility's WaitForSeconds hold is runtime
-// acceptance and is intentionally not exercised here, mirroring StunEditModeTests' own carve-out for
-// the wall-clock half of a stun.
+// Private helpers are driven by reflection on a bare, unspawned GameObject; the WaitForSeconds hold is left to runtime tests.
 [TestFixture]
 [Category("ShieldStance")]
 public class ShieldStanceEditModeTests
@@ -40,8 +33,7 @@ public class ShieldStanceEditModeTests
     [TearDown]
     public void TearDown()
     {
-        // A raised shield detaches to world space, so it can outlive unitObject's destruction if
-        // not cleaned up separately.
+        // A raised shield can outlive unitObject, so it is cleaned up separately.
         if (shieldChild != null)
             Object.DestroyImmediate(shieldChild.gameObject);
         if (unitObject != null)

@@ -70,10 +70,7 @@ public class MobileDisplayEditModeTests
         Assert.That(tablet.x, Is.GreaterThan(phone.x));
     }
 
-    /// <summary>
-    /// A mobile browser hands Unity CSS pixels and often no density at all, which must still land
-    /// on the phone panel rather than being mistaken for a desktop or a tablet.
-    /// </summary>
+    // Mobile browsers report CSS pixels and often no density; that must still resolve to the phone panel.
     [Test]
     public void PanelReferenceResolution_GivesAMobileBrowserThePhonePanel()
     {

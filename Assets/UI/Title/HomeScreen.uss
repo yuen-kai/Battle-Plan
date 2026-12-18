@@ -319,8 +319,6 @@
     margin-right: 0;
 }
 
-/* The fog state as a mark rather than a sentence. The desktop button has room for the sentence, so
-   the mark only appears where the copy gives way to it. */
 .home-mode__fog {
     display: none;
 }
@@ -933,12 +931,7 @@
     min-height: 72px;
 }
 
-/* ----------------------------------------------------------------- handheld
-
-   A phone is laid out against its short side, held on its side. The top bar holds the readouts
-   and the settings button, the four destinations become a rail of icon tiles down the left edge,
-   and the dock a column in the bottom right corner. Whatever is left between them is the crew's,
-   and the controller tells the stage exactly what that is. */
+/* ----------------------------------------------------------------- handheld */
 
 .handheld .title-scrim {
     display: none;
@@ -955,9 +948,6 @@
     margin-right: var(--toy-space-lg);
 }
 
-/* Two readouts, one shape: same height, same inset, same figure size, so the pair reads as a set
-   rather than a card and a chip. The next unlock lives on the trophy road; here the trophy count
-   only carries its progress bar. */
 .handheld .toybox-ui.title-screen .home-trophy,
 .handheld .home-bucks {
     flex-grow: 0;
@@ -1018,7 +1008,6 @@
     height: 34px;
 }
 
-/* Destinations as icon tiles. The word goes; the tile keeps the row's invert and orange rule. */
 .handheld .home-side__label,
 .handheld .home-side__footer {
     display: none;
@@ -1142,8 +1131,6 @@
     flex-direction: column;
 }
 
-/* The settings panel turns its two groups into two columns, which keeps every row on screen at
-   600 units tall. */
 .handheld .toybox-ui.title-screen .settings-panel {
     width: 1080px;
 }

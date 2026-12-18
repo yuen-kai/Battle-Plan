@@ -1,6 +1,5 @@
 // Battle Plan — four-point glint for cosmetic level sparkles.
-// Additive light rather than matter, so it never reads as debris from a hit. Hue comes from the
-// material so it stays HDR; particle vertex colour carries the fade.
+// Hue comes from the material so it stays HDR; particle vertex colour carries the fade.
 Shader "BattlePlan/CosmeticSpark"
 {
     Properties

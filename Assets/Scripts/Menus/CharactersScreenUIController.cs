@@ -4,16 +4,10 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Gallery of the whole roster: a class rail on the left, the roster itself on a turntable in the
-/// middle, and a dossier on the right that follows whichever unit is facing the camera. The only
-/// thing bought here is a unit's cosmetic level, and nothing here picks a crew, so the screen
-/// stays off the network entirely.
-/// </summary>
 [RequireComponent(typeof(UIDocument))]
 public class CharactersScreenUIController : MonoBehaviour
 {
-    /// <summary>One notch of the wheel is worth one unit.</summary>
+    // One wheel notch steps one unit.
     private const float WheelStepThreshold = 0.01f;
 
     [SerializeField]
@@ -198,8 +192,7 @@ public class CharactersScreenUIController : MonoBehaviour
                 orderedUnits.Add(data);
         }
 
-        // Grouping is the sort: class first in the enum's front-line-to-back-line order, then the
-        // catalog order inside a class so two units of one class never swap seats between visits.
+        // Class enum order first, then catalog order so seats stay stable between visits.
         List<UnitData> catalogOrder = new(orderedUnits);
         orderedUnits.Sort(
             (left, right) =>
@@ -271,8 +264,7 @@ public class CharactersScreenUIController : MonoBehaviour
             rosterCount.text = visibleUnits.Count == 1 ? "1 unit" : $"{visibleUnits.Count} units";
 
         BuildDots();
-        // Narrowing to the class you are already reading about should not throw the carousel back
-        // to the first seat, so the focus only moves when it filters itself out.
+        // Focus only moves if the filter removes it.
         carousel?.SetUnits(visibleUnits, previousFocus);
         bool canStep = visibleUnits.Count > 1;
         prevButton?.SetEnabled(canStep);
@@ -319,8 +311,6 @@ public class CharactersScreenUIController : MonoBehaviour
         for (int i = 0; i < dots.Count; i++)
             dots[i].EnableInClassList("carousel-dot--current", i == focus);
 
-        // The class and the weapon together answer "what is this and how does it shoot" in one
-        // line, which is the whole job of an eyebrow above the name.
         if (unitClassLabel != null)
         {
             string role = data != null ? data.unitClass.ToString() : string.Empty;
@@ -437,8 +427,7 @@ public class CharactersScreenUIController : MonoBehaviour
         lastDragX = evt.position.x;
         lastDragTime = Time.unscaledTime;
 
-        // Smoothed so the throw speed comes from the whole gesture rather than the last frame,
-        // which is often a near-stationary sample taken as the finger lifts.
+        // Smoothed over the gesture; the last sample is often near-stationary as the finger lifts.
         if (elapsed > 0f)
             dragVelocity = Mathf.Lerp(dragVelocity, delta / elapsed, 0.55f);
 
@@ -505,10 +494,7 @@ public class CharactersScreenUIController : MonoBehaviour
 
     private void OnStageGeometryChanged(GeometryChangedEvent evt) => FrameStage();
 
-    /// <summary>
-    /// The scene camera is authored for the desktop columns. A phone squeezes them, so there the
-    /// front seat is framed into whatever the stage element actually covers, above its arrows.
-    /// </summary>
+    // The scene camera is framed for desktop; on phones the front seat is fitted to the stage element's rect.
     private void FrameStage()
     {
         if (carousel == null || stage == null || root?.panel == null)

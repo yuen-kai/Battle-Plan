@@ -1,22 +1,6 @@
-// Battle Plan — ability charge dial, cut into a unit's own base plate. Drawn on a default Unity
-// Quad laid flat just above the plate; drive every property from AbilityStatusRing.cs.
-//
-// The dial is one slot per round of the ability's cooldown, and it is two things at once. Empty
-// slots are *material*: the plate is darkened under them so an ability that is three rounds out
-// still shows three sockets waiting to be filled. Charged slots are *light*, added on top.
-// Additive alone cannot draw an absence — it can only ever brighten — so a purely additive dial
-// reads as "nothing here" instead of "three to go", which is the whole message for every round but
-// the last one.
-//
-// Both happen in one pass, because premultiplied blending is exactly this pair of operations:
-// One OneMinusSrcAlpha resolves to light + plate * (1 - alpha), so alpha engraves the socket and
-// rgb fills it. Two passes would be the obvious way to write it and would be wrong — URP draws one
-// pass per shader tag, so a second untagged pass is silently dropped and only the engraving ever
-// reaches the screen.
-//
-// When the final slot lands the gaps close, the ring becomes one unbroken hoop and a soft wash
-// fills its interior. Available is a different shape, not merely a brighter one, so it survives
-// being glanced at across a board with nine other units on it.
+// Drawn on a flat Quad just above the unit's base plate; every property is driven from AbilityStatusRing.cs.
+// A single premultiplied pass (One OneMinusSrcAlpha): alpha darkens the socket and rgb adds the charge.
+// URP draws one pass per shader tag, so a second untagged pass would be silently dropped.
 Shader "BattlePlan/AbilityRing"
 {
     Properties
@@ -42,15 +26,8 @@ Shader "BattlePlan/AbilityRing"
     {
         Tags
         {
-            // After the wind-up plate a unit may be standing on (2910) and after the move-range
-            // highlight that paves its cell (3000), but before the vision cone and the explosion
-            // juice (3020+) and well before smoke (3050). The dial is a readout: the floor under it
-            // is not allowed to paint it out, and the things that legitimately hide a unit still
-            // are.
-            //
-            // At Transparent-80 it sat before the range highlight, which is a full-cell translucent
-            // quad, so every dial under a shown range was washed to the highlight's own pale blue
-            // and the charge stopped being amber at exactly the moment it was being read.
+            // After the wind-up plate (2910) and move-range highlight (3000), before the vision cone and explosion
+            // effects (3020+) and smoke (3050).
             "RenderType" = "Transparent"
             "Queue" = "Transparent+5"
             "RenderPipeline" = "UniversalPipeline"
@@ -119,17 +96,13 @@ Shader "BattlePlan/AbilityRing"
                 float track = saturate((_Thickness * 0.5 - abs(radius - _Radius)) / pixel + 0.5);
 
                 float slots = max(_Slots, 1.0);
-                // One turn clockwise from the top of the board. Board-locked rather than
-                // unit-locked, because a dial is counted, and a readout that spins with the unit it
-                // belongs to cannot be counted at a glance.
+                // One turn clockwise from the top of the board, board-locked rather than unit-locked.
                 float turn = frac(atan2(p.x, p.y) / BP_TAU + 1.0);
                 float scan = turn * slots;
                 float index = floor(scan);
                 float local = scan - index;
 
-                // Slot geometry is measured in world arc length, so the gap between two slots is
-                // the same hairline on the Sniper's four-slot dial as on the Commander's two-slot
-                // one. The gaps close as the dial fills, leaving one unbroken hoop.
+                // Slot geometry is in world arc length so the gap width is independent of slot count.
                 float arc = BP_TAU * _Radius / slots;
                 float toGap = (0.5 - abs(local - 0.5)) * arc;
                 float halfGap = _Gap * 0.5 * (1.0 - _Ready);
@@ -138,8 +111,6 @@ Shader "BattlePlan/AbilityRing"
                 float fill = saturate(_Charge - index);
                 float charge = max(saturate((fill - local) * arc / pixel + 0.5), _Ready);
 
-                // Only a slot caught mid-fill carries a head; a full or an empty one would light
-                // its own boundary and read as a permanent hot spot.
                 float filling = step(0.02, fill) * step(fill, 0.98);
                 float toHead = abs(local - fill) * arc;
                 float head = filling * exp(-toHead * toHead * 260.0);
@@ -147,8 +118,6 @@ Shader "BattlePlan/AbilityRing"
                 float inner = _Radius - _Thickness * 0.5;
                 float core = 1.0 - smoothstep(inner * 0.3, inner, radius);
 
-                // Slow enough to be breathing rather than blinking: the dial says the ability is
-                // there to be spent, it is not asking to be spent this round.
                 float pulse = 1.0 + _Ready * _PulseAmount * sin(_Time.y * _PulseSpeed * BP_TAU);
                 float lit = track * slot;
 
@@ -156,15 +125,9 @@ Shader "BattlePlan/AbilityRing"
                 light += _HeadColor.rgb * lit * head;
                 light += _ChargeColor.rgb * core * _CoreStrength * _Ready;
                 light *= _Intensity * pulse;
-                // The moment the last slot lands, once, over the top of everything else.
                 light += _HeadColor.rgb * _Flash * (lit + core * 0.35);
 
-                // How much of the plate each slot takes out from under itself. An empty slot only
-                // darkens, so it is the team plate in shadow rather than a third hue on top of it;
-                // a charged one takes the plate away entirely. That last part is what keeps the
-                // charge amber: added over a plate this saturated the ultramarine survives
-                // underneath and the slot resolves to cream, which is the wrong colour on the blue
-                // team and nearly invisible on the red one.
+                // How much of the plate each slot removes from under itself.
                 float socket = lit * lerp(1.0 - _SocketFloor, 1.0, saturate(charge));
                 return half4(light, saturate(socket));
             }

@@ -46,11 +46,6 @@ public readonly struct BotShooter
     }
 }
 
-/// <summary>
-/// The temperament a bot crew is dealt for a match. Rush closes to brawling range and spends its
-/// ability eagerly; Skirmish fights from most of its range; Anchor holds the edge of its range,
-/// advances in shorter steps, and values screens and shields over damage.
-/// </summary>
 public enum BotPlaystyle
 {
     Rush,
@@ -58,11 +53,7 @@ public enum BotPlaystyle
     Anchor,
 }
 
-/// <summary>
-/// A deliberately narrow information boundary for bot decisions. Callers may submit only
-/// currently visible sightings. Hidden current positions never enter this object, so targets
-/// remain at their last legitimately observed cells until those cells are seen empty.
-/// </summary>
+// Fog boundary: only currently visible sightings may be submitted; hidden positions never enter.
 public sealed class BotKnowledge
 {
     private readonly Dictionary<ulong, Vector2Int> lastKnownCells = new();
@@ -109,23 +100,7 @@ public sealed class BotKnowledge
     }
 }
 
-/// <summary>
-/// DEV: opt-in "hold position" override so specific bot-controlled units — or, registered before
-/// their GameObjects even exist, an entire bot team — never plan a move or an ability and never
-/// queue a dodge dive, regardless of what TryChooseAbility/BuildMovementPath would otherwise choose.
-/// Built for the sandbox (see <c>SandboxSession.cs</c>), where the designer plans the opposing crew
-/// by hand and the bot must never choose anything for it.
-///
-/// Freezing only touches planning/dodge DECISIONS. Health, damage application, on-hit reactions,
-/// and death all still run through the normal Health/Unit pipeline untouched — a frozen unit still
-/// takes damage and can die exactly like any other unit; it simply never chooses to move, attack, or
-/// evade on its own.
-///
-/// The team-level flag exists alongside the per-unit set because a per-GameObject freeze can only be
-/// registered once a unit's GameObject exists (after it spawns), which is a frame after BotPlayer
-/// plans the very first round of a freshly started match — too late to guarantee round 1 is inert.
-/// Setting the team flag before the match even starts (before StartHost()) has no such race.
-/// </summary>
+// DEV: suppresses planning and dodge decisions only; damage and death still apply. Set the team flag before StartHost(), since per-unit registration lands after round 1 is planned.
 public static class BotFrozenUnits
 {
     private static readonly HashSet<GameObject> frozenUnits = new();
@@ -154,7 +129,6 @@ public static class BotFrozenUnits
         return (unit != null && frozenUnits.Contains(unit)) || frozenTeams.Contains(teamIndex);
     }
 
-    /// <summary>Clears every override. Call between unrelated dev sessions to avoid stale state.</summary>
     public static void ClearAll()
     {
         frozenUnits.Clear();
@@ -162,17 +136,7 @@ public static class BotFrozenUnits
     }
 }
 
-/// <summary>
-/// Server-only opponent. Planning consumes only the bot's fog observation and its own last-known
-/// memory, except in Escort the President, where <see cref="IgnoresFog"/> grants full board
-/// knowledge so the motorcade is hunted rather than searched for. Dodge planning consumes public
-/// ability telegraphs, never the opponent's submitted movement plans.
-/// <para>
-/// The static helpers are deterministic unless handed a <see cref="System.Random"/>; the live bot
-/// always hands them its own, so it picks among near-equal routes and ability uses instead of
-/// repeating the same opening every match.
-/// </para>
-/// </summary>
+// Server-only. Plans from fog observation and memory alone (except IgnoresFog); dodges read public telegraphs, never submitted plans.
 public sealed class BotPlayer
 {
     public const int RandomRouteSlack = 2;
@@ -249,8 +213,6 @@ public sealed class BotPlayer
         GameObject abilityUnit = null;
         Vector2Int abilityTarget = default;
         bool abilityNeedsTarget = false;
-        // Frozen units never volunteer for the round's single ability slot, so a sandbox target
-        // dummy can never spend it out from under a unit that is actually free to act.
         GameObject[] abilityCandidateUnits = botUnits
             .Where(unit => !BotFrozenUnits.IsFrozen(unit, TeamIndex))
             .ToArray();
@@ -297,8 +259,7 @@ public sealed class BotPlayer
             out List<Vector2Int> escortCrewTargets
         );
 
-        // The president plans first so his crew can screen the cell he commits to; screeners plan
-        // last so they can settle behind wherever the rest of the crew is heading.
+        // President first so the crew can screen his cell; screeners last so they settle behind the rest.
         botUnits = botUnits
             .OrderByDescending(unit => unit == ownPresident)
             .ThenBy(IsScreener)
@@ -310,10 +271,6 @@ public sealed class BotPlayer
             Vector2Int start = GetCell(unit);
             if (BotFrozenUnits.IsFrozen(unit, TeamIndex))
             {
-                // Frozen means it never moves and never spends the ability slot; whether it shoots
-                // back is a separate question this does not answer, so nothing here touches
-                // Shooting. A frozen crew still returns fire, which is what a sandbox opponent
-                // standing on a square is expected to do.
                 plans[unit] = (false, new List<Vector3> { startWorld });
                 crewDestinations.Add(start);
                 continue;
@@ -366,8 +323,7 @@ public sealed class BotPlayer
             }
             if (unit == ownPresident && cellPath.Count > 0)
                 escortCrewTargets = BuildEscortScreenTargets(cellPath[^1], TeamIndex);
-            // Movement speeds vary by unit, so reserving only matching timesteps is unsafe.
-            // Reserve every cell in an earlier unit's route to prevent crossings and edge swaps.
+            // Speeds vary by unit, so every cell of an earlier route is reserved to prevent crossings and edge swaps.
             ReservePathCells(occupiedCells, cellPath);
             crewDestinations.Add(cellPath[^1]);
 
@@ -382,12 +338,6 @@ public sealed class BotPlayer
         return unit.GetComponent<Smoke>() != null;
     }
 
-    /// <summary>
-    /// Where a unit goes in Elimination once it knows where an enemy is: a firing position at the
-    /// range its role and the crew's playstyle want, rather than walking into the enemy's square.
-    /// A screener trails the crew instead, keeping its smoke in reach of everyone it covers.
-    /// Objective modes keep the objective as the destination.
-    /// </summary>
     private List<Vector2Int> ChooseRoleTargets(
         GameObject unit,
         UnitData data,
@@ -449,10 +399,6 @@ public sealed class BotPlayer
         return Mathf.Clamp(data.targetRange * factor, 1.5f, data.targetRange);
     }
 
-    /// <summary>
-    /// The crew converges on one enemy rather than each unit chasing its own: the weakest visible
-    /// enemy, or failing that the remembered one nearest the crew.
-    /// </summary>
     private Vector2Int? ChooseFocusTarget(
         IReadOnlyList<GameObject> crew,
         IReadOnlyList<Vector2Int> strategicTargets
@@ -487,10 +433,6 @@ public sealed class BotPlayer
         return health != null && health.MaxHealth > 0f ? health.CurrentHealth / health.MaxHealth : 1f;
     }
 
-    /// <summary>
-    /// Open cells with a line of sight to <paramref name="enemyCell"/>, at about
-    /// <paramref name="preferredDistance"/> from it and never beyond <paramref name="shotRange"/>.
-    /// </summary>
     public static List<Vector2Int> BuildEngagementTargets(
         Vector2Int enemyCell,
         float shotRange,
@@ -525,10 +467,6 @@ public sealed class BotPlayer
         return cells;
     }
 
-    /// <summary>
-    /// Open cells just behind the crew — near its centre, and further from every known enemy than
-    /// the crew itself is — so a screener stays in smoke reach of the units it protects.
-    /// </summary>
     public static List<Vector2Int> BuildSupportTargets(
         IEnumerable<Vector2Int> crewCells,
         IReadOnlyCollection<Vector2Int> threatCells,
@@ -699,10 +637,6 @@ public sealed class BotPlayer
             .ToList();
     }
 
-    /// <summary>
-    /// Where the crew is trying to be, as opposed to who it is trying to shoot. An objective mode
-    /// names cells; Elimination names whichever enemies have been seen.
-    /// </summary>
     public static List<Vector2Int> GetStrategicTargets(
         GameMode gameMode,
         IEnumerable<Vector2Int> knownEnemyCells,
@@ -770,8 +704,6 @@ public sealed class BotPlayer
         occupied.UnionWith(visibleEnemyCells);
         List<Vector2Int> knownEnemies = knowledge.GetTargetCells();
 
-        // Frozen units decline every dodge window too — a target dummy that dove clear of a hit
-        // would defeat the point of standing still for the test unit's ability to land on it.
         foreach (
             GameObject unit in alertedUnits
                 .Where(IsLiving)
@@ -859,10 +791,6 @@ public sealed class BotPlayer
         return unit.GetComponent<Shooting>() != null && data != null ? data.targetRange : 0f;
     }
 
-    /// <summary>
-    /// How much keeping enemy fire off this ally is worth: more the more wounded it is, and far
-    /// more for an escorted president.
-    /// </summary>
     private float ScreenWeightOf(GameObject ally)
     {
         Health health = ally.GetComponent<Health>();
@@ -879,11 +807,6 @@ public sealed class BotPlayer
         return (to - from).sqrMagnitude <= range * range + 0.0001f;
     }
 
-    /// <summary>
-    /// The round has one ability slot. Every unit that could spend it proposes its best use with
-    /// a value; the slot goes to the highest after a little noise, and stays unspent when nothing
-    /// clears the playstyle's bar.
-    /// </summary>
     private void TryChooseAbility(
         IReadOnlyList<GameObject> casters,
         IReadOnlyList<GameObject> crew,
@@ -1084,10 +1007,6 @@ public sealed class BotPlayer
         return false;
     }
 
-    /// <summary>
-    /// A shield is worth raising only toward enemies close enough to be shooting at the bearer
-    /// this round, and is turned to face as many of them as one direction can.
-    /// </summary>
     private bool TryEvaluateShield(
         Vector2Int start,
         UnitData data,
@@ -1140,10 +1059,6 @@ public sealed class BotPlayer
         return true;
     }
 
-    /// <summary>
-    /// Pogo is a reposition, not an attack: it lands on open ground in shooting range of a
-    /// visible enemy, preferably behind it for the backstab, and away from the rest of its crew.
-    /// </summary>
     private bool TryEvaluatePogo(
         Vector2Int start,
         UnitData data,
@@ -1214,22 +1129,7 @@ public sealed class BotPlayer
         return true;
     }
 
-    /// <summary>
-    /// Visible enemy cells in the order an aimed ability should try them.
-    /// <para>
-    /// A cell can be visible to the team and still sit behind a wall from the caster, because the
-    /// team's sight is the union of every unit's, and aiming something that stops at a wall past
-    /// one wastes the round's only ability. So a required line drops those cells outright.
-    /// </para>
-    /// <para>
-    /// A preferred line only breaks ties between cells the same distance away. It is not allowed
-    /// to reach past a nearer target for a clear shot at a further one, because what is being
-    /// compared are two different aims rather than two targets: this planner measures range with
-    /// <c>abilitySquareRange</c>, which is how far a player may aim, and an ability's effect can
-    /// travel a good deal less than that — Breach may aim across the whole board and its rocket
-    /// flies eight cells. Nearest-first is what keeps an aim inside that.
-    /// </para>
-    /// </summary>
+    // Required line drops walled cells; preferred line only breaks distance ties, since abilitySquareRange can exceed an ability's effect range.
     public static IEnumerable<Vector2Int> OrderAimCandidates(
         Vector2Int casterCell,
         IEnumerable<Vector2Int> enemyCells,
@@ -1247,11 +1147,7 @@ public sealed class BotPlayer
             .ThenBy(cell => cell.y);
     }
 
-    /// <summary>
-    /// Whether an ability can do anything at all to <paramref name="target"/> from
-    /// <paramref name="casterCell"/>. A preferred line still fires through a wall — it only scores
-    /// worse, which is <see cref="OrderAimCandidates"/>'s job, not this one's.
-    /// </summary>
+    // A preferred line still fires through walls; it only scores worse in OrderAimCandidates.
     public static bool HasUsableLineOfFire(
         Vector2Int casterCell,
         Vector2Int target,
@@ -1262,14 +1158,6 @@ public sealed class BotPlayer
             || GridSystem.HasGridLineOfSight(casterCell, target);
     }
 
-    /// <summary>
-    /// Selects a legal 3x3 Smoke center that cuts real incoming fire. A lane counts only when the
-    /// enemy at one end could actually shoot the ally at the other — within its shot range plus a
-    /// step — so a crew a board away never draws a screen. Each lane is worth the ally's weight;
-    /// smoke that would also blind a shot an ally has right now on a visible enemy costs some back.
-    /// Enemy positions are visible or fog-bounded last-known cells only. Centers within a quarter
-    /// point of the best are picked between at random when <paramref name="random"/> is given.
-    /// </summary>
     public static bool TryChooseSmokeCenter(
         Vector2Int casterCell,
         int castRange,
@@ -1391,10 +1279,6 @@ public sealed class BotPlayer
             && !GridSystem.DoesCellSegmentCrossCells(start, end, activeSmokeCells);
     }
 
-    /// <summary>
-    /// Prioritizes visible or remembered enemy targets. When none are reachable, explores toward
-    /// the nearest unobserved frontier using only observation history and public board geometry.
-    /// </summary>
     public static List<Vector2Int> BuildMovementPath(
         Vector2Int start,
         IEnumerable<Vector2Int> targetCells,
@@ -1465,10 +1349,7 @@ public sealed class BotPlayer
         return bestPath.GetRange(0, steps + 1);
     }
 
-    /// <summary>
-    /// The first option with the lowest cost, or — given a <paramref name="random"/> — any option
-    /// within <paramref name="slack"/> of it. Options must arrive in their deterministic order.
-    /// </summary>
+    // Options must arrive in deterministic order; with random, any option within slack of the best may be picked.
     private static T PickNearBest<T>(
         IReadOnlyList<T> options,
         Func<T, int> cost,
@@ -1545,8 +1426,7 @@ public sealed class BotPlayer
         }
         else
         {
-            // Full historical coverage must not make the bot idle forever. Patrol the least
-            // recently observed reachable region so an enemy can be rediscovered after hiding.
+            // Patrol the least recently observed region so full coverage never idles the bot.
             patrolObservedCells = true;
             candidates = observed
                 .Where(cell =>

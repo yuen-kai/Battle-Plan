@@ -1,10 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// <see cref="Active"/> is a cached field because line of sight reads it in its inner loop. Only
-/// <see cref="MatchOptions.SetCurrent"/> repoints it, so host and client always share one board.
-/// </summary>
+// Active is a cached field because line of sight reads it in its inner loop; only MatchOptions.SetCurrent repoints it.
 public static class MapCatalog
 {
     public static readonly MapDefinition ConcourseCompact = new(
@@ -42,7 +39,7 @@ public static class MapCatalog
         active = ById(id);
     }
 
-    /// <summary>Callers own restoring the previous board; the next <see cref="MatchOptions.SetCurrent"/> resets it regardless.</summary>
+    // Callers own restoring the previous board; the next MatchOptions.SetCurrent resets it regardless.
     public static void SetActive(MapDefinition map)
     {
         active = map ?? Fallback;

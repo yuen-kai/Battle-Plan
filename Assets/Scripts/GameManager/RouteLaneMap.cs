@@ -1,11 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Records which roster slots run through each cell, per axis of travel, so a route sits dead
-/// centre wherever it has a corridor to itself and only steps aside for units genuinely sharing
-/// that corridor. Routes merely crossing a cell on the other axis are left alone.
-/// </summary>
+// Records which roster slots use each cell per axis, so a route centres where it has a corridor to itself and offsets only where it genuinely shares one.
 public sealed class RouteLaneMap
 {
     private readonly struct LaneKey : System.IEquatable<LaneKey>
@@ -31,14 +27,13 @@ public sealed class RouteLaneMap
         public readonly int Slot;
         public readonly int DirectionSign;
 
-        // Biases folded into the shared frame, so ascending order always runs the same way across
-        // the corridor no matter which way each unit is walking down it.
+        // Folded into the shared frame so ascending order runs the same way regardless of travel direction.
         public readonly int EntryKey;
         public readonly float EntryProgress;
         public readonly int CarriedKey;
         public readonly int ExitKey;
 
-        /// <summary>Assigned after sorting; routes that never overlap may share one.</summary>
+        // Assigned after sorting; routes that never overlap may share one.
         public readonly int Lane;
 
         public Occupant(
@@ -74,28 +69,23 @@ public sealed class RouteLaneMap
 
         public int CompareTo(Occupant other)
         {
-            // Where a route joins decides its lane first, because it must cross everyone already in
-            // the corridor to reach any other one.
+            // Entry side decides first: joining any other lane means crossing everyone already in the corridor.
             int byEntry = EntryKey.CompareTo(other.EntryKey);
             if (byEntry != 0)
                 return byEntry;
 
-            // Merged in from the same side, so whoever got there first sits furthest from it. This
-            // only applies to routes that actually merged: one that simply starts inside the
-            // corridor crosses nobody on the way in, and should be placed by where it leaves.
+            // Merged from the same side, so the earlier arrival sits furthest from it. Routes starting inside the corridor are placed by exit instead.
             if (EntryKey != 0)
             {
                 int byProgress = EntryProgress.CompareTo(other.EntryProgress);
                 if (byProgress != 0)
                 {
-                    // "Furthest from the side we both came from" runs toward whichever end of the
-                    // ordering is away from that side, so the comparison flips with it.
+                    // The comparison flips with the entry side.
                     return EntryKey > 0 ? byProgress : -byProgress;
                 }
             }
 
-            // Identical approach to this corridor, so hold the order they arrived in rather than
-            // letting two routes rounding the same corner swap across each other.
+            // Identical approach: keep arrival order so routes rounding the same corner don't swap.
             int byCarried = CarriedKey.CompareTo(other.CarriedKey);
             if (byCarried != 0)
                 return byCarried;
@@ -105,20 +95,18 @@ public sealed class RouteLaneMap
         }
     }
 
-    // The routes as handed in, kept because lanes cannot be resolved until every route is known.
+    // Kept because lanes cannot be resolved until every route is known.
     private readonly List<int> routeSlots = new();
     private readonly List<List<Vector3>> routeCells = new();
     private readonly Stack<List<Vector3>> cellPool = new();
 
-    // Three views of who is where, narrowing as they go. Every route using a step; every route
-    // touching a cell on an axis; and only those that end up holding a lane there, which is what
-    // the contention checks read so a mere touch cannot pin somebody's lane.
+    // Narrowing views: every route using a step; every route touching a cell on an axis; and only lane holders, which the contention checks read.
     private readonly Dictionary<LaneKey, List<int>> edges = new();
     private readonly Dictionary<LaneKey, List<int>> cellUsers = new();
     private readonly Dictionary<LaneKey, List<int>> laneHolders = new();
     private readonly Stack<List<int>> slotListPool = new();
 
-    // Cells a corner overruns into. They need sharing out even though no step is shared there.
+    // Cells a corner overruns into; they need sharing out even though no step is shared there.
     private readonly HashSet<LaneKey> forcedCells = new();
 
     private readonly Dictionary<LaneKey, List<Occupant>> occupants = new();
@@ -144,12 +132,7 @@ public sealed class RouteLaneMap
         needsRebuild = false;
     }
 
-    /// <summary>
-    /// Takes a copy of a drawn route. Lanes are resolved lazily once every route is known, because
-    /// whether a route's entry or exit constrains its lane depends on who else is beside it there.
-    /// Plans of fewer than two cells describe a unit holding position, which draws nothing and so
-    /// must not push anyone aside.
-    /// </summary>
+    // Lanes resolve lazily once every route is known. Plans under two cells hold position and push no one aside.
     public void AddRoute(int rosterSlot, IReadOnlyList<Vector3> cells)
     {
         if (cells == null || cells.Count < 2)
@@ -165,20 +148,14 @@ public sealed class RouteLaneMap
         needsRebuild = true;
     }
 
-    /// <summary>
-    /// Resolves every lane in four stages, each needing the one before it settled: record who is
-    /// where, place the genuinely shared steps, find the corners that overrun into cells nobody
-    /// shares, then fold routes covering disjoint stretches onto a common lane.
-    /// </summary>
+    // Four ordered stages: record occupancy, place shared steps, find corner overruns, fold disjoint routes onto shared lanes.
     private void Rebuild()
     {
         needsRebuild = false;
         ReleaseOccupants();
         ReleaseCellLists();
 
-        // Sharing is mostly a property of the step between two cells rather than of a cell. Two
-        // runs that merely meet at one cell and then both leave on the other axis cover disjoint
-        // stretches of the corridor, so neither has to give way for a pass that never happens.
+        // Sharing is a property of the step between cells; runs that only meet at one cell cover disjoint stretches.
         for (int r = 0; r < routeCells.Count; r++)
         {
             List<Vector3> cells = routeCells[r];
@@ -191,17 +168,14 @@ public sealed class RouteLaneMap
             }
         }
 
-        // Placing the shared steps on their own settles every lane a corner could be displaced
-        // into, which the overrun tests below need before they can tell a real overlap from two
-        // corners that clear each other.
+        // Shared steps first: the overrun tests need those lanes settled.
         RegisterSteps(false);
         FindOverrunCells();
 
         ReleaseOccupants();
         RegisterSteps(true);
 
-        // With every lane settled one per route, the corner overruns are known, so extents can be
-        // measured and routes covering disjoint stretches folded onto a shared lane.
+        // Overruns are now known, so extents can be measured and disjoint routes folded together.
         CacheRunExtents();
         AssignLanes(false);
     }
@@ -219,8 +193,7 @@ public sealed class RouteLaneMap
 
                 int axis = PlanPathStyle.GetAxis(cells[i], cells[i + 1]);
 
-                // A run pushed backward into the cell it starts from, or carried past the cell it
-                // ends in, reaches into ground it holds no lane for.
+                // A run pushed back into its start cell, or carried past its end cell, reaches ground it holds no lane for.
                 if (NeedsRoomAtRunStart(cells, i, routeSlots[r]))
                     forcedCells.Add(GetCellKey(cells[i], axis));
 
@@ -276,9 +249,7 @@ public sealed class RouteLaneMap
                 int axis = PlanPathStyle.GetAxis(cells[i], cells[i + 1]);
                 int sign = PlanPathStyle.GetDirectionSign(cells[i], cells[i + 1]);
 
-                // Joining or leaving only pins a lane where somebody else is actually alongside at
-                // that cell. An uncontested end can cross the corridor freely, and letting it vote
-                // would override a route whose preference is genuinely contested.
+                // Joining or leaving only pins a lane where someone else is alongside at that cell.
                 int runStart = PlanPathStyle.GetRunStartIndex(cells, i);
                 int runEnd = PlanPathStyle.GetRunEndIndex(cells, i);
                 int entryBias = IsContested(cells[runStart], axis, rosterSlot)
@@ -307,8 +278,7 @@ public sealed class RouteLaneMap
         if (!applyForcedCells)
             return false;
 
-        // Once a cell has to be shared out, everyone passing through it on that axis needs a lane,
-        // otherwise there is nobody to order the overrunning route against.
+        // Once a cell is shared out, every route through it on that axis needs a lane to order the overrun against.
         int axis = PlanPathStyle.GetAxis(cells[stepIndex], cells[stepIndex + 1]);
         return forcedCells.Contains(GetCellKey(cells[stepIndex], axis))
             || forcedCells.Contains(GetCellKey(cells[stepIndex + 1], axis));
@@ -344,7 +314,7 @@ public sealed class RouteLaneMap
         return new LaneKey(GridSystem.ConvertToGridCoords(cell), axis);
     }
 
-    /// <summary>Identifies a step by its lower cell along the axis, so both directions agree.</summary>
+    // Keyed by the lower cell along the axis, so both directions agree.
     private static LaneKey GetEdgeKey(Vector3 from, Vector3 to)
     {
         int axis = PlanPathStyle.GetAxis(from, to);
@@ -373,12 +343,7 @@ public sealed class RouteLaneMap
         return edges.TryGetValue(GetEdgeKey(from, to), out List<int> slots) && slots.Count > 1;
     }
 
-    /// <summary>
-    /// A run that begins at a cell is pushed back into it by its own turn, because the corner sits
-    /// at the incoming lane's offset. Two runs leaving one cell in opposite directions therefore do
-    /// overlap around it even though they share no step, and must still make room. Runs that only
-    /// converge on a cell are pulled back instead, so those are left alone.
-    /// </summary>
+    // A turn pushes a run back into its start cell, so runs leaving one cell in opposite directions overlap there and must make room; converging runs are pulled back and need none.
     private bool NeedsRoomAtRunStart(List<Vector3> cells, int stepIndex, int rosterSlot)
     {
         if (stepIndex == 0 || stepIndex != PlanPathStyle.GetRunStartIndex(cells, stepIndex))
@@ -388,9 +353,7 @@ public sealed class RouteLaneMap
         if (!HasOtherUser(cells[stepIndex], axis, rosterSlot))
             return false;
 
-        // Only a corner pushed backward reaches into the cell far enough to meet a run leaving the
-        // other way. A corner that pulls forward has already cleared it, and forcing room there
-        // would kick the route sideways for one cell and straight back again.
+        // Only a backward-pushed corner reaches far enough; forcing room for a forward one would jog the route sideways for one cell.
         int incomingAxis = PlanPathStyle.GetAxis(cells[stepIndex - 1], cells[stepIndex]);
         float incoming = GetPlacementCore(rosterSlot, cells[stepIndex], incomingAxis).Offset;
         return PlanPathStyle.GetRunStartShift(cells, stepIndex, incoming) < -1e-4f;
@@ -406,10 +369,7 @@ public sealed class RouteLaneMap
             if (slots[i] == rosterSlot)
                 continue;
 
-            // A route that finishes on this cell has no line carrying on past it, so moving by it
-            // is a touch rather than a crossing. Letting it pin a lane here would force whoever is
-            // joining to honour an entry side it does not actually need, and then cut across
-            // somebody real on the way out.
+            // A route ending here has no line past this cell, so it must not pin a lane.
             if (IsRouteEndCell(slots[i], cell))
                 continue;
 
@@ -487,11 +447,7 @@ public sealed class RouteLaneMap
             slots.Insert(~index, occupant);
     }
 
-    /// <summary>
-    /// Lane position for a slot in one cell on one axis. Units travelling against the reference
-    /// direction read the slot order backwards, so each keeps to its own side of the corridor
-    /// exactly as its travel-relative lane offset expects.
-    /// </summary>
+    // Routes travelling against the reference direction read the slot order backwards, so each keeps its own side.
     public bool TryGetLane(
         int rosterSlot,
         Vector3 cell,
@@ -539,14 +495,7 @@ public sealed class RouteLaneMap
         return true;
     }
 
-    /// <summary>
-    /// Hands out lane numbers within each cell. Routes only need separate lanes where they actually
-    /// cover the same stretch of the corridor, so the two arms of a T junction can share one and a
-    /// junction takes two lanes rather than three. The safe test is geometric — do their drawn
-    /// extents along this axis overlap — because the structural shortcuts do not hold: two routes
-    /// sharing no step here may still be forced together by a corner overrun, and two routes that
-    /// both merely terminate here may be running the entire corridor side by side.
-    /// </summary>
+    // Lanes are shared unless drawn extents along this axis overlap; structural shortcuts fail because corner overruns and terminating routes can still collide.
     private void AssignLanes(bool oneLaneEach)
     {
         foreach (KeyValuePair<LaneKey, List<Occupant>> entry in occupants)
@@ -585,8 +534,7 @@ public sealed class RouteLaneMap
         if (oneLaneEach || spans == null || first >= spans.Count || second >= spans.Count)
             return true;
 
-        // A cell only reaches this set because a corner overruns into it, which is exactly where
-        // the extents cannot be trusted to tell the whole story.
+        // Only corner overruns reach this set, where extents are not trustworthy.
         if (forcedCells.Contains(key))
             return true;
 
@@ -595,11 +543,7 @@ public sealed class RouteLaneMap
         return Mathf.Min(a.y, b.y) - Mathf.Max(a.x, b.x) > ExtentTouchTolerance;
     }
 
-    /// <summary>
-    /// Records how far along the axis each route's run actually reaches at every cell, corner
-    /// overruns included, using the one-lane-each offsets so the numbers are settled before the
-    /// relaxed pass reads them.
-    /// </summary>
+    // Uses the one-lane-each offsets so extents, corner overruns included, are settled before the relaxed pass.
     private void CacheRunExtents()
     {
         foreach (KeyValuePair<LaneKey, List<Vector2>> entry in runExtents)
@@ -650,11 +594,7 @@ public sealed class RouteLaneMap
         return new Vector2(float.MinValue, float.MaxValue);
     }
 
-    /// <summary>
-    /// Where one end of a run actually sits along its own axis. A turn puts the corner at the
-    /// offset of the corridor it joins, and that offset lies along this axis, so the run can reach
-    /// past the cell it turns in.
-    /// </summary>
+    // A turn places the corner at the joining corridor's offset along this axis, so the run can reach past its turn cell.
     private float GetRunEdgeCoordinate(
         List<Vector3> cells,
         int cellIndex,
@@ -682,13 +622,13 @@ public sealed class RouteLaneMap
             + (axis == PlanPathStyle.AxisX ? perpendicular.x : perpendicular.z) * offset;
     }
 
-    /// <summary>Sideways shift for a slot on one axis; zero when it has that corridor to itself.</summary>
+    // Zero when the slot has that corridor to itself.
     public float GetLaneOffset(int rosterSlot, Vector3 cell, int axis)
     {
         return GetPlacement(rosterSlot, cell, axis).Offset;
     }
 
-    /// <summary>Lane offset plus how many routes share that cell, which decides where a lane change sits.</summary>
+    // Includes how many routes share the cell, which decides where a lane change sits.
     public LanePlacement GetPlacement(int rosterSlot, Vector3 cell, int axis)
     {
         if (needsRebuild)

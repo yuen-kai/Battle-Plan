@@ -32,13 +32,10 @@ public class TutorialSandboxEditModeTests
     {
         UnitData unit = LoadTutorialUnit();
 
-        // Roster indices are a serialized contract, so a catalog reorder must fail here rather
-        // than silently hand the tutorial a different character.
+        // Roster indices are a serialized contract; a catalog reorder must fail here.
         Assert.That(unit.unitName, Is.EqualTo("Soldier"));
 
-        // The dodge lesson is taught from both sides with this one ability: the student watches the
-        // opponent step clear of their throw, then answers the same telegraph. An ability with no
-        // response range never opens a dodge window at all, which would delete half the script.
+        // Without a response range the tutorial's dodge lesson never opens a dodge window.
         Assert.That(
             unit.responseRange,
             Is.GreaterThan(0f),

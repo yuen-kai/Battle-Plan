@@ -10,10 +10,7 @@ public partial class PlanMovement
         ribbon?.Clear();
     }
 
-    /// <summary>
-    /// Roster slot drives both a unit's route colour and its lane, so a route stays tied to the
-    /// same unit card all match. Falls back to team ordering if identity has not replicated yet.
-    /// </summary>
+    // Falls back to team ordering if identity has not replicated yet.
     private int GetRosterSlot(GameObject unit)
     {
         Unit identity = unit != null ? unit.GetComponent<Unit>() : null;
@@ -21,11 +18,7 @@ public partial class PlanMovement
         return slot >= 0 ? slot : Mathf.Max(0, teamCharacters.IndexOf(unit));
     }
 
-    /// <summary>
-    /// Which route identity a unit draws under: its roster slot, except that the sandbox plans two
-    /// crews at once and their slots would otherwise collide. Colliding identities would put two
-    /// units' routes in one lane, drawn on top of each other.
-    /// </summary>
+    // The sandbox plans two crews at once, so roster slots alone would collide.
     private int GetRouteIdentity(GameObject unit)
     {
         int slot = GetRosterSlot(unit);
@@ -51,20 +44,12 @@ public partial class PlanMovement
         return ribbon;
     }
 
-    /// <summary>
-    /// Redraws after <see cref="PathSelection"/> extends or trims the selected route. Editing one
-    /// route changes which cells are shared, so every route is rebuilt rather than just this one.
-    /// </summary>
+    // Editing one route changes which cells are shared, so every route is rebuilt.
     public void NotifyCurrentRouteChanged()
     {
         RefreshAllRibbons();
     }
 
-    /// <summary>
-    /// Repaints every route so the unit being edited reads bright and full width while the rest
-    /// stay dimmed but legible, and each route holds the centre of its cells except where it has
-    /// to share them.
-    /// </summary>
     private void RefreshAllRibbons()
     {
         currentRibbon = selectedUnit != null ? EnsureRibbon(selectedUnit) : null;
@@ -105,7 +90,6 @@ public partial class PlanMovement
             ribbon.SetRoute(plan.Item2, laneMap);
     }
 
-    /// <summary>Lets the replay borrow the board without the live orders showing through it.</summary>
     public void SetPlanningVisualsHidden(bool hidden)
     {
         if (planVisualsFolder != null)

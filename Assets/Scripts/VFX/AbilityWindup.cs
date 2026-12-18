@@ -2,30 +2,12 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Anticipation: the beat before an ability lands, where the board tells you it is coming and the
-/// caster visibly commits to it.
-/// <para>
-/// This is the frame a player should be able to read and brace against. It carries two jobs at
-/// once — mark the ground that is about to be dangerous, and show the caster loading the action —
-/// and it has to do both without ever being mistaken for the impact itself.
-/// </para>
-/// <para>Purely local and visual. Call on every peer; never gate gameplay on it.</para>
-/// </summary>
+// Purely local and visual. Call on every peer; never gate gameplay on it.
 public static class AbilityWindup
 {
     static readonly Dictionary<Transform, AbilityWindupRunner> RunningByCaster = new();
 
-    /// <summary>
-    /// Plays the wind-up for an ability that will resolve at <paramref name="target"/> in
-    /// <paramref name="seconds"/>.
-    /// </summary>
-    /// <param name="caster">The unit committing to the ability; may be null for casterless FX.</param>
-    /// <param name="target">World position the ability will resolve at.</param>
-    /// <param name="color">Owning team's colour, already viewer-relative.</param>
-    /// <param name="seconds">How long until impact. The whole wind-up must complete inside this.</param>
-    /// <param name="shape">How the danger area should be marked.</param>
-    /// <param name="radius">World-space radius of the danger area, for Disc and Point.</param>
+    // caster may be null; color is already viewer-relative; the whole wind-up completes inside seconds.
     public static void Play(
         Transform caster,
         Vector3 target,
@@ -35,7 +17,6 @@ public static class AbilityWindup
         float radius = 2.5f
     )
     {
-        // Below this the countdown cannot be read, and a one-frame telegraph reads as a glitch.
         if (seconds < 0.12f)
             return;
 
@@ -48,7 +29,6 @@ public static class AbilityWindup
         runner.Begin(caster, target, color, seconds, shape, Mathf.Max(0.6f, radius));
     }
 
-    /// <summary>Cancels any wind-up still running for <paramref name="caster"/>.</summary>
     public static void Cancel(Transform caster)
     {
         if (caster == null)
@@ -69,11 +49,6 @@ public static class AbilityWindup
     }
 }
 
-/// <summary>
-/// Drives one wind-up: the hazard plate whose cells arm one at a time, the countdown ring that
-/// closes on the target, and the caster's load and release. Spawned and owned by
-/// <see cref="AbilityWindup"/>.
-/// </summary>
 class AbilityWindupRunner : MonoBehaviour
 {
     static readonly int TintMulId = Shader.PropertyToID("_TintMul");
@@ -124,59 +99,37 @@ class AbilityWindupRunner : MonoBehaviour
     // Above the fog overlay tiles at y = 0.05 and below the shockwaves at y = 0.08.
     const float PlateHeight = 0.056f;
 
-    // The board floor sits near luminance 180 with almost no hue, so the danger area is carved out
-    // of it by multiplying down into a saturated amber rather than by adding light to it. These are
-    // linear multipliers against the floor; they land the plate around luminance 113 falling to 98,
-    // at saturation 0.49 rising to 0.65, with the floor's own tile seams still reading through.
+    // Linear multipliers against the floor.
     static readonly Vector4 OpeningTint = new(0.66f, 0.26f, 0.075f, 0f);
     static readonly Vector4 LoadedTint = new(0.58f, 0.22f, 0.055f, 0f);
     const float BullseyeMultiply = 0.66f;
 
-    // The ring and the chevrons are cut with the same multiply, one step deeper than the tint, so
-    // both stay amber material rather than turning into grey haze. On clean floor this lands near
-    // luminance 85 at saturation 0.62; eased back over the plate it lands near 79 and keeps its hue
-    // instead of bottoming out into black.
     static readonly Vector4 MarkMultiply = new(0.25f, 0.108f, 0.027f, 0f);
     const float MarkOverTint = 0.72f;
 
-    // A count, not a fade. Cells switch on one at a time across the whole wind-up, so the plate is
-    // a third of its final size a third of the way in and the last square lands just before the
-    // ability does. The ladder tightens as it runs: a count whose last step falls two hundred
-    // milliseconds short of the event stops counting to anything.
     const float ArmFirst = 0.04f;
     const float ArmLast = 0.927f;
     const float ArmCurve = 1.15f;
     const float ArmFlashSeconds = 0.055f;
 
-    // Only breaks ties between cells the caster stands equidistant from. Skewed off the lateral
-    // axis so cells mirrored through the caster cannot arm on the same frame either.
+    // Only breaks ties between equidistant cells; skewed so mirrored cells never arm on the same frame.
     const float OrderBias = 0.13f;
     const float OrderSkew = 0.35f;
 
-    // A hard hairline, five or six pixels at the board camera. The countdown earns its contrast
-    // from being dark and crisp, not from being wide: a wide soft trough on this floor is worth
-    // twenty luminance levels, a hard thin one is worth ninety.
     const float RingBandWidth = 0.1f;
     const float RingStartCells = 2.2f;
     const float RingWobble = 0.014f;
 
-    // The collapsed ring has to clear the silhouette of whatever is standing on the target cell,
-    // or the one frame the whole countdown exists for lands behind a unit.
     const float CollapseThickness = 2.6f;
     const float CollapseSnapThickness = 3.4f;
     const float RingCoreGain = 2.6f;
     const float RingCoreFraction = 0.8f;
 
-    // Chevrons sit on the threatened tiles, one per armed cell, pointing the way the danger is
-    // spreading. Roughly a tenth of a cell of ink each, so a full nine-cell plate carries about one
-    // whole cell of them.
     const float ChevronReach = 0.45f;
     const float ChevronHalf = 0.9f;
     const float ChevronWidth = 0.21f;
 
-    // Resolved on first use, not in a field initializer: the first Play call reaches these from
-    // inside AddComponent, and Unity refuses to report the active colour space during a
-    // MonoBehaviour constructor.
+    // Resolved lazily: the first Play call reaches these inside AddComponent, where Unity refuses to report the active colour space.
     static Color? alarmInk;
     static Color? keyInk;
     static Color? seamInk;
@@ -186,97 +139,56 @@ class AbilityWindupRunner : MonoBehaviour
     static Color KeyInk => keyInk ??= Srgb(0.094f, 0.047f, 0.024f);
     static Color SeamInk => seamInk ??= Srgb(0.588f, 0.235f, 0.071f);
 
-    // Redder than the alarm so that driving it into bloom clips one channel and leaves the others
-    // room. An amber core scaled far enough to bloom bleaches to cream; this one stays orange.
     static Color RingCoreInk => ringCoreInk ??= Srgb(1f, 0.36f, 0.02f);
 
-    // The charge's palette: one turquoise hue at five values, linear rgb, handed to the shader
-    // unconverted the way the shockwave's crest is.
-    //
-    // Warm was not available to it. A pixel whose red channel has clipped reaches luminance
-    // 255 * (0.2126 + 0.7874 * (1 - s) + 0.0119 * h * s) at hue h and saturation s, so at
-    // saturation 0.45 it does not clear luminance 200 until hue 26 and at saturation 0.6 not until
-    // hue 37: every warm colour that is both bright and saturated sits inside twenty degrees of the
-    // amber this same wind-up is burning into the floor, which is exactly the collision to be
-    // avoided. Near hue 165 the same saturation reaches luminance 220, and 165 is far enough off
-    // the 185-195 arc the death blast answers a cool caller in for the two never to be confused.
+    // Linear rgb, passed to the shader unconverted.
     static readonly Vector4 ChargeLit = new(0.9f, 3f, 1.78f, 1f);
     static readonly Vector4 ChargeHot = new(1.152f, 3.84f, 2.28f, 1f);
     static readonly Vector4 ChargeDeep = new(0.522f, 1.74f, 1.032f, 1f);
 
-    // The gather is the same colour as matter rather than as light: its lit faces sit just under
-    // the orb's and its unlit faces sit far under the board, so every blade has a silhouette on a
-    // floor at luminance 182 without spending the hue that makes it read as a charge.
     static readonly Vector4 BladeLit = new(0.738f, 2.46f, 1.46f, 1f);
     static readonly Vector4 BladeHot = new(1.098f, 3.66f, 2.17f, 1f);
     static readonly Vector4 BladeDeep = new(0.144f, 0.48f, 0.285f, 1f);
 
-    // Written past the point where all three channels resolve to 255 so it lands dead flat, and
-    // held to about a tenth of the orb for it: this tonemapper trades hue for every channel driven
-    // past the clip point, so white is a glint inside the colour and never a mass of its own.
     static readonly Vector4 ChargeGlint = new(3.2f, 3.5f, 3.4f, 1f);
     static readonly Vector4 ChargeKeyline = new(0.008f, 0.017f, 0.014f, 1f);
 
-    // Hard geometry, in world units. At the board camera these are roughly 9, 4 and 2 pixels.
+    // World units.
     const float BorderWidth = 0.15f;
     const float KeyWidth = 0.06f;
     const float SeamHalfWidth = 0.03f;
     const float BullseyeWidth = 0.1f;
 
-    // Nothing may keep warning about an event that has already happened.
     const float CutSeconds = 0.055f;
 
-    // The pull-back runs the whole wind-up on a square ease-in, so the caster is already travelling
-    // in the first frame and is at its fastest on the frame the ability fires. A window at the end
-    // is an ease-*out* into the trigger: it parks the caster for the last two hundred milliseconds,
-    // which is the one moment it must not be still.
     const float PullBackCells = 0.58f;
     const float LoadLean = 18f;
     const float LoadSpread = 1.15f;
     const float LoadFlatten = 0.87f;
     const float LoadSink = 0.06f;
 
-    // Travel and shape are on separate clocks. Half a degree of lean per frame is invisible, so the
-    // gather lands most of its crouch early and then keeps deepening; the travel stays accelerating
-    // underneath it.
     const float GatherSnap = 0.45f;
     const float GatherFirst = 0.06f;
     const float GatherSet = 0.26f;
 
-    // Held tension. Sampled at thirty hertz an eleven-hertz shiver aliases into a different phase
-    // every frame, which is what keeps two neighbouring frames from ever being identical.
     const float TrembleReach = 0.05f;
     const float TrembleRate = 70f;
 
-    // The body warms through the whole wind-up even while the pose is still. Colour is the one
-    // anticipation cue that costs no travel, and the caster stands too near the frame edge to
-    // spend travel on anything but the load itself.
     const float BodyWarmth = 0.65f;
 
-    // A quarter of a cell, standing just past the barrel. The caster's own silhouette measures
-    // about eighty-five pixels square at the board camera, and anything carried on the unit much
-    // larger than a third of that stops being something the unit is holding and becomes something
-    // covering the unit — its outline, its rifle, its facing and its health bar with it.
     const float OrbCells = 0.25f;
     const float OrbClearance = 0.3f;
     const float OrbDepthLift = 0.22f;
-    // Two or three pixels at the board camera. Thinner than that and bloom eats the orb's own
-    // outline on the way out and it stops being an object the caster is holding.
     const float OrbKeyWidth = 0.13f;
     const float MuzzleForwardFallback = 1.15f;
     const float MuzzleHeightFallback = 1.02f;
 
-    // The orb lights early because it is what identifies the charge, but it is a fifth of the
-    // charge's area and never more: it reaches full size on the same beat as everything else.
     const float OrbSeed = 0.45f;
     const float OrbIgnite = 0.06f;
     const float OrbAlight = 0.2f;
     const float OrbFull = 0.97f;
     const float OrbGrowCurve = 0.55f;
 
-    // The gather is a count, not a ramp. Five fine blades are in by a third of the way through and
-    // the dominant one lands in the last breath, so the charge multiplies between panels rather
-    // than holding one silhouette on a size curve — a shape that only grows is a state icon.
     const float GatherForward = 0.45f;
     const float GatherFarCells = 0.87f;
     const float GatherNearCells = 0.53f;
@@ -289,15 +201,9 @@ class AbilityWindupRunner : MonoBehaviour
     const float BladeKeyWidth = 0.13f;
     const float BladeDriftRate = 2.3f;
 
-    // Full size arrives inside the last hundred and fifty milliseconds, which is the only stretch
-    // of a wind-up a player is braced for.
     const float SurgeSeconds = 0.15f;
     const float SurgeGain = 0.18f;
 
-    // One dominant blade, three mid, five small, four fine, on angles and radii that do not repeat
-    // and arriving smallest first. The arc is open across the front, so nothing ever crosses the
-    // rifle, the muzzle or the orb, and its near radius clears the caster's silhouette by a third
-    // of a cell however far the pull-back has carried it.
     static readonly float[] BladeCells =
         { 0.5f, 0.42f, 0.39f, 0.37f, 0.33f, 0.31f, 0.3f, 0.28f, 0.26f, 0.24f, 0.22f, 0.2f, 0.16f };
     static readonly float[] BladeArrive =
@@ -312,16 +218,13 @@ class AbilityWindupRunner : MonoBehaviour
     static readonly float[] BladeDriftDegrees =
         { 2.4f, -3.1f, 1.8f, -2.2f, 3.4f, -1.5f, 2.7f, -3.6f, 1.9f, -2.8f, 3.2f, -1.7f, 2.1f };
 
-    // Alternating sides of the gather plane, so two transparent quads at the same distance never
-    // swap order between frames.
+    // Alternating sides of the gather plane so transparent quads at equal distance never swap sort order.
     static readonly float[] BladeDepth =
     {
         0.03f, -0.03f, 0.05f, -0.05f, 0.02f, -0.02f, 0.04f, -0.04f, 0.06f, -0.06f, 0.01f, -0.01f,
         0.07f,
     };
 
-    // The shot takes the charge with it: the orb stretches down the line of fire and the gather is
-    // eaten head-first, both gone on the plate's own beat.
     const float DischargeStretch = 2.8f;
     const float DischargeFlatten = 1.25f;
     const float DischargeTravelCells = 0.34f;
@@ -338,8 +241,7 @@ class AbilityWindupRunner : MonoBehaviour
     const float SettleSeconds = 0.42f;
     const float ReleaseFlashSeconds = 0.16f;
 
-    // Multipliers on the caster's own albedo: loading sinks the body toward a warm silhouette, the
-    // release is the only beat where it brightens.
+    // Multipliers on the caster's own albedo.
     static readonly Color LoadInk = new(0.6f, 0.47f, 0.4f, 1f);
     static readonly Color DriveInk = new(2f, 1.15f, 0.42f, 1f);
 
@@ -462,8 +364,6 @@ class AbilityWindupRunner : MonoBehaviour
             yield return null;
         }
 
-        // The fire frame. The countdown lands dead centre while the plate is still down, so the
-        // mark resolves onto a point instead of dissolving.
         UpdateMark(1f, duration);
         UpdateCasterLoad(duration);
         yield return null;
@@ -525,8 +425,7 @@ class AbilityWindupRunner : MonoBehaviour
             );
         }
 
-        // A live cell's centre is at most `radius` from the segment, and the cell itself reaches
-        // half a cell further than its centre.
+        // A live cell's centre is at most radius from the segment, and the cell reaches half a cell further.
         Vector2 low = Vector2.Min(segmentEnd, Vector2.zero) - Vector2.one * radius;
         Vector2 high = Vector2.Max(segmentEnd, Vector2.zero) + Vector2.one * radius;
         float plateHalfExtent =
@@ -552,8 +451,6 @@ class AbilityWindupRunner : MonoBehaviour
         );
 
         ringFillRadius = cell * 0.5f;
-        // Wide enough to start outside whatever it is counting down on, but a long lane must not
-        // drag the hoop out to the horizon.
         ringStartRadius = Mathf.Clamp(plateOuterRadius, RingStartCells * cell, 4f * cell);
         float quadHalf =
             Mathf.Max(plateHalfExtent + BorderWidth + KeyWidth, ringStartRadius + 0.9f) + 0.2f;
@@ -590,7 +487,6 @@ class AbilityWindupRunner : MonoBehaviour
         plateMaterial.SetColor(EdgeColorId, AlarmInk);
         plateMaterial.SetColor(SeamColorId, SeamInk);
         plateMaterial.SetColor(RingColorId, AbilityJuice.Hot(RingCoreInk, RingCoreGain));
-        // Danger reads as danger whoever cast it, so only the near-black keyline carries ownership.
         plateMaterial.SetColor(KeyColorId, Color.Lerp(KeyInk, teamColor * 0.16f, 0.35f));
         plateMaterial.SetFloat(BorderWidthId, BorderWidth);
         plateMaterial.SetFloat(KeyWidthId, KeyWidth);
@@ -614,13 +510,7 @@ class AbilityWindupRunner : MonoBehaviour
         UpdateMark(0f, 0f);
     }
 
-    /// <summary>
-    /// Enumerates the cells this wind-up will cover and puts them in countdown order, nearest the
-    /// caster first, then hands each one the moment it arms. The shader recomputes the same order
-    /// per fragment, so the two have to agree — which is why the reveal front is parked halfway
-    /// between neighbouring cells rather than exactly on one.
-    /// </summary>
-    /// <returns>Distance from the target to the outermost corner of the covered area.</returns>
+    // Must match the shader's per-fragment ordering. Returns the distance from the target to the covered area's outermost corner.
     float BuildCount(
         float cell,
         Vector2 cellOffset,
@@ -659,9 +549,6 @@ class AbilityWindupRunner : MonoBehaviour
                 continue;
             }
 
-            // Evenly spaced steps leave the last one landing well before the event. Tightening the
-            // ladder keeps the opening cadence readable and still lands the final square inside the
-            // last tenth of a second.
             float step = i / (float)(cellOrders.Length - 1);
             cellArmProgress[i] =
                 Mathf.Lerp(ArmFirst, ArmLast, 1f - Mathf.Pow(1f - step, ArmCurve));
@@ -670,7 +557,7 @@ class AbilityWindupRunner : MonoBehaviour
         return outerRadius;
     }
 
-    /// <summary>Mirrors the shader's danger test: distance from a point to the danger segment.</summary>
+    // Mirrors the shader's danger test.
     static float SegmentDistance(Vector2 point, Vector2 segmentStart)
     {
         Vector2 run = -segmentStart;
@@ -697,10 +584,6 @@ class AbilityWindupRunner : MonoBehaviour
         ApplyRing(progress);
     }
 
-    /// <summary>
-    /// Walks the reveal front through the cell order. Only the cell that armed most recently
-    /// carries the flash, and it is always the highest ordered live one.
-    /// </summary>
     void ApplyCount(float progress, float elapsed)
     {
         if (cellOrders == null || cellOrders.Length == 0)
@@ -733,19 +616,11 @@ class AbilityWindupRunner : MonoBehaviour
         plateMaterial.SetFloat(ArmFlashId, Mathf.Clamp01(flash));
     }
 
-    /// <summary>
-    /// The hoop reaches the impact point on the exact frame the ability fires, and spends the last
-    /// fifth of the wind-up covering a third of its travel. It is dark amber material the whole way
-    /// in and only becomes light once its radius has run out.
-    /// </summary>
     void ApplyRing(float progress)
     {
         float cell = Mathf.Max(0.1f, GameLoop.cellSize);
         float ringRadius = ringStartRadius * (1f - progress * progress);
 
-        // The band holds its hairline width until the radius is all but gone. A hoop that fattens
-        // as it closes spends its last hundred milliseconds as a soft filled disc, which is the one
-        // stretch where the countdown has to be at its hardest.
         float collapse = Mathf.InverseLerp(ringFillRadius * 0.3f, 0f, ringRadius);
         plateMaterial.SetFloat(RingRadiusId, ringRadius);
         plateMaterial.SetFloat(
@@ -754,29 +629,18 @@ class AbilityWindupRunner : MonoBehaviour
         );
         plateMaterial.SetFloat(RingAlphaId, 1f);
 
-        // Over bare floor the cut is already deep. Over the plate it is eased back so the mark
-        // keeps the plate's hue, and that easing is what turns the closing hoop into a smudge — so
-        // it is walked off as the radius drops rather than held to the end.
         float close = Mathf.InverseLerp(cell * 1.5f, cell * 0.5f, ringRadius);
         plateMaterial.SetFloat(RingOnTintId, Mathf.Lerp(MarkOverTint, 1f, close));
 
-        // Held off to the last few frames: the hoop has to still be dark material while it is
-        // still travelling, or it reads as having vanished before the event it was counting to.
         plateMaterial.SetFloat(RingHotId, collapse * collapse * collapse);
     }
 
-    /// <summary>
-    /// The whole mark leaves on one beat, as the collapsed ring snapping out. Anything that
-    /// lingers, and above all anything that shows the alarm colour again, warns about a danger
-    /// that has already resolved.
-    /// </summary>
     void UpdateCut(float cut)
     {
         if (plateMaterial == null)
             return;
 
-        // Negative widths, not zero: at zero a hairline of border and keyline survives on the cell
-        // edges themselves, which is exactly the residue this cut exists to remove.
+        // Negative widths: at zero a hairline of border and keyline survives on the cell edges.
         plateMaterial.SetFloat(TintStrengthId, 0f);
         plateMaterial.SetFloat(BorderWidthId, -1f);
         plateMaterial.SetFloat(KeyWidthId, -1f);
@@ -788,7 +652,6 @@ class AbilityWindupRunner : MonoBehaviour
             Mathf.Lerp(CollapseThickness, CollapseSnapThickness, cut)
         );
         plateMaterial.SetFloat(RingAlphaId, 1f - cut * cut);
-        // Fully hot: nothing dark may outlive the event, so the exit beat is light, not material.
         plateMaterial.SetFloat(RingHotId, 1f);
         plateMaterial.SetFloat(RingHotFracId, 1f);
         plateMaterial.SetColor(
@@ -842,8 +705,7 @@ class AbilityWindupRunner : MonoBehaviour
         bodyRenderers = renderers.ToArray();
         bodyProperties = new MaterialPropertyBlock();
 
-        // The load multiplies the unit's own albedo, so the shared team material's tint has to be
-        // read up front rather than replaced.
+        // The load multiplies the albedo, so the shared team material's tint is read up front rather than replaced.
         bodyAlbedo = new Color[bodyRenderers.Length];
         for (int i = 0; i < bodyRenderers.Length; i++)
         {
@@ -855,10 +717,7 @@ class AbilityWindupRunner : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// The networked root's transform is off limits, so anticipation is driven on the model
-    /// children only — and never on the health bar, vision cone or team pucks that share the root.
-    /// </summary>
+    // The networked root's transform is off limits, so only model children are posed, never the health bar, vision cone or pucks on the root.
     static bool IsBodyPart(Transform child)
     {
         if (child.GetComponentInChildren<Canvas>(true) != null)
@@ -881,12 +740,6 @@ class AbilityWindupRunner : MonoBehaviour
             || child.GetComponentInChildren<SkinnedMeshRenderer>(true) != null;
     }
 
-    /// <summary>
-    /// The caster loads across the whole wind-up on two clocks: a squared ease-in for the travel,
-    /// so it is already moving in the opening frame and is at its fastest on the frame the ability
-    /// fires, and a faster curve for the crouch, because a pose has to be legibly loaded long
-    /// before a pull-back this slow has gone anywhere.
-    /// </summary>
     void UpdateCasterLoad(float elapsed)
     {
         float progress = duration > 0.0001f ? Mathf.Clamp01(elapsed / duration) : 1f;
@@ -922,7 +775,6 @@ class AbilityWindupRunner : MonoBehaviour
             Mathf.Clamp01((sinceFire - PeakSeconds - HoldSeconds) / SettleSeconds)
         );
         float cell = Mathf.Max(0.1f, GameLoop.cellSize);
-        // One counter-bounce so the recovery lands on its feet rather than fading out.
         float bounce = Mathf.Sin(settle * Mathf.PI) * 0.07f;
 
         ApplyPose(
@@ -933,16 +785,13 @@ class AbilityWindupRunner : MonoBehaviour
             Mathf.Lerp(Mathf.Lerp(-LoadSink, StrikeLift, rise), 0f, settle)
         );
 
-        // The hot beat belongs to the release itself. It leaves with the mark; only the pose is
-        // allowed to carry on into the frames after the ability has fired.
         float flash = Mathf.Clamp01(1f - sinceFire / ReleaseFlashSeconds);
         ApplyCasterInk(0f, Mathf.Min(rise * (1f - settle), flash));
     }
 
     void ApplyPose(float reach, float spread, float flatten, float leanDegrees, float lift)
     {
-        // Kept even when there is no body to pose: the charge rides the same offset, so it has to
-        // travel with the caster whether or not the model was resolvable.
+        // Kept without a body: the charge rides the same offset.
         poseReach = reach;
         poseLift = lift;
 
@@ -1045,12 +894,6 @@ class AbilityWindupRunner : MonoBehaviour
 
     // ---------------------------------------------------------------- charge
 
-    /// <summary>
-    /// Builds the charge the caster is loading: a small shaded orb standing off the muzzle and the
-    /// gather of blades converging on it from behind the unit. The orb is a quarter of a cell so
-    /// the caster keeps its outline, its rifle and its health bar; the charge's area lives in the
-    /// gather, which arrives a blade at a time rather than switching on at full size.
-    /// </summary>
     void BuildCharge()
     {
         if (caster == null)
@@ -1080,8 +923,7 @@ class AbilityWindupRunner : MonoBehaviour
         orbMaterial.SetFloat(KeyWidthId, OrbKeyWidth);
         // The quad is turned to face the target, so the lit side is its own local +x.
         orbMaterial.SetVector(LightDirId, new Vector4(1f, 0.3f, 0f, 0f));
-        // Ordering the orb against the gather by distance would let a blade swap in front of it
-        // whenever the caster leans; it is the one thing here allowed to cover another.
+        // A fixed queue: distance sorting would let a blade swap in front of the orb when the caster leans.
         orbMaterial.renderQueue = 3062;
 
         bladeMaterial = new Material(charge);
@@ -1109,11 +951,6 @@ class AbilityWindupRunner : MonoBehaviour
         UpdateCharge(0f, 0f);
     }
 
-    /// <summary>
-    /// Finds where the charge belongs on this caster: just past the tip of whatever it holds out
-    /// front, at that thing's own height. Measured rather than assumed, because the roster's models
-    /// differ and an orb parked inside a rifle is an orb standing where the rifle used to be.
-    /// </summary>
     void ResolveMuzzle()
     {
         muzzleForward = MuzzleForwardFallback;
@@ -1125,8 +962,7 @@ class AbilityWindupRunner : MonoBehaviour
         bool measured = false;
         for (int i = 0; i < bodyRenderers.Length; i++)
         {
-            // Hidden parts still report bounds, and a disabled prop parked at the model's origin
-            // would drag the measurement off the unit entirely.
+            // Hidden parts still report bounds, and a disabled prop at the model origin would skew the measurement.
             if (!IsMeasurable(bodyRenderers[i]))
                 continue;
             if (!measured)
@@ -1192,8 +1028,7 @@ class AbilityWindupRunner : MonoBehaviour
 
         quad.transform.SetParent(chargeRoot, false);
         Renderer quadRenderer = quad.GetComponent<Renderer>();
-        // Shared, not instanced: thirteen blades read from one material and vary through a property
-        // block, so assigning through `material` here would leak thirteen copies of it.
+        // Shared, not instanced: blades vary through a property block, and assigning `material` would leak a copy per blade.
         quadRenderer.sharedMaterial = material;
         quadRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         quadRenderer.receiveShadows = false;
@@ -1201,12 +1036,6 @@ class AbilityWindupRunner : MonoBehaviour
         return quad.transform;
     }
 
-    /// <summary>
-    /// Lights the orb and flies the gather in. The orb reaches only two thirds of its size by the
-    /// time a strip's first panel is cut and the blades arrive on thirteen separate clocks, so the
-    /// charge multiplies between panels instead of holding one silhouette at two scales — and no
-    /// two frames of the wind-up carry the same arrangement.
-    /// </summary>
     void UpdateCharge(float progress, float elapsed)
     {
         if (chargeRoot == null)
@@ -1219,8 +1048,6 @@ class AbilityWindupRunner : MonoBehaviour
         float surge =
             1f + SurgeGain * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SurgeStart, 1f, progress));
 
-        // The surge belongs to the gather. A quarter of a cell is the whole budget the orb has if
-        // the caster is to stay the thing being looked at, and it does not get to overrun it.
         float ignite = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(OrbIgnite, OrbAlight, progress));
         float grow = Mathf.Pow(Mathf.InverseLerp(OrbAlight, OrbFull, progress), OrbGrowCurve);
         float orbSize = OrbCells * cell * ignite * (OrbSeed + (1f - OrbSeed) * grow);
@@ -1263,11 +1090,6 @@ class AbilityWindupRunner : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// The shot takes the charge with it: the orb stretches down the line of fire and the gather is
-    /// eaten head-first, both gone on the plate's own beat. A wind-up cue that outlives the event it
-    /// warned about is worse than no cue at all.
-    /// </summary>
     void UpdateChargeExit(float cut)
     {
         if (chargeRoot == null)
@@ -1277,8 +1099,7 @@ class AbilityWindupRunner : MonoBehaviour
         chargeRoot.SetPositionAndRotation(GatherAnchor(), ChargeRotation());
 
         Vector2 aimScreen = AimOnScreen();
-        // The clock carries on from the wind-up: restarting it would snap every blade back to its
-        // opening bend on the frame the ability fires.
+        // The clock carries on from the wind-up; restarting it would snap every blade back on the fire frame.
         float clock = duration + CutSeconds * cut;
         float leaving = Mathf.InverseLerp(0.45f, 1f, cut);
         float fill = 1f - leaving * leaving;
@@ -1306,8 +1127,6 @@ class AbilityWindupRunner : MonoBehaviour
 
         for (int i = 0; i < bladeQuads.Length; i++)
         {
-            // Shortened from the tail with the head held on the ring. Collapsing the ring instead
-            // would drag the whole gather across the caster it spent the wind-up standing behind.
             PlaceBlade(
                 i,
                 aimDegrees,
@@ -1335,8 +1154,7 @@ class AbilityWindupRunner : MonoBehaviour
         );
         orbQuad.localScale = new Vector3(along, across, 1f);
 
-        // Drifts the silhouette wobble and the internal chords rather than spinning the quad, so
-        // the interior circulates without the glint orbiting with it.
+        // Drifts the shader wobble rather than spinning the quad, so the glint does not orbit.
         if (orbMaterial != null)
             orbMaterial.SetFloat(SeedId, clock * 1.5f);
     }
@@ -1372,8 +1190,7 @@ class AbilityWindupRunner : MonoBehaviour
             Mathf.Sin(radians) * centre,
             BladeDepth[index]
         );
-        // The head is the blade's local +x, so facing it back down its own radius is what makes the
-        // gather read as falling into the orb rather than orbiting the caster.
+        // The head is the blade's local +x.
         float facing = degrees + 180f;
         blade.localRotation = Quaternion.Euler(0f, 0f, facing);
         blade.localScale = new Vector3(length, length * BladeAspect, 1f);
@@ -1382,8 +1199,6 @@ class AbilityWindupRunner : MonoBehaviour
         if (bladeRenderer == null || bladeProperties == null)
             return;
 
-        // Lit mostly by the charge it is falling into, with a share of one board-wide key so the
-        // gather keeps a consistent bright edge instead of every blade being lit down its own axis.
         float facingRadians = facing * Mathf.Deg2Rad;
         float cos = Mathf.Cos(facingRadians);
         float sin = Mathf.Sin(facingRadians);
@@ -1400,7 +1215,6 @@ class AbilityWindupRunner : MonoBehaviour
         bladeRenderer.SetPropertyBlock(bladeProperties);
     }
 
-    /// <summary>Where the target lies on screen, which is the side every lit face turns toward.</summary>
     Vector2 AimOnScreen()
     {
         Vector3 local = Quaternion.Inverse(ChargeRotation()) * aim;
@@ -1450,10 +1264,7 @@ class AbilityWindupRunner : MonoBehaviour
 
     // ---------------------------------------------------------------- teardown
 
-    /// <summary>
-    /// Shader colours are handed over as raw values, so sRGB ink has to be converted here rather
-    /// than relying on the inspector's conversion.
-    /// </summary>
+    // Shader colours are passed raw, so sRGB ink is converted here.
     static Color Srgb(float r, float g, float b)
     {
         Color authored = new(r, g, b, 1f);

@@ -1,12 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Bullet Echo-style weapon flashlight: a procedural fan mesh projected on the ground in front
-/// of a unit and clipped by walls. Its full angle represents weapon spread and its length
-/// represents attack sight range. Fog visibility remains a separate mechanic.
-///
-/// Mesh UVs match BattlePlan/VisionCone: uv.x = angular position (0..1), uv.y = distance (0..1).
-/// </summary>
+// Mesh UVs match BattlePlan/VisionCone: uv.x = angular position (0..1), uv.y = distance (0..1).
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class VisionConeVisual : MonoBehaviour
 {
@@ -38,10 +32,7 @@ public class VisionConeVisual : MonoBehaviour
     Vector2[] uvs;
     int[] triangles;
 
-    // Pose and envelope the current mesh was cast for. Walls are the only thing that clips the fan
-    // and they are spawned once during map setup, so a unit that has not moved or turned produces
-    // an identical mesh every frame. Skipping those rebuilds keeps a still board free of raycasts,
-    // which matters most on WebGL where rendering and the transport share one thread.
+    // Walls never move after map setup, so the mesh is only rebuilt when this pose or envelope changes.
     Vector3 builtPosition;
     Quaternion builtRotation;
     float builtAngle;
@@ -116,7 +107,6 @@ public class VisionConeVisual : MonoBehaviour
 
     void RebuildMesh()
     {
-        // Cast the fan in world space from the unit's position along its facing.
         Vector3 origin = transform.position;
         origin.y = groundOffset;
 
@@ -145,8 +135,7 @@ public class VisionConeVisual : MonoBehaviour
         coneMesh.vertices = vertices;
         coneMesh.uv = uvs;
 
-        // Topology is fixed once AllocateBuffers has run, and the vertex count never changes with
-        // it, so the index buffer needs a single upload rather than one per rebuild.
+        // Topology is fixed once AllocateBuffers has run, so the index buffer uploads once.
         if (!trianglesUploaded)
         {
             coneMesh.triangles = triangles;
@@ -170,10 +159,7 @@ public class VisionConeVisual : MonoBehaviour
             meshRenderer.material.SetColor("_ConeColor", color);
     }
 
-    /// <summary>
-    /// Configures the visual weapon envelope. UnitData.bulletSpread is the maximum deviation on
-    /// either side of center, so the rendered fan uses twice that value as its full angle.
-    /// </summary>
+    // halfSpreadDegrees is the deviation either side of center; the fan's full angle is twice that.
     public void SetWeaponEnvelope(float halfSpreadDegrees, float sightRangeWorld)
     {
         viewAngle = Mathf.Clamp(halfSpreadDegrees * 2f, 0f, 360f);

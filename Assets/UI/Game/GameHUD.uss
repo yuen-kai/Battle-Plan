@@ -1,50 +1,16 @@
-/* The in-match HUD.
- 
-   Overwatch puts almost nothing between the player and the fight: two bands of
-   near-black chrome, an orange objective banner hanging into the top of the
-   frame, and the crew along the bottom. Everything here is one of those three.
- 
-   One structural constraint shapes the whole sheet: the two bands are not an
-   overlay. GameHUDController shrinks the board camera to the strip they leave
-   free, so they must be fully opaque — the camera does not paint behind them —
-   and only the objective banner is allowed to cross onto the board.
- 
-   The unit and ability cards at the bottom deliberately sit outside .toybox-ui
-   scope, so they take their type from the :root default in BattlePlan.uss and
-   their chrome from this file. Anything they need in the display face has to
-   ask for it here. */
+/* GameHUDController shrinks the board camera to the strip the two bands leave free, so the bands must be
+   fully opaque; only the objective banner crosses onto the board. The unit and ability cards sit outside
+   .toybox-ui scope, so they take type from the BattlePlan.uss :root default and chrome from this file. */
 
 /* === THE HUD RUNS THE BOARD'S DARK END ===
- 
-   The front end is built from the deck: pale plates, wall-coloured ink, the
-   overlay blue for selection. The match cannot be, and this is the one place
-   the two halves of the map's palette meet.
- 
-   The reason is the board itself. The deck is #A8B3B8 and the two HUD bands are
-   opaque by necessity — the camera is shrunk to the gap between them — so bands
-   made of the deck against the deck would erase the boundary the whole layout
-   depends on. The map already contains the answer: it has a dark end. These
-   values are Map_Cover #46525A walked down until type carries on it, the
-   hairlines are Map_WallCap #ADC7D1, and the portrait backing is Map_Void
-   #5E5346, the table the board stands on. The HUD is the inside of a wall
-   looking out at the floor.
- 
-   The tokens are re-declared rather than the rules rewritten. Custom properties
-   inherit, so everything inside #screen — including the unit and ability cards,
-   which deliberately sit outside .toybox-ui scope — resolves against these
-   instead. Every rule below this block is written once and works in either
-   half. Deleting this block puts the HUD on the deck palette; nothing else
-   needs to change to do it. */
+   Tokens are re-declared rather than rules rewritten: custom properties inherit, so everything inside
+   #screen resolves against these. */
 .game-screen {
     background-color: var(--toy-transparent);
 
     --toy-ground: rgb(22, 29, 33);
     --toy-surface: rgb(30, 39, 44);
     --toy-surface-raised: rgb(44, 57, 65);
-    /* Only the unit card's hover and focus fill. Pulled down a step with the
-       ink above it: a card's ability line is --toy-text-copy, and at the old
-       lift the softened ladder would have dropped it to 4.1:1 on hover — the
-       one state where the player is actually looking at that card. */
     --toy-surface-hover: rgb(53, 68, 75);
     --toy-surface-pressed: rgb(20, 26, 30);
     --toy-surface-quiet: rgb(35, 46, 52);
@@ -63,17 +29,6 @@
     --toy-disabled-border: rgba(173, 199, 209, 0.18);
     --toy-disabled-ink: rgb(78, 93, 100);
 
-    /* The match runs long and this is the one screen a player stares at for all
-       of it, so the top of the ladder is an off-white rather than a near-white.
-       #EDF3F5 on the chrome measured 15.2:1 — well past legible and into glare,
-       which is its own kind of unreadable after twenty minutes. This sits at
-       9.2:1 on the ground and 6.4:1 on a unit card, and the whole ladder is
-       re-spaced under it rather than only its top step: the old --toy-text-copy
-       was lighter than this value and would have inverted the hierarchy.
-
-       The front end does not get this treatment. It is dark ink on paper, where
-       the same complaint does not arise and the muted step is already fighting
-       for contrast. */
     --toy-text: rgb(180, 193, 197);
     --toy-text-copy: rgb(166, 179, 184);
     --toy-text-muted: rgb(147, 161, 166);
@@ -82,8 +37,6 @@
     --toy-text-border: rgba(173, 199, 209, 0.24);
     --toy-text-wash: rgba(173, 199, 209, 0.1);
 
-    /* Lifted again, because against the wall these are line work and labels
-       rather than ink on the floor. */
     --toy-primary-copy: rgb(246, 184, 94);
     --toy-primary-tint: rgb(74, 58, 30);
     --toy-primary-wash: rgb(56, 48, 31);
@@ -92,9 +45,6 @@
     --toy-select-pressed: rgb(180, 198, 206);
     --toy-select-copy: rgb(127, 194, 245);
     --toy-danger: rgb(214, 58, 54);
-    /* Darkens under the pointer rather than brightening. A red already light
-       enough to carry white at 4.7:1 has nowhere lighter to go that still
-       does — the old hover step measured 3.8. */
     --toy-danger-hover: rgb(188, 45, 41);
     --toy-danger-pressed: rgb(176, 42, 39);
     --toy-danger-copy: rgb(255, 122, 118);
@@ -121,8 +71,6 @@
     opacity: 1;
 }
 
-/* The bands are flat black by necessity; the hatch is what keeps them from
-   reading as an unpainted letterbox above and below the game. */
 .hud-hatch {
     position: absolute;
     left: 0;
@@ -146,9 +94,7 @@
 
 /* === OBJECTIVE BANNER === */
 
-/* Centred tab hanging off the bottom edge of the top bar. GameHUDController reserves camera space
-   for the opaque bars only, so this tab is one of the few pieces that still crosses onto the board;
-   deepening it covers more of the grid. */
+/* GameHUDController reserves camera space for the opaque bars only, so this tab crosses onto the board. */
 .phase-notch {
     position: absolute;
     left: 0;
@@ -159,14 +105,6 @@
     justify-content: center;
 }
 
-/* Tinted to the plate rather than the accent: these caps are the banner's own
-   silhouette, not decoration sitting beside it.
-
-   Opaque, and the cluster below with it. This is the only chrome that hangs
-   over the deck, and --toy-panel's last tenth let #A8B3B8 up through it: the
-   plate arrived at #262E32 instead of #171F23, which cost the friendly phase
-   label its AA at 19px. The label's blue mirrors TeamPalette and paints units
-   on the board, so it is the plate that had to move. */
 .phase-notch .phase-notch__cap {
     width: 16px;
     min-width: 16px;
@@ -174,9 +112,6 @@
     -unity-background-image-tint-color: var(--toy-ground);
 }
 
-/* No side or top borders: the caps are the edges, and a hairline drawn around
-   the middle section would stop dead where the bevel starts. The orange rule
-   goes on the bottom, which is the one edge the trapezoid and the plate share. */
 .phase-notch .phase-cluster {
     height: 39px;
     flex-direction: row;
@@ -199,27 +134,14 @@
     -unity-background-image-tint-color: var(--toy-primary);
 }
 
-/* Both labels take the plate for their box and centre their capitals in it,
-   instead of arriving as line boxes for the row to centre.
-
-   OswaldCaps reserves 1.193em above the baseline for accents a caps-only face
-   never draws, against a cap of 0.811em. At 27px that is a 40px line box asked
-   to centre inside a 36px plate: the row clamped the countdown to the top of
-   the cluster and the digits ran down through the orange rule and onto the
-   board, a whole cap-height below the phase label's baseline. The urgent step
-   is 33px and missed by more.
-
-   Fixing the box to the plate is the part that has to scale — the breakpoints
-   below restate both sizes, and none of them can reopen this. */
+/* OswaldCaps reserves 1.193em above the baseline against a 0.811em cap, so both labels fix their box to
+   the plate instead of arriving as line boxes; the breakpoints below restate both sizes. */
 .phase-notch .phase-label,
 .phase-notch .timer-label {
     height: 100%;
     -unity-text-align: middle-left;
 }
 
-/* Leaned, because this is a callout about the objective and not a label on a
-   control — the same distinction the reference draws between "CONTESTING
-   POINT!" and the numbers underneath it. */
 .phase-notch .phase-label {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
     font-size: 19px;
@@ -227,11 +149,6 @@
     letter-spacing: var(--toy-track-title);
 }
 
-/* These were amber and red, a pair that sits 1.25:1 apart in luminance and
-   collapses to a CIE76 distance of 7 under tritanopia — the phase label was the
-   one place the player learns whose turn it is. The team pair is 96 apart at
-   worst across all three simulations, and it says the same thing the units on
-   the board are already saying. */
 .phase-notch .phase-label--friendly {
     color: var(--toy-team-friendly-copy);
 }
@@ -244,8 +161,6 @@
     color: var(--toy-text);
 }
 
-/* The countdown is the loudest number on screen, which is the only treatment a
-   shot clock over an objective has ever had. */
 .phase-notch .timer-label {
     margin-left: 18px;
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
@@ -254,10 +169,6 @@
     letter-spacing: var(--toy-track-label);
 }
 
-/* Urgency was signalled by hue alone, on a pair that merges under tritanopia and
-   is 1.25:1 in luminance — for a five-second warning that is the whole message
-   riding on one channel. Size and weight carry it too now, so the timer changes
-   even in greyscale. */
 .phase-notch .timer-label--urgent {
     font-size: 33px;
     color: var(--toy-danger-copy);
@@ -291,14 +202,6 @@
     color: var(--toy-primary-copy);
 }
 
-/* The pad is the one thing both seats must name identically, so this readout
-   takes the absolute team colours GameLoop paints the hill with rather than the
-   interaction tokens it used to borrow.
-
-   The -copy variants rather than the cores: these are hairlines on dark chrome,
-   and the core ultramarine is dark enough that a one-pixel line of it only
-   reaches 2.2:1 there. Cores paint fills and unit bodies; line work on the dark
-   HUD takes the lifted pair. Both read as unmistakably the team colour. */
 .hud-top .hill-status--blue {
     color: var(--toy-text);
     border-color: var(--toy-team-friendly-copy);
@@ -314,9 +217,6 @@
     border-color: var(--toy-primary);
 }
 
-/* Mirrors the hill readout across the top bar. It has to sit outside the phase notch: the notch
-   keeps reporting the round's own phase, and "someone left" is a different question from "what am
-   I doing", so overwriting one with the other would cost the player both answers. */
 .hud-top .rejoin-notice {
     position: absolute;
     top: 0;
@@ -376,8 +276,8 @@
     height: 84px;
 }
 
-/* A dying card lifts off the strip as it turns over, so the strips do not clip their cards.
-   On a phone the dock scrolls sideways and has to clip, and the lift is scaled down to match. */
+/* The strips do not clip so a dying card can lift off as it turns over. The phone dock scrolls sideways
+   and has to clip, so its lift is scaled down. */
 .unit-cards,
 .enemy-unit-cards,
 .unit-cards .unity-scroll-view__content-viewport,
@@ -398,16 +298,12 @@
     justify-content: center;
 }
 
-/* An objective readout floats over the right end of this same band, so any mode
-   that carries one keeps the row packed left. */
+/* An objective readout floats over the right end of this band, so the row stays packed left. */
 .koth .enemy-unit-cards .unity-scroll-view__content-container,
 .escort .enemy-unit-cards .unity-scroll-view__content-container {
     justify-content: flex-start;
 }
 
-/* Shorter than the roster strip it replaced. An ability card carries a name and
-   a charge disc rather than a unit dossier, and every row of height given back
-   here is board the camera gets to keep. */
 .unit-cards {
     flex-grow: 1;
     min-width: 0;
@@ -419,11 +315,7 @@
     flex-direction: row;
 }
 
-/* === REPLAY BAR ===
-
-   Round history sits directly under the crew it replays, so stepping back reads as this crew's own
-   past rather than another panel competing with the board. It is deliberately the quietest thing
-   in the dock: a short channel, whose orders are drawn, then the two step plates, no copy. */
+/* === REPLAY BAR === */
 
 .hud-crew {
     flex-grow: 1;
@@ -525,9 +417,6 @@
 .replay-bar.toybox-ui .replay-bar__scrubber:disabled .unity-base-slider__dragger {
     background-color: var(--toy-disabled-ink);
 }
-
-/* Whose orders are drawn. The figure is the crew, so the toggle reads by the colour the board
-   already gives each side, and the pair is both of them standing together. */
 
 .replay-bar.toybox-ui .replay-layers {
     flex-direction: row;
@@ -642,8 +531,6 @@
     border-left-color: var(--toy-primary);
 }
 
-/* Tutorial coaching line. Rides the band above the target-feedback bar and stays centred, so it
-   reads as guidance about the board rather than feedback about the last click. */
 .coach-prompt {
     position: absolute;
     left: 0;
@@ -659,8 +546,6 @@
     opacity: 1;
 }
 
-/* The leg clock's last call, in the gap between the two bands. Over the board rather than in a
-   readout because it is the one message in the match that must not be missable. */
 .escort-alert {
     position: absolute;
     left: 0;
@@ -676,17 +561,6 @@
     opacity: 1;
 }
 
-/* The one place the shout had no page of its own. Display type thrown straight across a lit board
-   measures against whatever is behind it, and over this board that ranges from the pale wall caps
-   to the walls themselves — the accent ran 3.2:1 over the deck and 1.2:1 over a wall, propped up
-   by a bloom, which thickens a glyph's edge without moving the stroke any further from the fill.
- 
-   So the type gets a page: the shared top and bottom scrims turned to face each other, peaking at
-   0.9 in the middle where the words are and falling off to nothing before either edge of the
-   screen. The accent then measures a predictable 3.8:1 and the detail line 4.9:1, on any board and
-   in any lighting, and the board the message is about is still visible around it. Deliberately not
-   a plate: the reason the shout has none is that a bounded rectangle turns the loudest beat in the
-   leg into a notification, and a falloff with no edge cannot do that. */
 .escort-alert__veil {
     position: absolute;
     left: 0;
@@ -695,11 +569,8 @@
     bottom: -130px;
 }
 
-/* Both halves use the top scrim, the upper one turned over, because that mask holds ~0.95 across
-   most of its length and only feathers near one end. Two of them back to back therefore give a
-   plateau over the middle of the band with a falloff at each outer edge — where the previous pair
-   (top scrim against bottom scrim) met at a single peak, which put the score in the strong part of
-   the band and left the title above it riding the gradient down to a quarter strength. */
+/* Both halves use the top scrim, the upper one turned over, so the pair plateaus over the middle with a
+   falloff at each outer edge. */
 .toybox-ui .escort-alert__veil-above {
     top: 0;
     bottom: auto;
@@ -713,9 +584,6 @@
     height: 50%;
 }
 
-/* Orange because this is the objective's own clock, which is what the accent is reserved for. The
-   halo stays: the veil fades in and out around the copy, and the frames either side of it are
-   still type on a bare stage. */
 .escort-alert__copy {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
     font-size: 72px;
@@ -727,8 +595,6 @@
     white-space: nowrap;
 }
 
-/* A verdict is a sentence rather than a count, so it drops to the display step and is allowed to
-   wrap. At the shout size "Escort unopposed — crew wiped" runs off both edges of the screen. */
 .escort-alert--verdict .escort-alert__copy {
     max-width: 900px;
     font-size: var(--toy-type-display);
@@ -747,9 +613,6 @@
     text-shadow: 0 3px 16px var(--toy-shadow-stage);
 }
 
-/* Tutorial lesson. The beats worth stopping to read get a card instead of a strip, sat well above
-   the instruction line. Anchored to the dock rather than the screen centre so a lesson never lands
-   on top of the fight it is describing. */
 .lesson-popup {
     position: absolute;
     left: 0;
@@ -787,7 +650,6 @@
     white-space: normal;
 }
 
-/* The card waits for the player rather than a clock, so the dismiss is the only timing control. */
 .toybox-ui.lesson-popup .lesson-popup__button {
     margin-top: 18px;
     min-width: 150px;
@@ -853,8 +715,6 @@
     color: var(--toy-primary-copy);
 }
 
-/* Committed states read as the cool selection blue so they stay distinct from
-   the amber "ready to act" state; the accent alone would collapse the two. */
 .planning-commit--sending .planning-commit__status,
 .planning-commit--waiting .planning-commit__status,
 .planning-commit--unlocking .planning-commit__status {
@@ -897,24 +757,12 @@
     margin-right: 8px;
 }
 
-/* The only one of the pair that ends the match, so it is kept off the chip a player reaches for
-   mid-round and given the ink a destructive action wears everywhere else. Quiet rather than
-   filled: it is a way out, not something the HUD should be recommending. */
 .hud-exit-button {
     color: var(--toy-danger-copy);
     border-color: var(--toy-danger-copy);
 }
 
-/* === UNIT CARDS ===
-
-   One card for both crews: portrait, whose it is, what its round can be spent on, the charge
-   disc, and a segmented health bar across the full foot of the card. The only thing that says
-   which crew a card belongs to is its leading rule, team blue or team red, the same paint the
-   bodies on the board wear.
-
-   Each card is a physical slab rather than a flat plate: lit along the top, a sheen falling down
-   the face, a three-pixel edge of thickness under the health bar, and a soft shadow on the band
-   beneath it. That depth is what lets a hit knock the card and a death turn it face down. */
+/* === UNIT CARDS === */
 
 .unit-card-host {
     position: relative;
@@ -977,8 +825,6 @@
     border-left-color: var(--toy-team-enemy);
 }
 
-/* Selection moves the line work only, leaving the accent free to mean "ordered". The slab's
-   foot takes a darker step of the same outline so the card keeps its thickness when lit. */
 .unit-card--selected {
     border-color: var(--toy-select);
     border-left-color: var(--toy-select);
@@ -1002,8 +848,6 @@
     border-left-color: var(--toy-danger);
 }
 
-/* Face down. The back is the same slab with nothing on it but a framed hatch and the name of
-   the unit that fell, so the strip keeps its places and still says who is gone. */
 .unit-card--down {
     background-color: var(--toy-ground);
     background-image: none;
@@ -1047,8 +891,7 @@
     white-space: nowrap;
 }
 
-/* Darkens the face as it turns edge-on, which is most of what makes a flat flip read as a turn
-   in depth. Driven by UnitCardElement and fully clear at rest. */
+/* Driven by UnitCardElement; fully clear at rest. */
 .unit-card__shade {
     position: absolute;
     left: 0;
@@ -1123,7 +966,7 @@
     opacity: 0.06;
 }
 
-/* 4:3, the shape of a portrait file; the two numbers are tied by hand. */
+/* 4:3; the two numbers are tied by hand. */
 .unit-card__portrait {
     position: relative;
     align-self: center;
@@ -1170,15 +1013,12 @@
     color: var(--toy-primary-copy);
 }
 
-/* Kept for the state the card reports to tests and tooling; the card face itself says it by
-   turning over. */
+/* Kept for the state the card reports to tests and tooling. */
 .unit-card__state,
 .unit-card__health-value {
     display: none;
 }
 
-/* One continuous bar across the full width of the card's foot, under the portrait as well as
-   the copy, so the strip reads as one row of health at a glance. */
 .unit-card__health {
     position: absolute;
     left: 0;
@@ -1205,7 +1045,6 @@
     width: 0%;
 }
 
-/* The chunk a hit just took, held for a beat in pale ink and then drained into the fill. */
 .unit-card__health-loss {
     background-color: rgba(255, 236, 214, 0.85);
 }
@@ -1228,7 +1067,6 @@
     background-color: var(--toy-health-critical);
 }
 
-/* The ability slot is a disc: round frame, and a number over it while it recharges. */
 .unit-card__flip-indicator {
     flex-shrink: 0;
     align-self: center;
@@ -1347,15 +1185,7 @@
 
 /* === ESCORT LEG BRIEFING === */
 
-/* The screen that opens a leg. The roles swap between legs and the readout that carries the role
-   for the rest of the leg is caption-sized, so a player who has to go looking for it has already
-   spent the round that mattered finding out.
- 
-   Built as the same left command rail the debrief and the front end use — eyebrow, rule, the one
-   word, then the line that says what it costs — rather than as a centre slam, for the reason
-   written over .results-overlay. The coin sits to the right of the rail as an object on the table.
-   Its space is reserved from the first frame, so the toss never shifts the composition under
-   itself. */
+/* The coin's space is reserved from the first frame so the toss never shifts the layout. */
 .escort-briefing {
     position: absolute;
     left: 0;
@@ -1367,24 +1197,11 @@
     justify-content: flex-start;
     padding-left: 104px;
     padding-right: var(--toy-space-xl);
-    /* The scrim, not the ground: the board stays legible through it, which is the point — the
-       leg's ground is what the role being announced is about, and a briefing that hides it is a
-       loading screen. The same value every other full-screen overlay in this HUD sits on.
- 
-       Translucency means the type is measured against the board rather than against one known
-       value, so the numbers below are worst cases, taken against the dark tokens this screen
-       resolves under (see .game-screen above). Over the pale wall caps, the brightest thing the
-       board normally puts behind it: Protect 6.8:1, Defend 6.5:1, Both 6.3:1, and the eyebrow and
-       brief 5.6:1. Against a blown-out white pixel — a muzzle flash sat directly behind a letter —
-       the same five hold 5.7, 5.4, 5.2, 4.7 and 4.7:1, so every step of the screen still clears AA
-       for normal text in the worst frame it can be caught in. */
     background-color: var(--toy-scrim);
     opacity: 0;
 }
 
-/* The curtain. Opaque while the board behind it is being torn down and rebuilt, then eased away
-   under the role card so the new leg is revealed rather than cut to. It is the whole reason a leg
-   no longer needs a scene load to hide its rebuild — see GameLoop.OpenNextLeg. */
+/* Opaque while the board is torn down and rebuilt between legs; see GameLoop.OpenNextLeg. */
 .escort-briefing__curtain {
     position: absolute;
     left: 0;
@@ -1401,19 +1218,13 @@
     opacity: 0;
 }
 
-/* The eyebrow takes the brief's ink rather than the muted step below it. Over a translucent page
-   the muted step measures 4.5:1 at best and 3.7:1 against a blown-out pixel, and this is a 12px
-   label. It gives up nothing: it is already a second voice by size, tracking and the accent rule
-   on its left edge, which is what the type scale asks de-emphasis to be carried by.
- 
-   Scoped through .toybox-ui to match the specificity of the .section-label rule it is overriding;
-   a bare class selector loses to it and silently leaves the muted value in place. */
+/* Scoped through .toybox-ui to match the specificity of the .section-label rule it overrides; a bare
+   class selector loses to it. */
 .toybox-ui .escort-briefing__leg {
     align-self: flex-start;
     color: var(--toy-text-copy);
 }
 
-/* The debrief's own mark, at the debrief's own size. */
 .escort-briefing__rule {
     width: 260px;
     height: var(--toy-accent-rule);
@@ -1422,22 +1233,16 @@
     background-color: var(--toy-primary);
 }
 
-/* One word, so unlike the debrief's sentence it can take the whole rail and never wrap. */
 .escort-briefing__role {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
     font-size: 92px;
     color: var(--toy-text);
     letter-spacing: var(--toy-track-display);
     -unity-text-align: middle-left;
-    /* The halo earns its place back now the page is translucent: on this half of the palette the
-       stage shadow is a dark one, so it deepens the page immediately behind the glyph, which is
-       exactly the frame where a bright board pixel would otherwise be sat under a letter. */
     text-shadow: 0 4px 20px var(--toy-shadow-stage);
     white-space: nowrap;
 }
 
-/* Protecting is the objective, so it takes the accent the objective owns everywhere else.
-   Defending is the ink. The decider is neither, so it takes the board's own blue. */
 .escort-briefing__role--protect {
     color: var(--toy-primary-copy);
 }
@@ -1460,8 +1265,7 @@
     opacity: 0;
 }
 
-/* The coin is drawn by Painter2D over this square, which is why it carries a size and no paint of
-   its own. */
+/* Drawn by Painter2D over this square, so it carries a size and no paint of its own. */
 .escort-briefing__stage {
     width: 360px;
     height: 360px;
@@ -1469,13 +1273,8 @@
     margin-left: var(--toy-space-xl);
 }
 
-/* The word on the coin's face. Squashed with the face it is stamped on, and sized in C# from the
-   radius so it survives every breakpoint below without restating itself.
- 
-   Its colour is set in C# too, and deliberately not from a token: the two faces are fills drawn by
-   Painter2D, so their ink has to be pinned to the fill rather than to the theme. Both candidate
-   tokens flip with the HUD's dark end — --toy-text put light grey on the bone face at 1.4:1 and
-   --toy-text-on-deep put near-black on the slate one at 2.2:1. */
+/* Sized and coloured in C#: the faces are Painter2D fills, so the ink is pinned to the fill rather than
+   to the theme. */
 .escort-briefing__coin-face {
     position: absolute;
     left: 0;
@@ -1496,9 +1295,6 @@
     background-color: var(--toy-scrim);
 }
 
-/* Kept short so the phase banner above and the dock below stay readable behind it. The round does
-   not stop for this panel and the player may be watching the timer while they reach for a
-   level. */
 .toybox-ui.settings-overlay .settings-panel {
     max-height: 62%;
     align-items: stretch;
@@ -1510,19 +1306,8 @@
     white-space: normal;
 }
 
-/* The verdict is not a dialog, and it is not a centre-slam either.
- 
-   Boxing it turned the loudest beat in the game into a notification, so the
-   panel gives up its plate, its border and its accent rule. But a huge
-   exclamation dropped dead-centre over a dimmed match is one specific game's
-   signature, and landing on it is imitation rather than influence. So the
-   debrief is anchored to the left margin instead — the same command-rail idiom
-   the title and character screens are built on — and reads as a block: eyebrow,
-   rule, verdict, then the two things you can do about it. */
-/* Scoped through .toybox-ui to outrank the shared .toybox-ui.modal-shade, which centres its
-   child and sets padding with the shorthand. A bare .results-overlay lost both, and the rail this
-   whole block describes was quietly rendering as a 900px column centred in the frame — the one
-   composition the comment above rules out. */
+/* Scoped through .toybox-ui to outrank .toybox-ui.modal-shade, which centres its child and sets padding
+   with the shorthand. */
 .toybox-ui.results-overlay {
     align-items: flex-start;
     justify-content: center;
@@ -1545,10 +1330,7 @@
     border-width: 0;
 }
 
-/* Capped in pixels, not per cent. The panel is content-sized now, so a
-   percentage cap resolves against a height the content itself is setting: the
-   view ends up shorter than what it holds and grows a scrollbar around three
-   lines of text. */
+/* Capped in pixels: a percentage cap resolves against the content-sized panel's own height. */
 .results-scroll {
     min-height: 0;
     max-height: 560px;
@@ -1565,9 +1347,7 @@
     color: var(--toy-text-muted);
 }
 
-/* The strike. Painted by MatchVerdictScreen over the whole screen rather than inside the panel,
-   because the burst is the moment the panel is reacting to and a burst clipped to a 900px column
-   is a graphic instead of an impact. */
+/* Painted by MatchVerdictScreen over the whole screen rather than inside the panel. */
 .results-stage {
     position: absolute;
     left: 0;
@@ -1576,7 +1356,6 @@
     bottom: 0;
 }
 
-/* Fires out left-to-right ahead of the word, so the rail is struck rather than drawn. */
 .results-mark {
     width: 300px;
     height: 3px;
@@ -1585,11 +1364,6 @@
     background-color: var(--toy-primary);
 }
 
-/* The word. Bigger than anything else the game sets, and free to be: the sentence that used to
-   share this line has moved to .results-status below it, so the verdict is one word that never
-   wraps and never has to be sized for the case where it does.
- 
-   The size is what carries the moment; the colour deliberately does not. */
 .results-headline {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
     font-size: 108px;
@@ -1600,12 +1374,6 @@
     white-space: nowrap;
 }
 
-/* A win is the brightest thing on the screen and a loss goes cool — still no hue for either, for
-   the reason written over --toy-defeat.
- 
-   This is the one place in the HUD that goes to white. The body ladder tops out at an off-white
-   chosen so a player can stare at it for twenty minutes, which is not the brief for a word held
-   for one second at the end of the match. */
 .results-overlay--victory .results-headline {
     color: rgb(247, 251, 253);
 }
@@ -1614,9 +1382,6 @@
     color: var(--toy-defeat);
 }
 
-/* How the match was decided, which is the whole reason the word above means anything. Reads as
-   copy rather than as a second verdict: the display face, the obliquity and the halo all come off,
-   exactly as they do on the leg briefing's brief. */
 .results-status {
     max-width: 560px;
     margin-top: var(--toy-space-sm);
@@ -1738,8 +1503,6 @@
     color: var(--toy-text);
 }
 
-/* Board and order list sit side by side so the panel spends its width instead of its height; the
-   whole reveal has to fit without the board being cut in half by the scroll view. */
 .report-body {
     flex-direction: row;
     align-items: flex-start;
@@ -1752,8 +1515,7 @@
     margin-right: var(--toy-space-md);
 }
 
-/* The painter letterboxes a 15:10 board inside whatever box it is given, so the height here only
-   has to be close; it decides how much of the panel the picture is allowed to claim. */
+/* The painter letterboxes a 15:10 board inside this box, so the height only has to be close. */
 .report-board {
     height: 306px;
     background-color: var(--toy-ground);
@@ -1762,9 +1524,7 @@
     border-radius: var(--toy-radius-md);
 }
 
-/* The team fills mirror TeamPalette and cannot move, and the red one only just
-   carries white — so the numeral takes the fixed ink rather than --toy-text,
-   which is a shade off white here and drops the enemy badge to 4.0:1. */
+/* Fixed ink rather than --toy-text: the team fills mirror TeamPalette and cannot move. */
 .report-board__badge {
     position: absolute;
     -unity-text-align: middle-center;
@@ -1779,8 +1539,6 @@
     background-color: var(--toy-team-enemy-deep);
 }
 
-/* Above the board rather than below it: this is the sentence that answers "what just happened",
-   and under a 300px board it lands past the fold of the scroll view. */
 .report-summary {
     min-height: 20px;
     margin-bottom: var(--toy-space-sm);
@@ -1817,8 +1575,6 @@
     border-radius: 0;
 }
 
-/* Dashed strokes are the board's mark for "this was not the plan"; the swatch has to say the same
-   thing, and a two-pixel dashed rule is the closest USS gets to the painted line. */
 .report-legend__glyph--dodge {
     height: 0;
     background-color: var(--toy-transparent);
@@ -1849,8 +1605,7 @@
     color: var(--toy-text-muted);
 }
 
-/* Wide enough that "Moved 3 cells to (12, 4)" and an HP readout both fit on one row; below this the
-   order text clips mid-coordinate, which reads as a rendering bug rather than a truncation. */
+/* Below this width the order text clips mid-coordinate. */
 .report-orders {
     width: 368px;
     flex-shrink: 0;
@@ -1893,8 +1648,7 @@
     color: var(--toy-team-enemy-copy);
 }
 
-/* The order text is the only part allowed to give up room; letting it grow unbounded pushed the
-   whole column past the panel and produced a horizontal scrollbar. */
+/* Unbounded growth pushes the column past the panel and adds a horizontal scrollbar. */
 .report-order-row__order {
     flex-grow: 1;
     flex-shrink: 1;
@@ -1932,8 +1686,6 @@
 
 /* === BREAKPOINTS === */
 
-/* Below this the board and the order list would each be too narrow to read, so the reveal becomes
-   one column and the panel scrolls instead. */
 .narrow .report-body,
 .phone .report-body {
     flex-direction: column;
@@ -1959,9 +1711,8 @@
     width: 100px;
 }
 
-/* The dock reserves camera space rather than floating over the board, so it stays flush to the
-   screen edges at every breakpoint; the camera does not paint the band behind it, and insetting it
-   would leave that margin unpainted. */
+/* The camera does not paint the band behind the dock, so it stays flush to the screen edges at every
+   breakpoint. */
 .compact .hud-dock {
     padding-left: 12px;
     padding-right: 12px;
@@ -2035,8 +1786,6 @@
     font-size: var(--toy-type-title-lg);
 }
 
-/* The rail and the coin stop competing for the same row well before the phone breakpoint: at
-   1280 the two together are wider than the board they are sat over. */
 .narrow .escort-briefing {
     padding-left: 56px;
 }
@@ -2239,8 +1988,6 @@
     align-self: stretch;
 }
 
-/* Kept opposite the hill readout at every breakpoint: on a phone both can be up at once, and the
-   one that says the match is paused must not be the one that gets covered. */
 .phone .rejoin-notice {
     top: 0;
     left: 0;
@@ -2268,7 +2015,6 @@
     font-size: 28px;
 }
 
-/* No room for a rail beside an object, so the coin goes above the words and both centre. */
 .phone .escort-briefing {
     flex-direction: column-reverse;
     align-items: center;
@@ -2345,8 +2091,6 @@
     padding-bottom: 4px;
 }
 
-/* The ability cards' own height is already the floor a short viewport wants, so
-   there is nothing left here to take off them. */
 .short .enemy-unit-card-host {
     min-height: 76px;
 }
@@ -2370,11 +2114,8 @@
     padding-bottom: 7px;
 }
 
-/* A landscape phone is short before it is narrow. Stacking the dock, as the phone breakpoint does
-   for a portrait one, costs the board more height than it wins the cards in width: measured on a
-   936x432 panel it took the dock to 188px and left the board 0.325 of the screen, under the
-   floor FitBoardViewport accepts, so the board kept a stale viewport. The row comes back here and
-   the cards scroll sideways instead. */
+/* Stacking the dock on a landscape phone drops the board under the floor FitBoardViewport accepts, so
+   the row stays and the cards scroll sideways. */
 .phone.short .hud-dock__row {
     flex-direction: row;
     align-items: center;
@@ -2417,8 +2158,7 @@
     padding: 6px 10px 8px 10px;
 }
 
-/* The tutorial's ghost hand and the marks it leaves on the board. Painted over everything in the
-   match but the modal sheets, and never pickable, so the gesture it demonstrates lands underneath. */
+/* Never pickable, so the demonstrated gesture lands underneath. */
 .tutorial-guide {
     position: absolute;
     left: 0;
@@ -2543,14 +2283,7 @@
 
 
 /* === HANDHELD ===
-
-   A phone panel is 600 units on its short side, held on its side. Both bands
-   stand up as columns: the enemy crew down the left edge, yours down the right,
-   and the board between them at full height. Each column carries what belongs
-   to it, so nothing covers a card: Lock In stacks under your crew and the hill
-   readout sits under theirs. The phase tab hangs from the top edge;
-   GameHUDController spans it across the board, which only live layout can
-   measure, so it centres over the board rather than the screen. */
+   GameHUDController spans the phase tab across the board, which only live layout can measure. */
 
 .handheld .enemy-unit-cards {
     height: auto;
@@ -2604,8 +2337,6 @@
     width: 112px;
 }
 
-/* The hill readout is the hill glyph and a score on the phase tab's own ground,
-   so the two read as one family of tabs. */
 .handheld #hill-status-readout {
     justify-content: flex-start;
     min-height: 0;
@@ -2764,8 +2495,6 @@
     margin-bottom: 0;
 }
 
-/* Each card is the face alone: the health bar along its foot and the charge disc
-   on its corner are the only marks laid over it. */
 .handheld .unit-card {
     height: 88px;
     min-height: 88px;
@@ -2802,8 +2531,6 @@
     bottom: 12px;
 }
 
-/* Nothing but the crew and Lock In: the round history and settings chip stay off
-   the board's flanks. */
 .handheld .replay-bar,
 .handheld .hud-settings-button {
     display: none;
@@ -2918,4 +2645,3 @@
     max-height: 92%;
 }
 
-/* The narrow left column stacks the hill glyph over its score. */

@@ -134,11 +134,6 @@ public sealed class ArcSurgeVFX : MonoBehaviour
         effect.ApplyFrame();
     }
 
-    /// <summary>
-    /// Throws one arc from the caster's hand to each of <paramref name="strikePoints"/>, a beat
-    /// apart, restrikes the whole fan <paramref name="bursts"/> times, then leaves the victims
-    /// crackling for as long as the stun holds them.
-    /// </summary>
     public static void SpawnArcs(
         Vector3 origin,
         Vector3[] strikePoints,
@@ -177,8 +172,6 @@ public sealed class ArcSurgeVFX : MonoBehaviour
         private const float StrandLifetimeShare = 0.4f;
         private const float MinBoltLifetime = 0.1f;
 
-        // Each restrike lands lighter than the one before it, so the surge decays instead of
-        // pulsing at one level until it is cut off.
         private const float BurstFalloff = 0.75f;
 
         private const float HitCoreShare = 0.24f;
@@ -260,9 +253,6 @@ public sealed class ArcSurgeVFX : MonoBehaviour
 
         private void Strike(Vector3 target)
         {
-            // Every arc of a burst gets the same life rather than a shared death frame: they leave
-            // the hand milliseconds apart, and matching their deaths instead made the last one
-            // thrown several times brighter than the first for the whole of the burst.
             float level = Mathf.Pow(BurstFalloff, burst);
             float life = Mathf.Max(MinBoltLifetime, boltLifetime * (0.6f + 0.4f * level));
 

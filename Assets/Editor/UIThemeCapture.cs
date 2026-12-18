@@ -7,27 +7,13 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Renders every screen's interface to a PNG without entering Play mode.
-///
-/// Play mode is the expensive way to look at this interface: it costs a domain reload, a network
-/// session and a real match before the HUD has anything on it. This opens each scene in the editor,
-/// points the runtime panel at a RenderTexture, stages the content a live match would have produced,
-/// and composites the result over the scene camera. What comes out is what a player would see,
-/// at a fixed 1920x1080, reproducibly, in a few seconds.
-///
-/// Staging is the part worth reading. The HUD's unit cards, the roster's options and the character
-/// gallery's filters are all built by their controllers at runtime, and controllers do not run in
-/// edit mode — captured raw, three of the five screens would be empty chrome. Each entry below
-/// therefore fills in a plausible mid-match or mid-selection state by hand.
-/// </summary>
+// Renders each screen's UI to PNG without Play mode. Controllers don't run in edit mode, so each shot stages its runtime content by hand.
 public static class UIThemeCapture
 {
     private const string DesktopDirectory = "Captures/OverwatchPass";
     private const string IPhoneDirectory = "Captures/iPhone";
 
-    // An iPhone 13 held on its side: its native pixels, its reported density, and the edges its
-    // camera housing and home indicator take out of the safe area, left/top/right/bottom.
+    // iPhone 13 landscape: native pixels, reported density and safe-area insets (left/top/right/bottom).
     private static readonly Vector2Int IPhoneScreen = new(2532, 1170);
     private const float IPhoneDpi = 460f;
     private static readonly Vector4 IPhoneSafeAreaInsets = new(141f, 0f, 141f, 63f);
@@ -37,7 +23,6 @@ public static class UIThemeCapture
     private static int Height = 1080;
     private static bool handheld;
 
-    /// <summary>Editor frames to let the panel lay out and paint before the read-back.</summary>
     private const int SettleFrames = 12;
 
     private const int SafeAreaFrame = 3;
@@ -48,12 +33,7 @@ public static class UIThemeCapture
         public string ScenePath;
         public Action<VisualElement> Stage;
 
-        /// <summary>
-        /// A screen whose composition only exists part way through an animation. The enumerator is
-        /// stepped once per editor update and the read-back is held back until Hold real seconds
-        /// have passed, so the frame captured is the frame asked for rather than whichever one the
-        /// editor happened to tick on.
-        /// </summary>
+        // Stepped once per editor update; the read-back waits until Hold real seconds have passed.
         public Func<VisualElement, IEnumerator> Drive;
         public float Hold;
     }
@@ -81,7 +61,6 @@ public static class UIThemeCapture
             ScenePath = "Assets/Scenes/Game.unity",
             Stage = StageResults,
         },
-        // The verdict at the moment the word lands, which is the only moment the strike exists.
         new Shot
         {
             Name = "06b-results-strike",
@@ -106,9 +85,7 @@ public static class UIThemeCapture
         },
     };
 
-    // The panel only paints when the editor ticks its runtime panels, which it will not do while a
-    // menu command is still on the stack. The run is therefore spread across EditorApplication
-    // updates: set a scene up, let it breathe for SettleFrames, read it back, move to the next.
+    // Runtime panels only paint on editor ticks, never while a menu command is on the stack, so the run is spread across EditorApplication updates.
     private static List<Shot> queue;
     private static int shotIndex;
     private static int framesWaited;
@@ -134,16 +111,11 @@ public static class UIThemeCapture
         CaptureIPhone(null);
     }
 
-    /// <summary>One shot by name, so iterating on a single screen costs one scene load.</summary>
     public static void Capture(string shotName)
     {
         Run(shotName, false);
     }
 
-    /// <summary>
-    /// The same shots as a phone build lays them out: panel scale from <see cref="MobileDisplay"/>,
-    /// breakpoint classes for the resulting panel, and the safe-area insets a notched phone reports.
-    /// </summary>
     public static void CaptureIPhone(string shotName)
     {
         Run(shotName, true);
@@ -166,10 +138,7 @@ public static class UIThemeCapture
         EditorApplication.update += Step;
     }
 
-    // The shipped URP asset supersamples at 2x. Camera.Render() into a texture honours that scale
-    // for the rasterised geometry but not for the texture it lands in, so the stage arrives at half
-    // size in one corner of an otherwise correctly cleared frame. Pinned to 1 for the run and put
-    // back afterwards; the value is restored rather than saved, so the asset on disk never moves.
+    // URP's 2x render scale breaks Camera.Render() into a texture, so it is pinned to 1 for the run and restored after.
     private static float pushedRenderScale = -1f;
 
     private static System.Reflection.PropertyInfo RenderScaleProperty(out object pipeline)
@@ -236,9 +205,7 @@ public static class UIThemeCapture
             return;
         }
 
-        // The driver starts only once layout has settled, and never before: its clock is real
-        // seconds, so counting the settle frames against it would spend the whole animation
-        // waiting for the scene load to finish.
+        // Starts only after layout settles; its clock is real seconds.
         Shot driven = queue[shotIndex];
         if (driven.Drive != null && !driveStarted)
         {
@@ -291,19 +258,14 @@ public static class UIThemeCapture
         capturePanel.colorClearValue = new Color(0f, 0f, 0f, 0f);
         activeDocument.panelSettings = capturePanel;
 
-        // Breakpoint classes are applied by each controller from a GeometryChangedEvent that never
-        // fires here. 1920x1080 is above every threshold, so the desktop layout is the correct one.
+        // Controllers apply breakpoint classes from a GeometryChangedEvent that never fires here; 1920x1080 is the desktop layout.
         VisualElement root = activeDocument.rootVisualElement;
         shot.Stage?.Invoke(root);
         if (handheld)
             StageHandheld(root);
     }
 
-    /// <summary>
-    /// What <see cref="MobileDisplay"/> and the controllers' geometry handlers would do on the phone.
-    /// The panel matches the reference resolution exactly because the reference keeps the screen's
-    /// aspect, so its size is known without waiting for a layout pass.
-    /// </summary>
+    // The reference resolution keeps the screen's aspect, so the panel size is known without a layout pass.
     private static Vector2Int HandheldPanel() =>
         MobileDisplay.PanelReferenceResolution(
             DeviceType.Handheld,
@@ -320,10 +282,7 @@ public static class UIThemeCapture
         MobileDisplay.ApplyBreakpoints(root, panel.x, panel.y, root.Q("hud-dock") != null);
     }
 
-    /// <summary>
-    /// The insets wait for one styling pass, because which children are absolutely positioned is
-    /// only known once their stylesheets have resolved.
-    /// </summary>
+    // Waits one styling pass: absolute positioning is only known once stylesheets resolve.
     private static void StageSafeArea(VisualElement root)
     {
         ForceRender();
@@ -360,14 +319,7 @@ public static class UIThemeCapture
         element.style.marginBottom = bottom;
     }
 
-    /// <summary>
-    /// Drives the runtime panel by hand.
-    ///
-    /// A panel pointed at a RenderTexture is an "offscreen" panel, and outside Play mode nothing
-    /// asks those to draw — the editor only pumps the panels the Game view is showing. Ticking the
-    /// layout pass and then the offscreen render pass directly is the difference between a capture
-    /// and a transparent frame. Both entry points are internal, hence the reflection.
-    /// </summary>
+    // Offscreen panels are never drawn outside Play mode, so the internal layout and render passes are invoked via reflection.
     private static void ForceRender()
     {
         Type utility = typeof(PanelSettings).Assembly.GetType(
@@ -395,7 +347,7 @@ public static class UIThemeCapture
 
     private static void Finish(Shot shot)
     {
-        // Twice: the first pass resolves the layout the second one paints.
+        // Twice: the first pass resolves layout, the second paints.
         ForceRender();
         ForceRender();
 
@@ -413,7 +365,7 @@ public static class UIThemeCapture
             UnityEngine.Object.DestroyImmediate(background);
     }
 
-    /// <summary>Fraction of the frame the panel actually painted; zero means it never rendered.</summary>
+    // Fraction of the frame the panel painted; zero means it never rendered.
     private static float Coverage(Texture2D ui)
     {
         Color[] pixels = ui.GetPixels();
@@ -459,10 +411,6 @@ public static class UIThemeCapture
         return result;
     }
 
-    /// <summary>
-    /// The stage behind the interface. Menus are composed against lit 3D characters, so a capture
-    /// of the panel alone would judge white text against nothing.
-    /// </summary>
     private static Texture2D RenderSceneCamera()
     {
         Camera camera = Camera.main;
@@ -482,8 +430,7 @@ public static class UIThemeCapture
         RenderTexture previousTarget = camera.targetTexture;
         Rect previousRect = camera.rect;
         camera.rect = new Rect(0f, 0f, 1f, 1f);
-        // Without this the camera keeps whatever aspect the Game view happens to be at and renders
-        // a letterboxed sliver into a 16:9 texture.
+        // Otherwise the camera keeps the Game view's aspect.
         camera.aspect = Width / (float)Height;
         camera.targetTexture = target;
         camera.Render();
@@ -595,11 +542,6 @@ public static class UIThemeCapture
         }
     }
 
-    /// <summary>
-    /// Built from the shipped catalog rather than from a hand-written list, because the grid's
-    /// composition — how many tiles, how many rows, whether the last row is ragged — is the thing
-    /// this screen is judged on, and five invented names never showed it.
-    /// </summary>
     private static void StageRoster(VisualElement root)
     {
         UnitDatabase database = AssetDatabase.LoadAssetAtPath<UnitDatabase>(
@@ -632,8 +574,6 @@ public static class UIThemeCapture
             }
         }
 
-        // Two of the catalog picked, one of them twice: the state the screen spends most of its
-        // life in, and the one that has to show a stack badge and a part-filled crew strip.
         int[] picks = { 4, 4, 1 };
 
         var options = root.Q<ScrollView>("roster-options");
@@ -796,8 +736,6 @@ public static class UIThemeCapture
             VisualElement card = instance.Q<VisualElement>("unit-card-root");
             card.AddToClassList(enemy ? "unit-card--enemy" : "unit-card--friendly");
 
-            // One card per state each strip can be in, so a capture is a state sheet rather than
-            // the same card photographed five times.
             bool eliminated = i == 4;
             if (enemy)
             {
@@ -818,8 +756,7 @@ public static class UIThemeCapture
 
             SetText(instance, "unit-card-name", UnitNames[i]);
 
-            // Only the contact cards carry health. Your own crew's is on the board, over the unit,
-            // and staging it here reported a row the dock has never actually drawn.
+            // Only enemy cards carry health at runtime.
             if (enemy)
             {
                 instance.Q<VisualElement>("unit-card-health").RemoveFromClassList("hidden");
@@ -869,8 +806,7 @@ public static class UIThemeCapture
     private static void StageResults(VisualElement root)
     {
         StageHud(root);
-        // The match is over, so the HUD must not still be running a round underneath the verdict —
-        // the same state ShowResults puts the dock into at runtime.
+        // Mirrors the dock state ShowResults sets at runtime.
         Hide(root, "planning-commit");
         Hide(root, "target-feedback-label");
         SetText(root, "phase-label", "Match complete");

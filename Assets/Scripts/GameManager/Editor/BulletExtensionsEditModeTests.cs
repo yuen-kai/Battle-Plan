@@ -17,9 +17,7 @@ public class BulletExtensionsEditModeTests
     [SetUp]
     public void SetUp()
     {
-        // Health.TakeDamage is IsServer-gated. Gives NetworkManager.Singleton a safe, never-started
-        // instance the same way StunEditModeTests does, so the reflected IsServer below has
-        // something to resolve against.
+        // Health.TakeDamage is IsServer-gated; give NetworkManager.Singleton a never-started instance (as StunEditModeTests does) for the reflected IsServer.
         networkManagerHost = new GameObject("BulletExtensionsEditModeTestsNetworkManager");
         NetworkManager manager = networkManagerHost.AddComponent<NetworkManager>();
         SetSingleton(manager);
@@ -59,11 +57,7 @@ public class BulletExtensionsEditModeTests
         property.SetValue(behaviour, value);
     }
 
-    /// <summary>
-    /// A live Health with a starting HP set directly on its NetworkVariable (OnNetworkSpawn, which
-    /// would normally seed it from UnitData, never runs on a bare AddComponent outside Play mode)
-    /// and IsServer forced true so TakeDamage's server gate passes.
-    /// </summary>
+    // OnNetworkSpawn never runs on a bare AddComponent outside Play mode, so HP is set directly and IsServer forced true.
     private static Health AddLivingHealth(GameObject target, float startingHealth)
     {
         Health health = target.AddComponent<Health>();
@@ -137,7 +131,6 @@ public class BulletExtensionsEditModeTests
 
         GameObject frontHitTarget = Track(new GameObject("FrontHitTarget"));
         frontHitTarget.transform.position = new Vector3(0f, 0f, 5f);
-        // Facing back toward the shooter: not a backstab.
         frontHitTarget.transform.rotation = Quaternion.LookRotation(Vector3.back);
         Health frontHitHealth = AddLivingHealth(frontHitTarget, startingHealth: 100f);
 
@@ -162,7 +155,6 @@ public class BulletExtensionsEditModeTests
             "A front hit takes the base damage, no backstab multiplier."
         );
 
-        // Now a backstab: facing away from the shooter along the bullet's own travel direction.
         GameObject backstabTarget = Track(new GameObject("BackstabTarget"));
         backstabTarget.transform.position = new Vector3(0f, 0f, 5f);
         backstabTarget.transform.rotation = Quaternion.LookRotation(Vector3.forward);
@@ -219,7 +211,6 @@ public class BulletExtensionsEditModeTests
         return bullet;
     }
 
-    /// <summary>A target facing away from the shooter at the origin, so every hit is a rear hit.</summary>
     private GameObject CreateTargetWithItsBackTurned(string name)
     {
         GameObject target = Track(new GameObject(name));
@@ -273,11 +264,6 @@ public class BulletExtensionsEditModeTests
         Assert.That(InvokeIsCrit(bullet, target), Is.False);
     }
 
-    /// <summary>
-    /// The multiplier and the red number have to come from one decision. Reading the crit twice —
-    /// once to scale the damage and once to colour it — is how a number that says thirty ends up
-    /// drawn in the colour of a hit for ten.
-    /// </summary>
     [Test]
     public void ApplyDirectHitDamage_ScalesAndAnnouncesFromTheSameDecision()
     {
@@ -300,7 +286,7 @@ public class BulletExtensionsEditModeTests
         );
     }
 
-    // === Item 1: AoE splash shares Blast.Explode's overlap + line-of-sight pattern ===
+    // === AoE splash shares Blast.Explode's overlap and line-of-sight pattern ===
 
     [Test]
     public void Explode_DamagesClearEnemiesButSkipsOnesBlockedByAWall()

@@ -1,22 +1,7 @@
 using UnityEngine;
 
-/// <summary>
-/// The translucent slab shown wherever a Shield Wall is about to go up: on the planning board while
-/// its direction is being picked, and again through the dodge window that answers it. It is geometry
-/// rather than a mark on the floor because what it has to say is where a wall will stand — its facing
-/// and the lane it closes are the whole of the information, and neither survives being flattened
-/// into an outline on the deck.
-///
-/// It carries no collider of any kind, so nothing resolved against the board — a line of fire, a
-/// vision check, or the response ranges that decide who is alerted to dodge — can be answered
-/// against a shield that has not been raised yet.
-///
-/// Dropped as soon as this screen orders the caster to dive: a dive cancels the diver's own ability,
-/// so a slab left standing would promise cover the dodge has already given up. That reads off the
-/// local plan while the route is still under the finger, so it can come back if the route is given
-/// up again — and it is deliberately local, since the opponent must not be shown which of its
-/// alerted units have been answered for.
-/// </summary>
+// Carries no collider, so line of fire, vision and dodge-alert checks never resolve against an unraised shield.
+// Dropping it on a dive reads the local plan only; the opponent must not see which alerted units were answered.
 public sealed class ShieldStancePreview : MonoBehaviour
 {
     public const string GameObjectName = "ShieldWallPreview";
@@ -31,12 +16,7 @@ public sealed class ShieldStancePreview : MonoBehaviour
     private Color slabColor;
     private float visibility = 1f;
 
-    /// <summary>
-    /// Builds the slab for whatever <paramref name="caster"/> would raise if it were ordered to
-    /// aim at <paramref name="abilitySquare"/>. <paramref name="parent"/> takes the preview when
-    /// its lifetime belongs to something else — a planning screen drops a unit's whole plan at
-    /// once — and is left off by the dodge window, which tracks its telegraphs itself.
-    /// </summary>
+    // parent takes the preview when its lifetime belongs to something else; the dodge window leaves it off and tracks its telegraphs itself.
     public static GameObject Create(
         GameObject caster,
         Vector3 abilitySquare,

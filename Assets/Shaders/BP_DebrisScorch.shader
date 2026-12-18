@@ -1,14 +1,6 @@
-// Battle Plan — the burn a debris burst leaves on the floor.
-// A scar has to let the tile grid read through it, so this multiplies the floor rather than
-// covering it: the seam under the mark keeps its own proportional contrast while the ground it
-// runs over turns dark and red. An alpha-blended mark cannot do both — averaging against a pale
-// blue-grey floor either hides the seam or bleaches the hue out of the burn.
-// Under a multiply the channel ratios are the hue and the magnitude is the darkening, and the two
-// are independent: this tone carries an ember hue at the Rec.601 weight a neutral char would have,
-// so choosing the colour costs the mark none of its depth. The multiplier is a Vector so no gamma
-// conversion sits between the value authored in DebrisBurst.cs and the frame.
-// Pairs with BattlePlan/DebrisBed, which lays the burn's own material over this, and
-// BattlePlan/DebrisCoals, which lays the live embers over both.
+// Multiplies the floor: channel ratios are the hue and magnitude is the darkening. The multiplier is a Vector
+// so no gamma conversion sits between the value authored in DebrisBurst.cs and the frame.
+// Pairs with BattlePlan/DebrisBed and BattlePlan/DebrisCoals, which draw over it.
 Shader "BattlePlan/DebrisScorch"
 {
     Properties
@@ -101,18 +93,14 @@ Shader "BattlePlan/DebrisScorch"
             {
                 half4 mark = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
 
-                // Blue ranks how long each patch of the burn holds its heat, and _Cool walks that
-                // rank. Grey and the flaking that goes with it therefore arrive patch by patch on
-                // separate clocks: a mark that greys as one image is a decal on an opacity ramp.
+                // Blue ranks how long each patch holds its heat; _Cool walks that rank.
                 float cooled = saturate((_Cool - mark.b) * 2.2);
                 clip(mark.a - _Cut - cooled * _Bite);
 
-                // Green is a baked char-density break-up, so the burn has scorched patches and
-                // thinner ash between them rather than one flat token laid on the board.
+                // Green is a baked char-density break-up.
                 float density = saturate((mark.a - _Cut) * _Edge) * _Density;
                 density = saturate(density * (0.52 + mark.g * 0.72));
-                // Nothing scorches ground the fireball never touched. Fading the density rather
-                // than clipping it leaves this multiply pass at its identity behind the slab.
+                // Fading the density rather than clipping leaves this multiply pass at identity behind the slab.
                 density *= BlastShadow(IN.positionWS);
                 float3 tone = lerp(_CharTone.xyz, _AshTone.xyz, cooled);
                 return half4(lerp(float3(1, 1, 1), tone, density), 1);

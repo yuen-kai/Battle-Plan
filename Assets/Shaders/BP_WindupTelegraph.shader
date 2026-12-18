@@ -1,16 +1,6 @@
-// Battle Plan — hazard plate for ability wind-ups, drawn on a default Unity Quad laid flat.
-//
-// Two passes. The first multiplies the floor down into a saturated hazard tint, snapped to whole
-// grid cells, so the board's own tile seams and contact shadows survive underneath and the player
-// can count the squares that are about to hurt. Cells never fade in together: each one switches on
-// when the countdown reaches it, ordered outward from the caster, so the telegraph is a literal
-// count rather than an opacity ramp. The same multiply cuts the countdown ring and the per-cell
-// chevrons one step deeper than the tint, which keeps them amber material instead of grey haze.
-// The second pass inks the hard geometry on top: the staircase border, its dark keyline, the
-// interior cell divisions, and the ring's hot core at the instant it closes.
-//
-// The danger area is expressed as a segment plus a half width, so a disc is the degenerate case of
-// a lane. Drive every property per-instance from AbilityWindup.cs.
+// Pass one multiplies the floor into the hazard tint, snapped to whole grid cells; pass two inks the geometry
+// on top. The danger area is a segment plus a half width, so a disc is a degenerate lane. Drive every property
+// per-instance from AbilityWindup.cs.
 Shader "BattlePlan/WindupTelegraph"
 {
     Properties
@@ -61,7 +51,7 @@ Shader "BattlePlan/WindupTelegraph"
     {
         Tags
         {
-            // Ahead of the additive juice layers: this is the surface everything else lands on.
+            // Ahead of the additive layers.
             "RenderType" = "Transparent"
             "Queue" = "Transparent-90"
             "RenderPipeline" = "UniversalPipeline"
@@ -129,8 +119,6 @@ Shader "BattlePlan/WindupTelegraph"
             return OUT;
         }
 
-        /// A perfect circle reads as a machined washer, so the hoop carries a couple of percent of
-        /// low-frequency wander. It scales with the radius and vanishes as the ring closes.
         float RingRadiusAt(float2 p)
         {
             float a = atan2(p.y, p.x);
@@ -138,7 +126,7 @@ Shader "BattlePlan/WindupTelegraph"
             return _RingRadius * (1.0 + _RingWobble * wander);
         }
 
-        /// Signed distance out from the ring band; negative on the band itself.
+        // Signed distance out from the ring band; negative on the band itself.
         float RingBand(float2 p, float widthScale)
         {
             return abs(length(p) - RingRadiusAt(p)) - _RingThickness * 0.5 * widthScale;
@@ -157,8 +145,7 @@ Shader "BattlePlan/WindupTelegraph"
             return index * _CellSize + _CellOffset.xy;
         }
 
-        /// Position of a cell in the countdown, running outward from the caster. The lateral term
-        /// only breaks ties between cells the caster is equidistant from, so no two arm together.
+        // The lateral term only breaks ties between equidistant cells, so no two arm together.
         float CellOrder(float2 index)
         {
             float2 toCell = CellCentre(index) - _Caster.xy;
@@ -171,8 +158,6 @@ Shader "BattlePlan/WindupTelegraph"
                 && CellOrder(index) <= _RevealFront;
         }
 
-        /// A chevron aimed away from the caster, so an armed cell says which way the danger is
-        /// travelling as well as that it is armed.
         float ChevronMask(float2 p, float2 centre, float pixel)
         {
             float2 raw = centre - _Caster.xy;
@@ -289,11 +274,6 @@ Shader "BattlePlan/WindupTelegraph"
                 float3 tint = lerp(float3(1, 1, 1), _TintMul.rgb, saturate(depth));
                 tint *= lerp(1.0, _BullseyeMul, plate.bullseye * depth);
 
-                // Chevrons and the countdown are the same engraved ink. Over bare floor it cuts at
-                // full strength; over the tint it is eased back so the mark keeps the plate's hue
-                // instead of bottoming out into black. The chevrons hold that easing, but the
-                // countdown walks off it as it closes: a hoop that fades into the plate it is
-                // crossing has stopped counting at the exact moment it matters most.
                 float ring = saturate(-RingBand(IN.board, 1.0) / pixel + 0.5)
                     * _RingAlpha * (1.0 - _RingHot);
                 float chevron = saturate(plate.chevron * _TintStrength);
@@ -343,12 +323,8 @@ Shader "BattlePlan/WindupTelegraph"
                 Over(ink, _EdgeColor.rgb, plate.bullEdge);
                 Over(ink, _EdgeColor.rgb, plate.border);
                 Over(ink, _KeyColor.rgb, plate.key);
-                // The cell that just armed pings once. Held well under the border's own value so
-                // the plate still reads as one continuous mass rather than a hole punched in it.
                 Over(ink, _EdgeColor.rgb, plate.flash * plate.inside * 0.45);
 
-                // The countdown only turns into light at the very end, as the hoop runs out of
-                // radius. Until then it is material, and it lives in the multiply pass.
                 float hot = saturate(-RingBand(p, _RingHotFrac) / pixel + 0.5);
                 Over(ink, _RingColor.rgb, hot * _RingHot * _RingAlpha);
 

@@ -8,34 +8,8 @@ using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// ONE-SHOT END-TO-END GAMEPLAY TEST for Battle-Plan. Re-runnable, self-asserting, editor-only.
-///
-/// What it covers (in order, one live 2-client match on the explicit dev spawn layout):
-///   R0  match start via DevInput.StartMatch() (devMode is opt-in), roster + spawn verification
-///   R1  legal multi-step movement (3-step and 5-step paths), wall-step rejection, moving units
-///       on BOTH teams (unit switching), speed control (SetSpeed 30 during execution, back to 6)
-///   R2  non-adjacent (illegal) move rejected; AreaLock (line ability) telegraph + dodge alert on
-///       the correct unit; declined dodge; beam kill (death + damage application)
-///   R3  Grenade centered on defender: correct unit alerted, straight two-cell dodge dive REPLACES
-///       the planned move (unit asserted on the dive cell), no grenade damage taken
-///   R4  DashRush rounds a one-wall diagonal corner to its three-cell destination, shoves an
-///       enemy standing in its path off that cell and stuns it (seen stunned, then clear again
-///       after a real wall-clock wait), and starts its two-round cooldown
-///   R5  cooling Area Lock is rejected server-side; its cooldown advances and it deals no damage
-///   R6+ drives chase rounds (BFS toward nearest enemy) until elimination ends the match
-///       (win or simultaneous-wipe draw, phase idle, timeScale restored to 1)
-///
-/// HOW TO RUN (either):
-///   - Editor menu: Battle Plan > Run End-To-End Test (enters Play mode and auto-runs), or
-///   - unityMCP: execute_menu_item "Battle Plan/Run End-To-End Test" (not in Play mode), or
-///   - In Play mode: execute_code  DevE2ETest.Run();
-/// Then poll:      execute_code  return DevE2ETest.Report;   (or read [E2E] console lines)
-/// Requires the MPPM virtual player to be active (TempMppmAutoJoin auto-joins it as client 2).
-///
-/// Results: every step logs [E2E][PASS]/[E2E][FAIL]; the final report aggregates pass/fail.
-/// Screenshots are saved outside Assets so Play Mode does not trigger an import/refresh cycle.
-/// </summary>
+// Run via menu Battle Plan > Run End-To-End Test, or DevE2ETest.Run() in Play mode; poll DevE2ETest.Report or [E2E] console lines.
+// Requires the MPPM virtual player (TempMppmAutoJoin auto-joins it as client 2).
 public static class DevE2ETest
 {
     const string AutoRunKey = "BattlePlan.E2E.AutoRun";
@@ -50,7 +24,7 @@ public static class DevE2ETest
             ? "<E2E not started>"
             : DevE2ETestRunner.Instance.BuildReport();
 
-    /// <summary>Start the suite (Play mode required). Safe to call again after a run finishes.</summary>
+    // Play mode required; safe to call again after a run finishes.
     public static void Run()
     {
         if (!Application.isPlaying)
@@ -217,7 +191,7 @@ public class DevE2ETestRunner : MonoBehaviour
         return set;
     }
 
-    /// <summary>Queue a BFS chase path toward the nearest living enemy for every living unit.</summary>
+    // Queues a BFS chase path toward the nearest living enemy for every living unit.
     static void QueueChasePlans()
     {
         for (int t = 0; t < GameLoop.teamNames.Count; t++)
@@ -263,7 +237,7 @@ public class DevE2ETestRunner : MonoBehaviour
         return nearest;
     }
 
-    /// <summary>4-directional BFS over the configured grid avoiding walls; returns start..goal cells.</summary>
+    // 4-directional BFS over the configured grid avoiding walls; returns start..goal cells.
     static List<Vector2Int> BfsPath(Vector2Int start, Vector2Int goal)
     {
         var cameFrom = new Dictionary<Vector2Int, Vector2Int> { [start] = start };
@@ -310,7 +284,7 @@ public class DevE2ETestRunner : MonoBehaviour
         }
     }
 
-    /// <summary>SubmitPlans, then wait out the round until the next planning phase (or idle).</summary>
+    // SubmitPlans, then waits out the round until the next planning phase (or idle).
     IEnumerator RunRoundToCompletion(string label, bool expectDodge, System.Action onDodge)
     {
         DevInput.SubmitPlans();
@@ -594,11 +568,7 @@ public class DevE2ETestRunner : MonoBehaviour
         Snap("r3-dodged");
 
         // ================= R4: diagonal DashRush corner + enemy knockback/stun =================
-        // Red Ramrod's rush direction/distance are fixed by its own resting cell and its
-        // abilityFixedDistance, so this is the same three-cell diagonal corner-round the old
-        // Shield Rush test exercised -- just the NE diagonal rather than NW, chosen below because
-        // it lets an existing unit reach the line in one ordinary round without lingering in the
-        // red Sniper's long, high-damage engagement range while it gets into position.
+        // Red Ramrod's rush direction/distance are fixed by its resting cell and abilityFixedDistance.
         Vector2Int rushStart = Cell(rRamrod);
         Vector2Int rushDirectionTarget = rushStart + new Vector2Int(1, -1);
         Vector2Int expectedRushDestination = new(12, 5);
@@ -642,9 +612,7 @@ public class DevE2ETestRunner : MonoBehaviour
         Vector2Int enemyStartCell = Cell(bRamrod);
         Unit enemyIdentity = bRamrod.GetComponent<Unit>();
 
-        // The blue Soldier survived R3 by assertion and is outside every red unit's weapon range.
-        // Moving the already-wounded Soldier here made this check depend on nondeterministic
-        // crossfire from prior rounds rather than movement correctness.
+        // The blue Soldier survived R3 and is outside every red unit's weapon range.
         DevInput.SetPath(0, 0, 3, 1, 3, 0);
         DevInput.SetAbility(1, 0, rushDirectionTarget.x, rushDirectionTarget.y);
 

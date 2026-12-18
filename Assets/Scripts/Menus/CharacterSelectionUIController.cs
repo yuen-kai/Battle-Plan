@@ -56,11 +56,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
     private VisualElement modelStage;
     private bool stageFramed;
 
-    /// <summary>
-    /// How long the curtain takes to cover this screen, and how long the server holds off the load
-    /// after asking for it. The hold is the longer of the two so a client a little way down the
-    /// wire still finishes fading before the scene is pulled out from under it.
-    /// </summary>
+    // The hold outlasts the curtain so a lagging client finishes fading before the scene unloads.
     private const float DeployCurtainSeconds = 0.18f;
     private const float DeployCurtainHoldSeconds = 0.34f;
     private string localStatusOverride;
@@ -169,8 +165,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         mapCaption = RequireElement<Label>("map-caption");
         deployCurtain = RequireElement<VisualElement>("deploy-curtain");
         modelStage = root.Q<VisualElement>(className: "roster-model-stage");
-        // A screen that came back — a rejected crew, a dropped seat — must not still be behind the
-        // curtain the last attempt raised.
+        // A returning screen must not still be behind the previous attempt's curtain.
         if (deployCurtain != null)
             deployCurtain.style.opacity = 0f;
     }
@@ -745,24 +740,16 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
         sceneLoadRequested = true;
         GameLoop.ResetMatchState();
-        // A finished escort series stays on the statics so the scene load between its legs can
-        // carry the score across. This is the other kind of scene load — a new match — so the
-        // series is closed here and the next one opens on leg 1 with a fresh coin.
+        // A finished escort series stays on the statics to carry the score across legs; a new match must close it.
         EscortSeries.End();
         GameLoop.ConfigureTeam(GameLoop.HostTeamIndex, hostId, hostRoster);
         GameLoop.ConfigureTeam(GameLoop.OpponentTeamIndex, opponentId, opponentRoster);
 
-        // Both screens are taken down before the scene is, rather than the load cutting straight
-        // from a bright crew screen to the match's near-black deploy card.
         ShowDeployCurtainClientRpc();
         StartCoroutine(LoadGameBehindCurtain());
     }
 
-    /// <summary>
-    /// Waits for the curtain to have covered every seat, then hands over. Aborts if the match fell
-    /// apart while it was waiting — a seat dropping during the hold puts this screen into its own
-    /// recovery, and loading the board on top of that would strand it there.
-    /// </summary>
+    // Aborts if a seat dropped during the hold; loading on top of that recovery would strand this screen.
     private IEnumerator LoadGameBehindCurtain()
     {
         yield return new WaitForSecondsRealtime(DeployCurtainHoldSeconds);
@@ -785,10 +772,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         deployCurtainCoroutine = StartCoroutine(RaiseDeployCurtain());
     }
 
-    /// <summary>
-    /// Real seconds, and read rather than accumulated: the server is holding the load open against
-    /// a wall clock, so this has to finish on the same one.
-    /// </summary>
+    // Reads real time rather than accumulating: the server holds the load against a wall clock.
     private IEnumerator RaiseDeployCurtain()
     {
         float startedAt = Time.realtimeSinceStartup;
@@ -904,14 +888,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         UpdateMapPanel(options.Map, options.gameMode);
     }
 
-    /// <summary>
-    /// Draws the board the lobby actually chose, set up the way the chosen mode will set it up.
-    /// The UXML carries a baked thumbnail so the screen is never blank while this runs, but
-    /// leaving it in place would show Concourse's cover on every map.
-    ///
-    /// The mode is part of the cache key because it changes the picture: Escort deploys one crew
-    /// forward of its back rank, and only King of the Hill paints the pad.
-    /// </summary>
+    // The mode is part of the cache key: Escort deploys one crew forward and only King of the Hill paints the pad.
     private void UpdateMapPanel(MapDefinition map, GameMode gameMode)
     {
         if (mapCaption != null)
@@ -993,11 +970,6 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
     private void OnStageGeometryChanged(GeometryChangedEvent evt) => FrameStage();
 
-    /// <summary>
-    /// The posed crews in this scene are placed for the desktop camera. On a phone the stage hole
-    /// is a column beside the console, so the camera is given a lens that frames them inside
-    /// whatever the hole covers.
-    /// </summary>
     private void FrameStage()
     {
         if (modelStage == null || root?.panel == null)
@@ -1106,7 +1078,6 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
             if (optionStatus != null)
             {
-                // Stack count only: one copy is already announced by the tile inverting.
                 optionStatus.text = !eligible ? "Unavailable" : $"\u00d7{pickedCount}";
                 optionStatus.EnableInClassList("hidden", eligible && pickedCount < 2);
             }

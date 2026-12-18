@@ -3,24 +3,11 @@ using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 
-/// <summary>
-/// How much an ability's effect depends on a clear grid line from its caster to what it is aimed
-/// at. Planning never enforces this — a player may aim anywhere the range allows, and walls are
-/// part of what several of these abilities are for — so it exists to tell the bot which of its
-/// legal shots are worth taking.
-/// </summary>
+// Bot hint only; planning never enforces line of fire.
 public enum AbilityLineOfFire
 {
-    /// <summary>Walls are no obstacle: the effect is lobbed, leapt, or laid on the caster.</summary>
     Irrelevant,
-
-    /// <summary>
-    /// A wall costs the shot most of its value but not all of it, so it is the last resort rather
-    /// than an illegal aim.
-    /// </summary>
     Preferred,
-
-    /// <summary>Nothing lands through a wall; aiming past one wastes the ability outright.</summary>
     Required,
 }
 
@@ -62,10 +49,7 @@ public abstract class Ability : NetworkBehaviour
         Interrupt();
     }
 
-    /// <summary>
-    /// Stops this ability whether or not it reached an interruptible window, unlike
-    /// <see cref="InterruptForStun"/>. Callers own refunding the charge.
-    /// </summary>
+    // Stops regardless of the interruptible window, unlike InterruptForStun. Callers refund the charge.
     public bool CancelForDisplacement()
     {
         if (execution == null)
@@ -100,10 +84,7 @@ public abstract class Ability : NetworkBehaviour
         yield return null;
         interruptibleExecution = null;
 
-        // Named after the ability rather than asked for by each one, so a new ability animates the
-        // moment a clip called after it exists and does nothing at all until then. Every rig
-        // ignores a state it has not got, which is what the abilities on the hand-authored units
-        // rely on.
+        // Looked up by class name; rigs without that state ignore it.
         GetComponent<AnimationHandler>()?.PlayAnimation(GetType().Name);
 
         yield return ExecuteAbility(abilitySquare, areaRadius);
@@ -120,11 +101,7 @@ public abstract class Ability : NetworkBehaviour
         return AbilityPathKind.None;
     }
 
-    /// <summary>
-    /// The cell this ability sets its caster down on, for the abilities that carry it — a rush, a
-    /// jump. Planning holds that cell against the rest of the team and frees the one the caster
-    /// launches from, so an ability that leaves its caster where it stands reports nothing.
-    /// </summary>
+    // Only abilities that relocate the caster report a cell.
     public virtual bool TryGetCasterDestination(
         Vector3 targetSquare,
         UnitData data,

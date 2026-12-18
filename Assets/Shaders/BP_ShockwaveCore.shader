@@ -1,17 +1,6 @@
-// Battle Plan — the white-hot heart of an impact shockwave, on a default Unity Quad laid flat.
-// The dust front is a container and this is what goes in it. The cyan band around it is authored
-// near 190 degrees at saturation 0.55, where the tonemapper's ceiling is luminance ~208, so that
-// band is physically incapable of carrying a flash however hard it is driven — the flash has to be
-// its own layer, and it has to be white.
-//   Opaque, not additive: the centre is written far above the buffer's ceiling so it resolves dead
-//   flat at 255 in all three channels, and the silhouette terminates on a hard alpha step instead
-//   of trailing off. Only the outermost stop of the ramp carries hue; everything inside it is white,
-//   because a saturated colour and a clipped one are mutually exclusive on this tonemapper.
-//   The rim is wobbled around the circle and bitten into by the same kind of lumpy relief the dust
-//   is shaded with, so what fills the crater is torn rather than a lamp.
-//   _Radius is normalised to the quad's half-extent, so the core grows in the shader and the
-//   transform is never rescaled: the alpha step stays the same number of screen pixels throughout.
-//   Colours arrive as LINEAR rgb through SetVector.
+// Battle Plan: impact shockwave core, on a default Unity Quad laid flat.
+// _Radius is normalised to the quad's half-extent, so the transform is never rescaled.
+// Colours arrive as LINEAR rgb through SetVector.
 Shader "BattlePlan/ShockwaveCore"
 {
     Properties
@@ -153,8 +142,6 @@ Shader "BattlePlan/ShockwaveCore"
                 float wobble = 1.0 + _Wobble * (
                     AngleNoise(turns, _RagCount, _ShapeSeed) * 0.66 +
                     AngleNoise(turns, _RagCount * 2.0 + 1.0, _ShapeSeed + 21.3) * 0.34);
-                // Torn in two dimensions, not just around the circle: a rim modulated only by angle
-                // still reads as a circle with a decorated outline.
                 float bite = saturate(0.5 + 0.75 * BiteField(offset, _BiteScale, _Seed));
                 float edge = max(wobble * (1.0 - _Bite * bite), 0.35);
 

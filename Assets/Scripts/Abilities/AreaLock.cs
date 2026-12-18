@@ -12,7 +12,6 @@ public class AreaLock : Ability
     public GameObject superBulletRed;
     float delayForDodge = 0.5f;
 
-    // Threat-red laser regardless of team: it reads as "danger line" to both players.
     static readonly Color LaserGlow = new(1f, 0.14f, 0.25f);
     public static Color LaserGlowColor => LaserGlow;
     private int laserReplayEvent = -1;
@@ -20,8 +19,6 @@ public class AreaLock : Ability
     private BeamVFX serverBeam;
     private BeamVFX clientBeam;
 
-    // The beam is a raycast that stops at the first wall it meets and the kill only happens on an
-    // enemy collider it reaches, so a wall between the caster and the aim point is the whole shot.
     public override AbilityLineOfFire LineOfFire => AbilityLineOfFire.Required;
 
     protected override void OnAbilityInterrupted()
@@ -58,7 +55,7 @@ public class AreaLock : Ability
         yield return new WaitForSeconds(delayForDodge);
 
         Vector3 startPosition = transform.position =
-            GridSystem.GetNearestGridCell(transform.position) + Helper.heightOffset(transform); //snap to nearest cell
+            GridSystem.GetNearestGridCell(transform.position) + Helper.heightOffset(transform);
         Vector3 targetPosition = abilitySquare + Helper.heightOffset(transform);
 
         Vector3 beamEnd = ComputeBeamEnd(startPosition, targetPosition);
@@ -86,7 +83,6 @@ public class AreaLock : Ability
         }
     }
 
-    /// <summary>Beam runs past the target square until it hits a wall (or 50 units).</summary>
     private Vector3 ComputeBeamEnd(Vector3 start, Vector3 end)
     {
         Vector3 direction = (end - start).normalized;
@@ -184,7 +180,7 @@ public class AreaLock : Ability
         GameLoop.Instance?.EndReplayFx(laserReplayEvent);
         laserReplayEvent = -1;
         transform.GetComponent<Shooting>().stillShooting = false;
-        yield return new WaitForSeconds(1f); //moment to regain composure
+        yield return new WaitForSeconds(1f);
         if (transform.GetComponent<Shooting>().allowShooting)
         {
             transform.GetComponent<Shooting>().StartShooting();
@@ -201,15 +197,13 @@ public class AreaLock : Ability
         float distance = Vector3.Distance(startPos, endPos);
         float rushDuration = distance / (speed * GameLoop.cellSize);
 
-        // Shorten the beam to the victim and surge into them, mirrored on clients
         serverBeam.SetPositions(startPos, endPos);
         StartRushClientRpc(rushDuration, startPos, endPos);
         GameLoop.Instance?.RecordReplayFx(ReplayFxCue.LaserRush, gameObject, startPos, endPos, rushDuration);
 
         yield return StartCoroutine(serverBeam.Rush(rushDuration));
 
-        // Impact: shockwave on every peer; HitFlash fires everywhere via Health's
-        // NetworkVariable callback when the damage below replicates.
+        // HitFlash fires on every peer via Health's NetworkVariable callback when the damage replicates.
         ImpactFxClientRpc(endPos);
         ImpactShockwave.Spawn(endPos, LaserGlow, 3f);
         GameLoop.Instance?.RecordReplayFx(ReplayFxCue.LaserImpact, gameObject, endPos, endPos);

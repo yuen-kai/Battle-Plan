@@ -1,25 +1,14 @@
 using System.Collections.Generic;
 
-/// <summary>
-/// A finished match against another person, carried onto a board of the player's own so its
-/// replay can be branched. Branching runs real rounds on the server, and two people cannot test
-/// different lines on one server, so whoever wants to leaves the room for a loopback bot match
-/// stood up from the recorded line.
-///
-/// The copy always seats the player as the host team. One who sat in the second seat has the
-/// recording mirrored so their crew is still theirs, and keeps their own end of the table through
-/// <see cref="CameraSeat"/>.
-///
-/// Like <see cref="SandboxSession"/>, this only ever runs on a loopback host, so it is read
-/// statically rather than replicated.
-/// </summary>
+// Always seats the player as host, mirroring a second-seat recording. Loopback host only, so read
+// statically rather than replicated.
 public static class ReplayCopySession
 {
     private static readonly List<ReplayRound> rounds = new();
 
     public static bool IsActive { get; private set; }
 
-    /// <summary>Set once the join screen has started this copy's host, so a re-enable cannot start a second.</summary>
+    // Set once the join screen starts this copy's host, so a re-enable cannot start a second.
     public static bool HostStartRequested { get; set; }
 
     public static bool SeatMirrored { get; private set; }
@@ -27,7 +16,7 @@ public static class ReplayCopySession
     public static MatchResult Result { get; private set; }
     public static HillControlState FinalHill { get; private set; }
 
-    /// <summary>Where the replay was when the room was left: a round and a time in it, or -1 for the results.</summary>
+    // A round and a time in it, or -1 for the results.
     public static int ResumeRound { get; private set; } = -1;
     public static float ResumeTime { get; private set; }
 
@@ -74,7 +63,6 @@ public static class ReplayCopySession
     public static int CameraSeat(int teamIndex) =>
         IsActive && SeatMirrored ? Mirror(teamIndex) : teamIndex;
 
-    /// <summary>The crew that stood in each roster slot, read off the recording.</summary>
     public static int[] BuildRoster(int teamIndex)
     {
         int[] roster = new int[RosterRules.UnitsPerPlayer];

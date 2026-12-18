@@ -1,7 +1,5 @@
-// Battle Plan — cosmetic level highlight drawn over a unit's own body.
-// A copy of each body renderer wears this, so the light hugs the silhouette on any model without
-// touching the character's materials. Fresnel edge for the trim, an optional band that sweeps up
-// the body for the shimmer. _BaseY and _Height come per unit from UnitCosmetics.
+// Battle Plan — cosmetic highlight drawn on a copy of each body renderer, so the character's materials are never touched.
+// _BaseY and _Height come per unit from UnitCosmetics.
 Shader "BattlePlan/CosmeticRim"
 {
     Properties

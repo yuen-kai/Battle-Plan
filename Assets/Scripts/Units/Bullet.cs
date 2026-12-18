@@ -287,11 +287,7 @@ public class Bullet : MonoBehaviour
         hitObject.GetComponent<Health>()?.TakeDamage(finalDamage, crit);
     }
 
-    /// <summary>
-    /// Whether this hit earned the shooter's multiplier. A rear hit from a weapon whose multiplier
-    /// is one deals exactly the damage a frontal one would, so it is an ordinary hit and must not
-    /// announce itself as anything else.
-    /// </summary>
+    // A rear hit with a multiplier of one is an ordinary hit.
     private bool IsCrit(GameObject hitObject)
     {
         return backstabMultiplier > 1f && CheckBackstab(hitObject);

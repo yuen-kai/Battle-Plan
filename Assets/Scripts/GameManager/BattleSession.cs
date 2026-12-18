@@ -1,12 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// A trophy match started from the home screen's Battle button: the saved crew and mode against a
-/// bot crew drawn from the player's own unlocks on a random board. Like the tutorial, the player is
-/// always the loopback host, so the match reads this state statically and character selection is
-/// skipped.
-/// </summary>
+// The player is always the loopback host, so match state is read statically.
 public static class BattleSession
 {
     private const double NextUnlockChance = 0.15;

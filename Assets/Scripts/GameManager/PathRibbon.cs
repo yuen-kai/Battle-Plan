@@ -1,12 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Draws one unit's planned route as a single lane-aware ribbon capped with a chevron on the cell
-/// it ends on. Replaces the per-cell node and edge objects so overlapping plans stay readable, and
-/// carries no colliders — route clicks are resolved from pointer position by
-/// <see cref="PathSelection"/>.
-/// </summary>
+// Carries no colliders; route clicks are resolved from pointer position by PathSelection.
 public class PathRibbon : MonoBehaviour
 {
     private LineRenderer route;
@@ -25,8 +20,7 @@ public class PathRibbon : MonoBehaviour
     {
         GameObject host = new(name);
         host.transform.SetParent(parent, false);
-        // LineRenderer positions are world space; TransformZ alignment then lays the ribbon flat
-        // against the board instead of billboarding it toward the camera.
+        // LineRenderer positions are world space; TransformZ alignment lays the ribbon flat against the board.
         host.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(-90f, 0f, 0f));
 
         PathRibbon ribbon = host.AddComponent<PathRibbon>();
@@ -40,9 +34,7 @@ public class PathRibbon : MonoBehaviour
         ribbonMaterial = new Material(Shader.Find("Sprites/Default"))
         {
             name = $"Plan Route {slot} (Runtime)",
-            // The move-range tile is transparent at queue 3000 with its depth test disabled, so it
-            // paints over anything drawn before it. Sharing that queue leaves the two sorting by
-            // object distance and the tiles cut into the route; queue after them instead.
+            // The move-range tile is transparent at queue 3000 with depth test off; sharing its queue lets it cut into the route.
             renderQueue = PlanPathStyle.RouteRenderQueue,
         };
 
@@ -83,12 +75,6 @@ public class PathRibbon : MonoBehaviour
         ApplyStyle();
     }
 
-    /// <summary>
-    /// Marks the route as resting on a square it may cross but not stop on. A route is allowed to
-    /// reach this state mid-drag, so the cap that says where the unit ends up is the part that has
-    /// to disown it — the player should be able to see the destination will not hold before
-    /// letting go of it.
-    /// </summary>
     public void SetEndBlocked(bool value)
     {
         if (endBlocked == value)
@@ -98,11 +84,6 @@ public class PathRibbon : MonoBehaviour
         ApplyStyle();
     }
 
-    /// <summary>
-    /// Redraws the ribbon for a plan expressed as cell-centre world positions. Each cell is looked
-    /// up once per adjoining run, so a route only leaves the centre on the runs it actually shares.
-    /// A plan with fewer than two cells means the unit is holding position, which draws nothing.
-    /// </summary>
     public void SetRoute(IReadOnlyList<Vector3> planCells, RouteLaneMap laneMap)
     {
         arrivalLanes.Clear();
@@ -166,10 +147,6 @@ public class PathRibbon : MonoBehaviour
         destination.positionCount = 0;
     }
 
-    /// <summary>
-    /// The world position this ribbon actually drew for a plan index, so pointer picking can match
-    /// what is on screen instead of the underlying cell centre.
-    /// </summary>
     public bool TryGetDrawnPoint(int planIndex, out Vector3 point)
     {
         if (planIndex < 0 || planIndex >= vertexIndices.Count)
@@ -182,10 +159,6 @@ public class PathRibbon : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// Caps the route with a chevron pointing the way the unit arrives. Sitting on the route's own
-    /// lane rather than on the cell centre keeps it clear of any other unit finishing on that cell.
-    /// </summary>
     private void UpdateDestinationMarker()
     {
         Vector3 tip = lanePoints[lanePoints.Count - 1];

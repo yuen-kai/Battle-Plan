@@ -1,17 +1,8 @@
 // Battle Plan — the wave a shield throws out from the point something hit it.
-// Drawn as a second pass over the slab's own mesh, additively, so the barrier keeps its material
-// and this only adds light to it. The shield writes no depth, so the overlay needs no offset.
-//   The read is a WAVE, not a flash: the whole point of a block is that the shield took the hit
-//   somewhere, and a slab that brightens uniformly says only that something happened. So the whole
-//   effect is a function of distance across the face from the impact — a hot crest travelling
-//   outward, a charge left in its wake, and a hex lattice whose cells fire one ring at a time as
-//   the crest reaches each of them. The lattice is what makes it a barrier rather than a ripple in
-//   water: energy arriving in discrete panels reads as something engineered holding a load.
-//   Distance is measured in METRES across the face, not in UV, because the slab's scale is wildly
-//   non-uniform and a UV-space circle comes out as an ellipse three times wider than it is tall.
-//   Feed _FaceScale the slab's world x/y scale and put impacts in the same units.
-//   Three pulse slots, oldest evicted: a Sentinel under fire, or caught by ArcSurge's fan, takes
-//   several hits inside one pulse's lifetime and each is worth its own wave.
+// Drawn additively as a second pass over the slab's own mesh; the shield writes no depth, so the overlay needs no offset.
+// Distance is measured in METRES across the face, not UV, because the slab's scale is non-uniform.
+// Feed _FaceScale the slab's world x/y scale and put impacts in the same units.
+// Three pulse slots, oldest evicted.
 Shader "BattlePlan/ShieldBlockPulse"
 {
     Properties
@@ -93,8 +84,6 @@ Shader "BattlePlan/ShieldBlockPulse"
             {
                 float4 positionCS : SV_POSITION;
                 float2 face : TEXCOORD0;
-                // How squarely this bit of the slab faces the sky, which is the whole of what the
-                // board camera can see of it.
                 half up : TEXCOORD1;
             };
 
@@ -107,10 +96,8 @@ Shader "BattlePlan/ShieldBlockPulse"
                 return frac(n);
             }
 
-            // Which hex of the lattice a face point sits in, and where inside it. Two offset
-            // rectangular grids, nearest centre wins: a hex lattice is exactly the Voronoi diagram
-            // of those two lattices, so this is the whole tiling with no trigonometry in it.
-            //   Returns xy = offset from the cell centre, zw = the cell's own centre.
+            // Hex cell of a face point via two offset rectangular grids, nearest centre wins.
+            // Returns xy = offset from the cell centre, zw = the cell's own centre.
             float4 HexCell(float2 p)
             {
                 const float2 span = float2(1.0, 1.7320508);
@@ -125,9 +112,7 @@ Shader "BattlePlan/ShieldBlockPulse"
                     : float4(offsets.zw, (centres.zw + 0.5) * span);
             }
 
-            /// How far out of its cell a point is, 0 at the centre and 1 on the boundary. The cell
-            /// is the Voronoi region of a triangular lattice, so its faces are the perpendicular
-            /// bisectors toward the three neighbour directions and this is the largest of them.
+            // 0 at the cell centre, 1 on its boundary.
             float HexEdge(float2 offset)
             {
                 const float2 diagonal = float2(0.5, 0.8660254);
@@ -144,11 +129,7 @@ Shader "BattlePlan/ShieldBlockPulse"
                 return OUT;
             }
 
-            /// One wave's contribution, split by whether it travels. `standing` is the barrier's
-            /// flat acknowledgement of the hit, spread over the whole slab; `travelling` is
-            /// everything that moves — the lattice firing, the crest, the contact bloom — and only
-            /// that gets flared along the top edge. Amplifying the standing part there as well
-            /// floods the one strip the camera can see and the travelling bead stops reading.
+            // Only `travelling` (lattice, crest, contact bloom) is flared along the top edge; `standing` spreads over the whole slab.
             void Wave(
                 float4 pulse,
                 float2 face,
@@ -166,23 +147,18 @@ Shader "BattlePlan/ShieldBlockPulse"
                 float distance = length(face - pulse.xy);
                 float front = pulse.z;
 
-                // The crest, and the only thing here allowed near white: a narrow slab of light
-                // riding the wavefront, brightest dead on it.
                 float ride = saturate(1.0 - abs(distance - front) / max(_Band, 1e-4));
                 float crest = ride * ride * (3.0 - 2.0 * ride);
 
-                // What the crest leaves behind, dying off over _Wake metres. Ahead of the front
-                // the shield is untouched, which is what keeps the wave a front rather than a glow.
+                // Dies off over _Wake metres behind the front; untouched ahead of it.
                 float behind = step(distance, front)
                     * saturate(1.0 - (front - distance) / max(_Wake, 1e-4));
 
-                // Each cell fires as the crest reaches ITS centre rather than the pixel's own
-                // distance, so a whole panel lights at once and the lattice reads as panels.
+                // Each cell fires when the crest reaches its centre, not the pixel's distance, so whole panels light at once.
                 float arrival = step(cellDistance, front)
                     * saturate(1.0 - (front - cellDistance) / max(_Wake, 1e-4));
                 float panel = arrival * arrival * (0.45 + 0.85 * cellRoll);
 
-                // The hit itself, held at the point of contact for as long as the wave lasts.
                 float bloom = exp(-distance / max(_BloomReach, 1e-4)) * _BloomGain;
 
                 standing += _PulseColor.rgb * (behind * 0.18 + _Ambient) * envelope;
@@ -197,8 +173,6 @@ Shader "BattlePlan/ShieldBlockPulse"
                 float4 hex = HexCell(IN.face / max(_Cell, 1e-4));
                 float2 cellCentre = hex.zw * _Cell;
                 float edge = HexEdge(hex.xy);
-                // Hard inside, bright on the boundary: a lattice whose cells are filled evenly
-                // reads as a texture, and one that is only outlines reads as a wireframe.
                 float seam = smoothstep(1.0 - _Seam, 1.0, edge);
                 float roll = Hash21(hex.zw * 7.31);
 
@@ -208,12 +182,7 @@ Shader "BattlePlan/ShieldBlockPulse"
                 Wave(_Pulse1, IN.face, length(cellCentre - _Pulse1.xy), roll, seam, standing, travelling);
                 Wave(_Pulse2, IN.face, length(cellCentre - _Pulse2.xy), roll, seam, standing, travelling);
 
-                // The board is watched from seventy-three degrees above the deck, which sees a
-                // standing slab's face at a grazing angle and compresses the whole of it into a
-                // ribbon a fraction of a metre deep. The rounded top edge is the one part of the
-                // barrier pointed at the camera, so the travelling part of the wave flares along
-                // it: from above, a block reads as a bead of light running the length of the
-                // shield rather than as a pattern on a face nobody can see square on.
+                // The board camera sees the slab face at a grazing angle, so the travelling part flares along the top edge it does face.
                 float3 light =
                     (standing + travelling * (1.0 + _EdgeGain * IN.up * IN.up)) * _Intensity;
                 clip(max(light.r, max(light.g, light.b)) - 0.004);

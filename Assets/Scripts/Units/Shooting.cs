@@ -776,7 +776,6 @@ public sealed class TargetLaserVisual : MonoBehaviour
         }
     }
 
-    /// <summary>Draws the lock as it stood at a replayed moment, from the shooter to its mark.</summary>
     public void ShowAt(Vector3 from, Vector3 to, float progress)
     {
         if (beam == null)
