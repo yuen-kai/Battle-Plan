@@ -20,35 +20,35 @@ public class MobileDisplayEditModeTests
     }
 
     [Test]
-    public void PanelReferenceResolution_MeasuresAHandheldInDensityIndependentUnits()
+    public void PanelReferenceResolution_LaysEveryPhoneOutAtTheSameHeight()
     {
         Vector2Int reference = MobileDisplay.PanelReferenceResolution(
             DeviceType.Handheld,
-            new Vector2Int(2340, 1080),
-            400f,
-            new Vector2Int(1920, 1080)
-        );
-
-        Assert.That(reference, Is.EqualTo(new Vector2Int(936, 432)));
-    }
-
-    /// <summary>
-    /// The phone-sized panel is the whole point: the 44px touch targets and 184px cards the phone
-    /// breakpoint authors only come out at their intended physical size once the panel is small
-    /// enough for that breakpoint to engage at all.
-    /// </summary>
-    [Test]
-    public void PanelReferenceResolution_PutsAPhoneInsideThePhoneBreakpoint()
-    {
-        Vector2Int reference = MobileDisplay.PanelReferenceResolution(
-            DeviceType.Handheld,
-            new Vector2Int(2556, 1179),
+            new Vector2Int(2532, 1170),
             460f,
             new Vector2Int(1920, 1080)
         );
 
-        Assert.That(reference.x, Is.LessThan(1120));
-        Assert.That(reference.y, Is.LessThan(960));
+        Assert.That(reference, Is.EqualTo(new Vector2Int(1298, 600)));
+    }
+
+    [Test]
+    public void PanelReferenceResolution_GivesALowDensityPhoneTheSamePanel()
+    {
+        Vector2Int dense = MobileDisplay.PanelReferenceResolution(
+            DeviceType.Handheld,
+            new Vector2Int(2532, 1170),
+            460f,
+            new Vector2Int(1920, 1080)
+        );
+        Vector2Int sparse = MobileDisplay.PanelReferenceResolution(
+            DeviceType.Handheld,
+            new Vector2Int(1266, 585),
+            230f,
+            new Vector2Int(1920, 1080)
+        );
+
+        Assert.That(sparse, Is.EqualTo(dense));
     }
 
     [Test]
@@ -71,12 +71,11 @@ public class MobileDisplayEditModeTests
     }
 
     /// <summary>
-    /// A mobile browser hands Unity CSS pixels, which are already density-independent, and often
-    /// no density at all. Scaling those by a phone's density factor would shrink the panel to a
-    /// third of anything the phone breakpoint was drawn for, so the clamp has to catch it.
+    /// A mobile browser hands Unity CSS pixels and often no density at all, which must still land
+    /// on the phone panel rather than being mistaken for a desktop or a tablet.
     /// </summary>
     [Test]
-    public void PanelReferenceResolution_KeepsAMobileBrowserInsideTheAuthoredLayout()
+    public void PanelReferenceResolution_GivesAMobileBrowserThePhonePanel()
     {
         Vector2Int reference = MobileDisplay.PanelReferenceResolution(
             DeviceType.Handheld,
@@ -85,12 +84,25 @@ public class MobileDisplayEditModeTests
             new Vector2Int(1920, 1080)
         );
 
-        Assert.That(reference.x, Is.EqualTo(Mathf.RoundToInt(MobileDisplay.MinHandheldPanelWidth)));
+        Assert.That(reference.y, Is.EqualTo(Mathf.RoundToInt(MobileDisplay.PhonePanelShortSide)).Within(1));
         Assert.That(
             reference.y / (float)reference.x,
             Is.EqualTo(393f / 852f).Within(0.01f),
             "the reference has to stay proportional to the screen or the two axes scale apart"
         );
+    }
+
+    [Test]
+    public void PanelReferenceResolution_FixesTheShortSideOfAPortraitPhone()
+    {
+        Vector2Int reference = MobileDisplay.PanelReferenceResolution(
+            DeviceType.Handheld,
+            new Vector2Int(1170, 2532),
+            460f,
+            new Vector2Int(1920, 1080)
+        );
+
+        Assert.That(reference, Is.EqualTo(new Vector2Int(600, 1298)));
     }
 
     [Test]
@@ -169,5 +181,33 @@ public class MobileDisplayEditModeTests
         );
 
         Assert.That(insets, Is.EqualTo(Vector4.zero));
+    }
+
+    [Test]
+    public void OrientationClass_GivesADesktopNeitherOrientation()
+    {
+        Assert.That(
+            MobileDisplay.OrientationClass(DeviceType.Desktop, new Vector2Int(1920, 1080)),
+            Is.Null
+        );
+    }
+
+    [Test]
+    public void OrientationClass_FollowsTheShapeOfAPhoneScreen()
+    {
+        Assert.That(
+            MobileDisplay.OrientationClass(DeviceType.Handheld, new Vector2Int(1170, 2532)),
+            Is.EqualTo(MobileDisplay.PortraitClass)
+        );
+        Assert.That(
+            MobileDisplay.OrientationClass(DeviceType.Handheld, new Vector2Int(2532, 1170)),
+            Is.EqualTo(MobileDisplay.LandscapeClass)
+        );
+    }
+
+    [Test]
+    public void IsLandscapeShape_TreatsASquareScreenAsPortrait()
+    {
+        Assert.That(MobileDisplay.IsLandscapeShape(new Vector2Int(1000, 1000)), Is.False);
     }
 }

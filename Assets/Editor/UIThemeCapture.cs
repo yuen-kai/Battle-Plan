@@ -23,12 +23,29 @@ using UnityEngine.UIElements;
 /// </summary>
 public static class UIThemeCapture
 {
-    private const string OutputDirectory = "Captures/OverwatchPass";
-    private const int Width = 1920;
-    private const int Height = 1080;
+    private const string DesktopDirectory = "Captures/OverwatchPass";
+    private const string IPhoneDirectory = "Captures/iPhone";
+    private const string IPhoneLandscapeDirectory = "Captures/iPhoneLandscape";
+
+    // An iPhone 13 held upright and on its side: its native pixels, its reported density, and the
+    // edges its camera housing and home indicator take out of the safe area, left/top/right/bottom.
+    private static readonly Vector2Int IPhonePortraitScreen = new(1170, 2532);
+    private static readonly Vector2Int IPhoneLandscapeScreen = new(2532, 1170);
+    private const float IPhoneDpi = 460f;
+    private static readonly Vector4 IPhonePortraitInsets = new(0f, 141f, 0f, 102f);
+    private static readonly Vector4 IPhoneLandscapeInsets = new(141f, 0f, 141f, 63f);
+    private static Vector2Int IPhoneScreen = IPhonePortraitScreen;
+    private static Vector4 IPhoneSafeAreaInsets = IPhonePortraitInsets;
+
+    private static string OutputDirectory = DesktopDirectory;
+    private static int Width = 1920;
+    private static int Height = 1080;
+    private static bool handheld;
 
     /// <summary>Editor frames to let the panel lay out and paint before the read-back.</summary>
     private const int SettleFrames = 12;
+
+    private const int SafeAreaFrame = 3;
 
     private sealed class Shot
     {
@@ -116,9 +133,48 @@ public static class UIThemeCapture
         Capture(null);
     }
 
+    [MenuItem("Battle Plan/Capture UI Theme Screenshots (iPhone)")]
+    public static void CaptureAllIPhone()
+    {
+        CaptureIPhone(null);
+    }
+
+    [MenuItem("Battle Plan/Capture UI Theme Screenshots (iPhone Landscape)")]
+    public static void CaptureAllIPhoneLandscape()
+    {
+        CaptureIPhoneLandscape(null);
+    }
+
     /// <summary>One shot by name, so iterating on a single screen costs one scene load.</summary>
     public static void Capture(string shotName)
     {
+        Run(shotName, false);
+    }
+
+    /// <summary>
+    /// The same shots as a phone build lays them out: panel scale from <see cref="MobileDisplay"/>,
+    /// breakpoint classes for the resulting panel, and the safe-area insets a notched phone reports.
+    /// </summary>
+    public static void CaptureIPhone(string shotName)
+    {
+        Run(shotName, true);
+    }
+
+    public static void CaptureIPhoneLandscape(string shotName)
+    {
+        Run(shotName, true, true);
+    }
+
+    private static void Run(string shotName, bool asIPhone, bool landscape = false)
+    {
+        handheld = asIPhone;
+        IPhoneScreen = landscape ? IPhoneLandscapeScreen : IPhonePortraitScreen;
+        IPhoneSafeAreaInsets = landscape ? IPhoneLandscapeInsets : IPhonePortraitInsets;
+        OutputDirectory = asIPhone
+            ? landscape ? IPhoneLandscapeDirectory : IPhoneDirectory
+            : DesktopDirectory;
+        Width = asIPhone ? IPhoneScreen.x : 1920;
+        Height = asIPhone ? IPhoneScreen.y : 1080;
         Directory.CreateDirectory(OutputDirectory);
         report = new System.Text.StringBuilder();
         queue = shotName == null ? Shots : Shots.FindAll(shot => shot.Name == shotName);
@@ -192,6 +248,8 @@ public static class UIThemeCapture
         }
 
         framesWaited++;
+        if (handheld && framesWaited == SafeAreaFrame)
+            StageSafeArea(activeDocument.rootVisualElement);
         if (framesWaited < SettleFrames)
         {
             activeDocument.rootVisualElement?.MarkDirtyRepaint();
@@ -255,7 +313,82 @@ public static class UIThemeCapture
 
         // Breakpoint classes are applied by each controller from a GeometryChangedEvent that never
         // fires here. 1920x1080 is above every threshold, so the desktop layout is the correct one.
-        shot.Stage?.Invoke(activeDocument.rootVisualElement);
+        VisualElement root = activeDocument.rootVisualElement;
+        shot.Stage?.Invoke(root);
+        if (handheld)
+            StageHandheld(root);
+    }
+
+    /// <summary>
+    /// What <see cref="MobileDisplay"/> and the controllers' geometry handlers would do on the phone.
+    /// The panel matches the reference resolution exactly because the reference keeps the screen's
+    /// aspect, so its size is known without waiting for a layout pass.
+    /// </summary>
+    private static Vector2Int HandheldPanel() =>
+        MobileDisplay.PanelReferenceResolution(
+            DeviceType.Handheld,
+            IPhoneScreen,
+            IPhoneDpi,
+            authoredPanel.referenceResolution
+        );
+
+    private static void StageHandheld(VisualElement root)
+    {
+        Vector2Int panel = HandheldPanel();
+        capturePanel.referenceResolution = panel;
+        root.AddToClassList(MobileDisplay.HandheldClass);
+        root.AddToClassList(panel.x > panel.y ? MobileDisplay.LandscapeClass : MobileDisplay.PortraitClass);
+        MobileDisplay.ApplyBreakpoints(root, panel.x, panel.y, root.Q("hud-dock") != null);
+    }
+
+    /// <summary>
+    /// The insets wait for one styling pass, because which children are absolutely positioned is
+    /// only known once their stylesheets have resolved.
+    /// </summary>
+    private static void StageSafeArea(VisualElement root)
+    {
+        ForceRender();
+        Vector4 insets = IPhoneSafeAreaInsets * (HandheldPanel().x / (float)IPhoneScreen.x);
+        if (root.Q("hud-dock") != null && root.ClassListContains(MobileDisplay.LandscapeClass))
+        {
+            Margin(root.Q("hud-dock-row"), 0f, insets.y, insets.z, insets.w);
+            Margin(root.Q("enemy-unit-cards"), insets.x, insets.y, 0f, 0f);
+            Margin(root.Q("hud-top"), insets.x, 0f, 0f, 0f);
+            VisualElement feedback = root.Q("target-feedback");
+            if (feedback != null)
+                feedback.style.marginBottom = insets.w;
+            ForceRender();
+            float boardWidth = root.Q("hud-dock").worldBound.xMin - root.Q("enemy-status-strip").worldBound.xMax;
+            foreach (string name in new[] { "phase-notch", "coach-prompt", "lesson-popup" })
+            {
+                VisualElement overlay = root.Q(name);
+                if (overlay != null)
+                    overlay.style.width = boardWidth;
+            }
+            return;
+        }
+
+        if (root.Q("hud-dock") != null)
+        {
+            Margin(root.Q("hud-dock-row"), insets.x, 0f, insets.z, insets.w);
+            Margin(root.Q("enemy-unit-cards"), insets.x, insets.y, insets.z, 0f);
+            VisualElement hudTop = root.Q("hud-top");
+            if (hudTop != null && hudTop.resolvedStyle.position == Position.Absolute)
+                Margin(hudTop, insets.x, insets.y, insets.z, 0f);
+            return;
+        }
+
+        MobileDisplay.ApplyScreenPadding(root, insets);
+    }
+
+    private static void Margin(VisualElement element, float left, float top, float right, float bottom)
+    {
+        if (element == null)
+            return;
+        element.style.marginLeft = left;
+        element.style.marginTop = top;
+        element.style.marginRight = right;
+        element.style.marginBottom = bottom;
     }
 
     /// <summary>
@@ -575,7 +708,7 @@ public static class UIThemeCapture
         );
         if (selected != null && slotTemplate != null)
         {
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < RosterRules.UnitsPerPlayer; i++)
             {
                 TemplateContainer instance = slotTemplate.Instantiate();
                 Button button = instance.Q<Button>("selected-slot-button");
@@ -592,7 +725,7 @@ public static class UIThemeCapture
             }
         }
 
-        SetText(root, "selection-status", $"{picks.Length} / 5 selected");
+        SetText(root, "selection-status", $"{picks.Length} / {RosterRules.UnitsPerPlayer} selected");
     }
 
     private static void SetSprite(VisualElement element, Sprite sprite)
@@ -679,13 +812,14 @@ public static class UIThemeCapture
         List<Texture2D> portraits = LoadPortraits();
         float[] fractions = { 0.72f, 1f, 0.34f, 0.9f, 0f };
 
-        for (int i = 0; i < UnitNames.Length; i++)
+        int count = Mathf.Min(UnitNames.Length, RosterRules.UnitsPerPlayer);
+        for (int i = 0; i < count; i++)
         {
             VisualElement host = new();
             host.AddToClassList("unit-card-host");
             if (enemy)
                 host.AddToClassList("enemy-unit-card-host");
-            if (i == UnitNames.Length - 1)
+            if (i == count - 1)
                 host.AddToClassList(enemy ? "enemy-unit-card-host--last" : "unit-card-host--last");
 
             TemplateContainer instance = template.Instantiate();

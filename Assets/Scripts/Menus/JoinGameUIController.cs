@@ -451,7 +451,9 @@ public class JoinGameUIController : MonoBehaviour
             gameMode = PlayerProfile.GameMode,
             opponentType = OpponentType.Player,
             fogOfWar = PlayerProfile.FogOfWar,
-            mapId = MatchOptions.Current.mapId,
+            mapId = MapCatalog.IsAccessible(MatchOptions.Current.mapId)
+                ? MatchOptions.Current.mapId
+                : MapCatalog.Accessible[0].Id,
         }.Sanitized();
 
         eliminationButton?.SetEnabled(true);
@@ -508,8 +510,8 @@ public class JoinGameUIController : MonoBehaviour
     }
 
     /// <summary>
-    /// Built from <see cref="MapCatalog.All"/> rather than authored in UXML, so adding a board to
-    /// the catalog is the only step needed to make it playable.
+    /// Built from <see cref="MapCatalog.Accessible"/> rather than authored in UXML, so listing a board
+    /// there is the only step needed to make it pickable.
     /// </summary>
     private void BuildMapOptions()
     {
@@ -518,7 +520,7 @@ public class JoinGameUIController : MonoBehaviour
 
         mapRow.Clear();
         mapOptions.Clear();
-        foreach (MapDefinition map in MapCatalog.All)
+        foreach (MapDefinition map in MapCatalog.Accessible)
         {
             MapId mapId = map.Id;
             Button option = new(() => SetMap(mapId)) { text = map.DisplayName };
@@ -1373,13 +1375,6 @@ public class JoinGameUIController : MonoBehaviour
         evt.StopImmediatePropagation();
     }
 
-    private void OnGeometryChanged(GeometryChangedEvent evt)
-    {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1500f);
-        root.EnableInClassList("narrow", width < 1000f);
-        root.EnableInClassList("phone", width < 680f);
-        root.EnableInClassList("short", height < 800f);
-    }
+    private void OnGeometryChanged(GeometryChangedEvent evt) =>
+        MobileDisplay.ApplyMenuBreakpoints(root, evt.newRect.width, evt.newRect.height);
 }

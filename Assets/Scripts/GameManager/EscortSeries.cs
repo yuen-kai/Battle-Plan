@@ -339,7 +339,7 @@ public static class EscortSeries
             for (int column = 0; column < GridSystem.ColumnCount; column++)
             {
                 Vector2Int cell = new(column, row);
-                if (!walls.Contains(cell) && !blocked.Contains(cell))
+                if (GridSystem.IsCellInBounds(cell) && !walls.Contains(cell) && !blocked.Contains(cell))
                     candidates.Add(cell);
             }
         }

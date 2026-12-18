@@ -281,6 +281,10 @@
     margin-bottom: 6px;
 }
 
+.hill-status-readout__icon {
+    display: none;
+}
+
 .hud-top .hill-status-readout__value {
     align-self: flex-start;
     font-size: var(--toy-type-label);
@@ -867,11 +871,29 @@
 
 .hud-exit-button,
 .hud-settings-button {
+    min-width: 46px;
     min-height: 46px;
     flex-shrink: 0;
-    padding: 6px 14px;
+    padding: 6px;
     justify-content: center;
-    font-size: 14px;
+    align-items: center;
+}
+
+.hud-settings-button .hud-settings-button__icon {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    margin: 0;
+    -unity-background-image-tint-color: var(--toy-text);
+}
+
+.hud-settings-button:hover .hud-settings-button__icon {
+    -unity-background-image-tint-color: var(--toy-text-on-deep);
+}
+
+/* Only a phone can turn, so the rotate chip exists only on one. */
+.hud-rotate-button {
+    display: none;
 }
 
 /* Each dock chip is spaced by the one on its left, the way the commit cluster spaces itself, so the
@@ -2521,4 +2543,664 @@
 .phone .match-intro__versus {
     width: 76px;
     font-size: 40px;
+}
+
+
+
+/* === HANDHELD ===
+
+   A phone panel is 600 units on its short side whichever way it is held. The
+   rules here hold in both orientations; the two blocks after them decide where
+   each band goes.
+
+   On a phone a card leads with the unit's face. The rendered headshot is
+   cropped to the head in a well down the card's leading edge, so a crew reads
+   as people at a glance, and the copy beside it is set at thumb-reading size
+   and given a second line rather than ever clipping an ability's name. The
+   charge disc rides the shoulder of the face as a badge. */
+
+.handheld .enemy-unit-cards {
+    height: auto;
+}
+
+.handheld .enemy-unit-cards .unity-scroll-view__content-container,
+.handheld.koth .enemy-unit-cards .unity-scroll-view__content-container,
+.handheld.escort .enemy-unit-cards .unity-scroll-view__content-container {
+    justify-content: flex-start;
+}
+
+.handheld .unit-card__select {
+    padding-bottom: 8px;
+}
+
+.handheld .unit-card__portrait {
+    display: flex;
+    align-self: stretch;
+    width: 64px;
+    min-width: 64px;
+    height: auto;
+    background-size: 190% auto;
+    background-position-x: center;
+    background-position-y: top;
+    background-repeat: no-repeat;
+}
+
+.handheld .unit-card__copy {
+    padding: 6px 4px 6px 8px;
+}
+
+.handheld .unit-card__name {
+    font-size: 15px;
+    letter-spacing: 0.5px;
+}
+
+.handheld .unit-card__ability {
+    margin-top: 0;
+    font-size: 18px;
+    letter-spacing: 0.5px;
+    white-space: normal;
+}
+
+.handheld .unit-card__flip-indicator {
+    position: absolute;
+    left: 34px;
+    bottom: 10px;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+}
+
+.handheld .unit-card__flip-icon {
+    width: 8px;
+    height: 8px;
+}
+
+.handheld .unit-card__cooldown {
+    font-size: 17px;
+}
+
+.handheld .unit-card__health {
+    height: 8px;
+}
+
+.handheld .hud-top {
+    position: relative;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: auto;
+}
+
+/* The hill readout is the hill glyph and a score on the phase tab's own ground,
+   so the two read as one family of tabs. */
+.handheld #hill-status-readout {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    height: 54px;
+    min-height: 0;
+    padding: 0 16px;
+    background-color: var(--toy-ground);
+    border-width: 0;
+    border-bottom-width: var(--toy-accent-rule);
+    border-bottom-color: var(--toy-edge-strong);
+}
+
+.handheld .hud-top .hill-status-readout__icon {
+    display: flex;
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    margin-right: 10px;
+}
+
+.handheld #hill-status-readout .hill-status-readout__key {
+    display: none;
+}
+
+.handheld #hill-status-readout .hill-status-readout__value {
+    align-self: center;
+    height: auto;
+    padding: 0;
+    background-color: var(--toy-transparent);
+    border-width: 0;
+    font-size: var(--toy-type-label);
+    color: var(--toy-text);
+    white-space: nowrap;
+}
+
+.handheld #hill-status-readout .hill-status--blue {
+    color: var(--toy-team-friendly-copy);
+}
+
+.handheld #hill-status-readout .hill-status--red {
+    color: var(--toy-team-enemy-copy);
+}
+
+.handheld #hill-status-readout .hill-status--contested {
+    color: var(--toy-primary-copy);
+}
+
+.handheld .phase-notch {
+    height: 54px;
+}
+
+.handheld .phase-notch .phase-notch__cap {
+    width: 20px;
+    min-width: 20px;
+}
+
+.handheld .phase-notch .phase-cluster {
+    height: 54px;
+    padding: 0 20px;
+}
+
+.handheld .phase-notch .phase-cluster__mark {
+    width: 18px;
+    min-width: 18px;
+    height: 20px;
+    margin-right: 12px;
+}
+
+.handheld .phase-notch .phase-label {
+    font-size: 24px;
+}
+
+.handheld .phase-notch .timer-label {
+    margin-left: 14px;
+    font-size: 34px;
+}
+
+.handheld .phase-notch .timer-label--urgent {
+    font-size: 40px;
+}
+
+.handheld .hud-rotate-button {
+    display: flex;
+    margin-left: 8px;
+}
+
+.handheld .hud-settings-button:disabled .hud-settings-button__icon {
+    -unity-background-image-tint-color: var(--toy-disabled-ink);
+}
+
+.handheld .target-feedback,
+.handheld .coach-prompt__copy {
+    font-size: var(--toy-type-body);
+}
+
+.handheld .toybox-ui.results-overlay .results-panel {
+    width: 100%;
+    max-width: 100%;
+    align-items: stretch;
+}
+
+/* === HANDHELD PORTRAIT ===
+
+   Upright, the three cards of each crew share the width evenly instead of
+   scrolling. The enemy strip holds only its cards: the hill readout hangs off
+   its lower edge beside the phase tab instead of costing the board a row, and
+   the feedback line grows upwards off the dock, so it can never land on the
+   crew. */
+
+.handheld-portrait .enemy-status-strip {
+    padding: 8px 10px 8px 10px;
+}
+
+.handheld-portrait .enemy-unit-card-host,
+.handheld-portrait .unit-card-host {
+    width: 0;
+    min-width: 0;
+    max-width: none;
+    min-height: 0;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 8px;
+}
+
+.handheld-portrait .enemy-unit-card-host--last,
+.handheld-portrait .unit-card-host--last {
+    margin-right: 0;
+}
+
+.handheld-portrait .unit-card {
+    min-height: 92px;
+}
+
+.handheld-portrait .unit-card--enemy {
+    min-height: 72px;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__select {
+    padding-bottom: 6px;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__portrait {
+    width: 52px;
+    min-width: 52px;
+    background-size: 160% auto;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__copy {
+    padding: 5px 4px 5px 7px;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__name {
+    font-size: 13px;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__ability {
+    font-size: 16px;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__flip-indicator {
+    left: 26px;
+    bottom: 8px;
+    width: 26px;
+    height: 26px;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__cooldown {
+    font-size: 15px;
+}
+
+.handheld-portrait .unit-card--enemy .unit-card__health {
+    height: 6px;
+}
+
+.handheld-portrait .hud-top .hill-status-readout,
+.handheld-portrait .hud-top .rejoin-notice {
+    position: relative;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    min-height: 52px;
+    margin-top: 8px;
+    padding: 8px 14px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.handheld-portrait .hud-top .hill-status-readout__key,
+.handheld-portrait .hud-top .rejoin-notice__key {
+    display: flex;
+    margin-bottom: 0;
+    font-size: var(--toy-type-label);
+}
+
+.handheld-portrait .hud-top .hill-status-readout__value,
+.handheld-portrait .hud-top .rejoin-notice__value {
+    align-self: center;
+    font-size: var(--toy-type-label);
+}
+
+.handheld-portrait #hill-status-readout {
+    position: absolute;
+    top: 100%;
+    left: auto;
+    right: 0;
+    width: auto;
+    margin-top: 0;
+}
+
+.handheld-portrait .phase-notch {
+    bottom: -46px;
+}
+
+/* With the hill readout hanging at the right, the phase tab steps to the left
+   so the two never meet, whatever the phase is called. */
+.handheld-portrait.koth .phase-notch,
+.handheld-portrait .koth .phase-notch {
+    justify-content: flex-start;
+    padding-left: 10px;
+}
+
+.handheld-portrait .hud-dock {
+    padding: 8px 10px 8px 10px;
+}
+
+.handheld-portrait .target-feedback {
+    top: auto;
+    bottom: 100%;
+    max-width: 100%;
+    margin-bottom: 1px;
+}
+
+.handheld-portrait .coach-prompt {
+    top: auto;
+    bottom: 100%;
+    margin-bottom: 60px;
+}
+
+.handheld-portrait .replay-bar,
+.handheld-portrait .replay-bar.toybox-ui .replay-bar__step,
+.handheld-portrait .replay-bar.toybox-ui .replay-layer,
+.handheld-portrait .replay-bar.toybox-ui .replay-bar__scrubber,
+.handheld-portrait .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__input,
+.handheld-portrait .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__drag-container {
+    height: 60px;
+    min-height: 60px;
+}
+
+.handheld-portrait .replay-bar.toybox-ui .replay-bar__step,
+.handheld-portrait .replay-bar.toybox-ui .replay-layer {
+    width: 64px;
+    min-width: 64px;
+}
+
+.handheld-portrait .replay-bar.toybox-ui .replay-bar__scrubber {
+    flex-grow: 1;
+    flex-shrink: 1;
+    width: auto;
+    min-width: 0;
+}
+
+.handheld-portrait .hud-header-actions {
+    margin-top: 8px;
+}
+
+.handheld-portrait .planning-commit {
+    padding-left: 12px;
+    margin-right: 8px;
+}
+
+.handheld-portrait .planning-commit__status {
+    font-size: var(--toy-type-label);
+}
+
+.handheld-portrait .planning-commit__button {
+    min-width: 200px;
+    min-height: 68px;
+    font-size: 28px;
+}
+
+.handheld-portrait .hud-exit-button {
+    min-height: 68px;
+    padding: 0 16px;
+    font-size: var(--toy-type-label);
+}
+
+.handheld-portrait .hud-settings-button {
+    min-width: 68px;
+    min-height: 68px;
+}
+
+.handheld-portrait .hud-settings-button .hud-settings-button__icon {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+}
+
+.handheld-portrait .results-actions {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.handheld-portrait .results-button {
+    min-width: 0;
+    min-height: 68px;
+    margin: 0 0 var(--toy-space-sm) 0;
+}
+
+.handheld-portrait .toybox-ui.results-overlay {
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+/* === HANDHELD LANDSCAPE ===
+
+   On its side the phone stands both bands up as columns: your crew down the
+   left edge, theirs down the right, and the board between them at full height.
+   Each column carries what belongs to it, so nothing covers a card: the round
+   history, the settings and rotate chips and Lock In stack under your crew, and
+   the hill readout sits under theirs. The phase tab hangs from the top edge;
+   GameHUDController spans it across the board, which only live layout can
+   measure, so it centres over the board rather than the screen. */
+
+.handheld-landscape .hud-dock {
+    top: 0;
+    left: auto;
+    right: 0;
+    padding: 8px;
+    border-top-width: 0;
+    border-left-width: 1px;
+}
+
+.handheld-landscape .enemy-status-strip {
+    left: 0;
+    right: auto;
+    bottom: 0;
+    padding: 8px;
+    border-bottom-width: 0;
+    border-right-width: 1px;
+}
+
+.handheld-landscape .hud-dock__row {
+    flex-grow: 1;
+    width: 152px;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.handheld-landscape .hud-crew {
+    flex-grow: 1;
+}
+
+.handheld-landscape .unit-cards {
+    flex-grow: 0;
+    height: auto;
+}
+
+.handheld-landscape .enemy-unit-cards {
+    width: 112px;
+}
+
+.handheld.handheld-landscape .unit-cards .unity-scroll-view__content-viewport .unity-scroll-view__content-container,
+.handheld.handheld-landscape .enemy-unit-cards .unity-scroll-view__content-viewport .unity-scroll-view__content-container {
+    flex-grow: 0;
+    flex-direction: column;
+    width: 100%;
+}
+
+.handheld-landscape .unit-card-host,
+.handheld-landscape .enemy-unit-card-host {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    min-height: 0;
+    flex-grow: 0;
+    flex-shrink: 0;
+    margin-right: 0;
+    margin-bottom: 6px;
+}
+
+.handheld-landscape .unit-card-host--last,
+.handheld-landscape .enemy-unit-card-host--last {
+    margin-bottom: 0;
+}
+
+/* Each card is the face alone: the health bar along its foot and the charge disc
+   on its corner are the only marks laid over it. */
+.handheld-landscape .unit-card {
+    height: 88px;
+    min-height: 88px;
+}
+
+.handheld-landscape .unit-card--enemy {
+    height: 84px;
+    min-height: 84px;
+}
+
+.handheld-landscape .unit-card__select,
+.handheld-landscape .unit-card--enemy .unit-card__select {
+    padding: 0 0 8px 0;
+}
+
+.handheld-landscape .unit-card__portrait,
+.handheld-landscape .unit-card--enemy .unit-card__portrait {
+    flex-grow: 1;
+    width: auto;
+    min-width: 0;
+    background-size: cover;
+    background-position-y: top;
+}
+
+.handheld-landscape .unit-card__copy,
+.handheld-landscape .unit-card__back-name {
+    display: none;
+}
+
+.handheld-landscape .unit-card__flip-indicator,
+.handheld-landscape .unit-card--enemy .unit-card__flip-indicator {
+    left: auto;
+    right: 4px;
+    bottom: 12px;
+}
+
+/* Nothing but the crew and Lock In: the round history, settings and rotate chips
+   stay off the board's flanks. */
+.handheld-landscape .replay-bar,
+.handheld-landscape .hud-settings-button {
+    display: none;
+}
+
+.handheld-landscape .hud-header-actions {
+    margin: 8px 0 0 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+}
+
+.handheld-landscape .planning-commit {
+    width: 100%;
+    min-width: 0;
+    min-height: 64px;
+    margin: 0;
+    padding-left: 0;
+}
+
+.handheld-landscape .planning-commit__status {
+    display: none;
+}
+
+.handheld-landscape .planning-commit__button {
+    flex-grow: 1;
+    min-width: 0;
+    min-height: 64px;
+    padding: 0 10px;
+    font-size: 26px;
+}
+
+.handheld-landscape .hud-exit-button {
+    min-width: 0;
+    min-height: 56px;
+    margin: 6px 0 0 0;
+    padding: 0 10px;
+    font-size: 16px;
+}
+
+.handheld-landscape .hud-top {
+    width: 112px;
+}
+
+.handheld-landscape .hud-top .hill-status-readout,
+.handheld-landscape .hud-top .rejoin-notice {
+    position: relative;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    min-height: 0;
+    margin-top: 8px;
+    padding: 8px;
+}
+
+.handheld-landscape .hud-top .hill-status-readout__value,
+.handheld-landscape .hud-top .rejoin-notice__value {
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 18px;
+    letter-spacing: 0.5px;
+    white-space: normal;
+}
+
+.handheld-landscape .phase-notch {
+    top: 0;
+    bottom: auto;
+    left: 100%;
+    right: auto;
+}
+
+.handheld-landscape .target-feedback {
+    top: auto;
+    left: auto;
+    right: 100%;
+    bottom: 8px;
+    max-width: 480px;
+    margin-left: 0;
+    margin-right: 8px;
+}
+
+.handheld-landscape .coach-prompt {
+    top: 66px;
+    left: auto;
+    right: 100%;
+}
+
+.handheld-landscape .coach-prompt__copy {
+    max-width: 92%;
+}
+
+.handheld-landscape .lesson-popup {
+    top: 0;
+    bottom: 0;
+    left: auto;
+    right: 100%;
+    margin-bottom: 0;
+    justify-content: center;
+}
+
+.handheld-landscape .toybox-ui.lesson-popup .lesson-popup__card {
+    max-width: 92%;
+}
+
+.handheld-landscape .toybox-ui.results-overlay {
+    padding-left: 96px;
+    padding-right: 96px;
+}
+
+.handheld-landscape .results-actions {
+    flex-direction: row;
+    align-items: center;
+}
+
+.handheld-landscape .results-button {
+    min-width: 220px;
+    min-height: 64px;
+    margin: 0 12px 0 0;
+}
+
+.handheld-landscape .toybox-ui.settings-overlay .settings-panel {
+    max-height: 92%;
+}
+
+/* The narrow left column stacks the hill glyph over its score. */
+.handheld-landscape #hill-status-readout {
+    flex-direction: column;
+    align-items: center;
+    height: auto;
+    padding: 8px 6px;
+}
+
+.handheld-landscape .hud-top .hill-status-readout__icon {
+    margin: 0 0 4px 0;
+}
+
+.handheld-landscape #hill-status-readout .hill-status-readout__value {
+    max-width: 100%;
+    font-size: 18px;
+    white-space: normal;
+    -unity-text-align: middle-center;
 }

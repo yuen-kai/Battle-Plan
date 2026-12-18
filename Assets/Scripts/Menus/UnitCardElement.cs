@@ -303,11 +303,17 @@ public sealed class UnitCardElement : IDisposable
                 : "Ability";
         SetName(data != null ? data.unitName : enemyCard ? "Enemy" : "Unit");
 
-        Sprite cardSprite =
-            data != null
-                ? (data.abilitySprite != null ? data.abilitySprite : data.unitSprite)
-                : null;
-        SetBackgroundImage(portrait, cardSprite);
+        SetBackgroundImage(portrait, CardSprite(data));
+    }
+
+    // A phone card is cropped to the unit's face, which only the rendered headshot carries.
+    private static Sprite CardSprite(UnitData data)
+    {
+        if (data == null)
+            return null;
+        if (MobileDisplay.IsHandheld || data.abilitySprite == null)
+            return data.unitSprite;
+        return data.abilitySprite;
     }
 
     private void ApplyDisabledClass() =>

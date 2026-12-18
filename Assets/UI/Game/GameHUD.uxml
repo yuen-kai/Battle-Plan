@@ -16,6 +16,7 @@
                     <ui:Label name="rejoin-notice-status" text="Rejoin window closed" class="rejoin-notice__value toy-chip" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <ui:VisualElement name="hill-status-readout" class="hill-status-readout toy-readout hidden" picking-mode="Ignore">
+                    <ui:VisualElement class="toy-icon toy-icon--hill hill-status-readout__icon" picking-mode="Ignore" />
                     <ui:Label text="Hill control" class="hill-status-readout__key toy-readout__label" picking-mode="Ignore" />
                     <ui:Label name="hill-status-label" text="No control · 0/3" class="hill-status-readout__value toy-chip" picking-mode="Ignore" />
                 </ui:VisualElement>
@@ -28,7 +29,7 @@
             <!-- The objective banner. Its two angled caps make the plate a trapezoid that narrows
                  downward, which is what stops a tab hanging onto the board from reading as a
                  rectangle someone forgot to align. -->
-            <ui:VisualElement class="phase-notch toybox-ui" picking-mode="Ignore">
+            <ui:VisualElement name="phase-notch" class="phase-notch toybox-ui" picking-mode="Ignore">
                 <ui:VisualElement class="toy-slant toy-slant--left phase-notch__cap" picking-mode="Ignore" />
                 <ui:VisualElement class="phase-cluster toy-readout" picking-mode="Ignore">
                     <ui:VisualElement class="phase-cluster__mark" picking-mode="Ignore" />
@@ -100,7 +101,12 @@
                         <ui:Button name="lock-in-button" text="Lock in" class="button button--primary planning-commit__button" tooltip="Lock current orders" />
                     </ui:VisualElement>
                     <ui:Button name="exit-match-button" text="Exit" class="button hud-exit-button hidden" tooltip="Leave and return to the title screen" />
-                    <ui:Button name="settings-button" text="Settings" class="button hud-settings-button" tooltip="Audio and display settings" />
+                    <ui:Button name="settings-button" class="button hud-settings-button toybox-ui" tooltip="Audio and display settings">
+                        <ui:VisualElement class="toy-icon toy-icon--settings hud-settings-button__icon" picking-mode="Ignore" />
+                    </ui:Button>
+                    <ui:Button name="rotate-button" class="button hud-settings-button hud-rotate-button toybox-ui" tooltip="Rotate the screen">
+                        <ui:VisualElement class="toy-icon toy-icon--rotate hud-settings-button__icon" picking-mode="Ignore" />
+                    </ui:Button>
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

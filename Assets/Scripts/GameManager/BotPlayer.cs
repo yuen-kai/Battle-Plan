@@ -507,6 +507,8 @@ public sealed class BotPlayer
             for (int row = 0; row < GridSystem.RowCount; row++)
             {
                 Vector2Int cell = new(column, row);
+                if (!GridSystem.IsCellInBounds(cell))
+                    continue;
                 float distance = Vector2.Distance(cell, enemyCell);
                 if (
                     cell == enemyCell
@@ -549,6 +551,8 @@ public sealed class BotPlayer
             for (int row = 0; row < GridSystem.RowCount; row++)
             {
                 Vector2Int cell = new(column, row);
+                if (!GridSystem.IsCellInBounds(cell))
+                    continue;
                 float fromCentre = Vector2.Distance(cell, centroid);
                 if (
                     fromCentre < 1f
@@ -1173,6 +1177,8 @@ public sealed class BotPlayer
                 for (int row = 0; row < GridSystem.RowCount; row++)
                 {
                     Vector2Int landing = new(column, row);
+                    if (!GridSystem.IsCellInBounds(landing))
+                        continue;
                     float distance = Vector2.Distance(landing, quarry.Key);
                     if (
                         distance < 2f
@@ -1342,6 +1348,8 @@ public sealed class BotPlayer
             for (int row = 0; row < GridSystem.RowCount; row++)
             {
                 Vector2Int center = new(column, row);
+                if (!GridSystem.IsCellInBounds(center))
+                    continue;
                 if (
                     GridDistance(casterCell, center) > legalCastRange
                     || !GridSystem.IsSquareFootprintInBounds(center, Smoke.FootprintRadius)
@@ -1514,6 +1522,8 @@ public sealed class BotPlayer
             for (int row = 0; row < GridSystem.RowCount; row++)
             {
                 Vector2Int candidate = new(column, row);
+                if (!GridSystem.IsCellInBounds(candidate))
+                    continue;
                 if (
                     candidate == start
                     || GameLoop.wallLayout.Contains(candidate)

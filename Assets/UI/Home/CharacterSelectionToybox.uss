@@ -966,3 +966,156 @@
     opacity: 0;
     background-color: var(--toy-curtain);
 }
+
+/* Handheld. The frame stops scrolling as a page and becomes the screen: the console is held to
+   whatever the stage leaves, the portrait grid scrolls inside it, and the crew strip and Confirm
+   stay pinned to the bottom edge in either orientation. The heading and the two section labels
+   give their height to the grid; the tiles and the numbered slots already say what they are. */
+.handheld .roster-header,
+.handheld .library-head__label,
+.handheld .selection-head {
+    display: none;
+}
+
+.handheld .roster-screen .roster-frame {
+    padding: 0;
+}
+
+.handheld .roster-frame .unity-scroll-view__content-container {
+    height: 100%;
+}
+
+.handheld .roster-screen .roster-console {
+    flex-shrink: 1;
+    min-height: 0;
+    padding: var(--toy-space-panel-compact) 16px 16px 16px;
+}
+
+.handheld .roster-body {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.handheld .unit-library {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.handheld .library-head {
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.handheld .class-chips {
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin: 0;
+}
+
+.handheld .roster-options {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.handheld .roster-screen .selection-dock {
+    flex-shrink: 0;
+    margin-top: var(--toy-space-md);
+    padding-top: var(--toy-space-md);
+}
+
+.handheld .selected-roster {
+    margin-top: 0;
+}
+
+.handheld .selected-slot {
+    min-height: var(--toy-target-phone);
+}
+
+.handheld .selected-slot__portrait,
+.handheld .selected-slot--filled .selected-slot__portrait,
+.handheld .selected-slot__detail,
+.handheld .selected-slot--filled .selected-slot__detail {
+    display: none;
+}
+
+/* Upright: the crews stand in a band over the console, the tabs break into two rows of three, and
+   the match rail goes — its board thumbnail is already gone at this width and the rules were set
+   on the home screen a moment ago. */
+.handheld-portrait .roster-model-stage {
+    flex-grow: 0;
+    flex-shrink: 0;
+    height: 280px;
+}
+
+.handheld-portrait .roster-screen .roster-console {
+    flex-grow: 1;
+}
+
+.handheld-portrait .roster-screen .class-chip {
+    flex-grow: 1;
+    flex-basis: 30%;
+    margin: 0 4px 4px 0;
+    padding: 0 var(--toy-space-xs);
+}
+
+.handheld-portrait .match-rail {
+    display: none;
+}
+
+/* On its side: the crews take a column on the left and the console stands full height on the
+   right, the match rail beside the grid as on a desktop. */
+.handheld-landscape .roster-frame .unity-scroll-view__content-container {
+    flex-direction: row;
+}
+
+.handheld-landscape .roster-model-stage {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.handheld-landscape .roster-screen .roster-console {
+    width: 64%;
+    flex-shrink: 0;
+    margin: 12px 16px 12px 0;
+    border-width: var(--toy-stroke-thin);
+    border-color: var(--toy-edge);
+}
+
+.handheld-landscape .roster-screen .class-chip {
+    margin: 0 4px 8px 0;
+}
+
+.handheld-landscape .unit-library {
+    width: auto;
+    flex-basis: 0;
+}
+
+.handheld-landscape .unit-cell {
+    width: 33.33%;
+    height: 160px;
+}
+
+.handheld-landscape .match-rail {
+    flex-grow: 0;
+    width: 224px;
+    min-width: 224px;
+}
+
+.handheld-landscape .map-preview {
+    width: 204px;
+    height: 136px;
+    margin-top: var(--toy-space-xs);
+}
+
+.handheld-landscape .summary-row {
+    min-height: 40px;
+}
+
+.handheld-landscape .confirm-column {
+    width: 220px;
+    min-width: 220px;
+}

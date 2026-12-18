@@ -61,10 +61,7 @@ public class MapCatalogEditModeTests
         {
             foreach (Vector2Int wall in map.Walls)
             {
-                Vector2Int rotated = new(
-                    GridSystem.ColumnCount - 1 - wall.x,
-                    GridSystem.RowCount - 1 - wall.y
-                );
+                Vector2Int rotated = new(map.ColumnCount - 1 - wall.x, map.RowCount - 1 - wall.y);
                 Assert.That(
                     map.Walls.Contains(rotated),
                     Is.True,
@@ -90,7 +87,7 @@ public class MapCatalogEditModeTests
                 );
             }
 
-            int openCells = GridSystem.ColumnCount * GridSystem.RowCount - map.Walls.Count;
+            int openCells = map.PlayableCells.width * map.PlayableCells.height - map.Walls.Count;
             Vector2Int start = FirstOpenCell(map);
             Assert.That(
                 GridSystem.GetReachableCells(start, 999).Count,
@@ -107,9 +104,16 @@ public class MapCatalogEditModeTests
         {
             Activate(map.Id);
 
-            Assert.That(map.HillCells.Count, Is.EqualTo(12), map.DisplayName);
+            Assert.That(map.HillCells.Count, Is.GreaterThanOrEqualTo(9), map.DisplayName);
             foreach (Vector2Int cell in map.HillCells)
             {
+                Assert.That(
+                    map.HillCells.Contains(
+                        new Vector2Int(map.ColumnCount - 1 - cell.x, map.RowCount - 1 - cell.y)
+                    ),
+                    Is.True,
+                    $"{map.DisplayName}: hill cell {cell} has no 180-degree partner."
+                );
                 Assert.That(GridSystem.IsCellInBounds(cell), Is.True, map.DisplayName);
                 Assert.That(
                     map.Walls.Contains(cell),
@@ -250,7 +254,7 @@ public class MapCatalogEditModeTests
             for (int y = 0; y < GridSystem.RowCount; y++)
             {
                 Vector2Int cell = new(x, y);
-                if (!map.Walls.Contains(cell))
+                if (map.IsPlayable(cell) && !map.Walls.Contains(cell))
                     return cell;
             }
         }

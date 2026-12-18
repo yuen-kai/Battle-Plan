@@ -31,7 +31,7 @@
                     </ui:VisualElement>
 
                     <ui:ScrollView name="join-content" mode="Vertical" class="join-content" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Auto">
-                        <ui:VisualElement name="create-panel" class="join-panel">
+                        <ui:VisualElement name="create-panel" class="join-panel join-panel--create">
                             <ui:Label text="Mode" class="section-label join-section-label join-section-label--first hidden" picking-mode="Ignore" />
                             <ui:VisualElement class="mode-row hidden">
                                 <ui:Button name="elimination-button" class="button button--selected mode-option">
@@ -57,10 +57,12 @@
                                 </ui:Button>
                             </ui:VisualElement>
 
-                            <ui:Label text="Board" class="section-label join-section-label join-section-label--first" picking-mode="Ignore" />
-                            <ui:VisualElement name="map-row" class="map-row" />
-                            <ui:VisualElement name="map-preview" class="map-preview" picking-mode="Ignore" />
-                            <ui:Label name="map-caption" class="label label--muted map-caption-line" picking-mode="Ignore" />
+                            <ui:VisualElement class="join-create-board">
+                                <ui:Label text="Board" class="section-label join-section-label join-section-label--first" picking-mode="Ignore" />
+                                <ui:VisualElement name="map-row" class="map-row" />
+                                <ui:VisualElement name="map-preview" class="map-preview" picking-mode="Ignore" />
+                                <ui:Label name="map-caption" class="label label--muted map-caption-line" picking-mode="Ignore" />
+                            </ui:VisualElement>
 
                             <ui:Label text="Opponent" class="section-label join-section-label hidden" picking-mode="Ignore" />
                             <ui:VisualElement class="opponent-row hidden">
@@ -88,22 +90,24 @@
                                 </ui:VisualElement>
                             </ui:VisualElement>
 
-                            <ui:VisualElement name="local-multiplayer-row" class="option-strip local-multiplayer-row hidden">
-                                <ui:VisualElement class="toy-icon toy-icon--join option-strip__icon" picking-mode="Ignore" />
-                                <ui:VisualElement class="option-strip__copy">
-                                    <ui:Toggle name="local-multiplayer-toggle" text="Local multiplayer (dev)" value="false" enabled="false" class="toggle local-multiplayer-toggle" />
-                                    <ui:Label text="Connect MPPM Player 2 at 127.0.0.1:7777." class="label label--muted option-strip__detail local-multiplayer-detail" picking-mode="Ignore" />
+                            <ui:VisualElement class="join-create-launch">
+                                <ui:VisualElement name="local-multiplayer-row" class="option-strip local-multiplayer-row hidden">
+                                    <ui:VisualElement class="toy-icon toy-icon--join option-strip__icon" picking-mode="Ignore" />
+                                    <ui:VisualElement class="option-strip__copy">
+                                        <ui:Toggle name="local-multiplayer-toggle" text="Local multiplayer (dev)" value="false" enabled="false" class="toggle local-multiplayer-toggle" />
+                                        <ui:Label text="Connect MPPM Player 2 at 127.0.0.1:7777." class="label label--muted option-strip__detail local-multiplayer-detail" picking-mode="Ignore" />
+                                    </ui:VisualElement>
                                 </ui:VisualElement>
-                            </ui:VisualElement>
 
-                            <ui:Label name="create-error-label" class="label status-line" />
-                            <ui:Button name="create-match-button" text="Create online match" class="button button--primary create-action" />
+                                <ui:Label name="create-error-label" class="label status-line" />
+                                <ui:Button name="create-match-button" text="Create online match" class="button button--primary create-action" />
 
-                            <ui:VisualElement name="relay-code-panel" class="relay-code-panel hidden">
-                                <ui:Label name="connection-code-heading" text="Relay code" class="section-label" picking-mode="Ignore" />
-                                <ui:Label name="relay-code-label" class="relay-code" />
-                                <ui:Label name="relay-status-label" class="label label--muted relay-status" />
-                                <ui:Button name="cancel-host-button" text="Cancel" class="button relay-cancel hidden" />
+                                <ui:VisualElement name="relay-code-panel" class="relay-code-panel hidden">
+                                    <ui:Label name="connection-code-heading" text="Relay code" class="section-label" picking-mode="Ignore" />
+                                    <ui:Label name="relay-code-label" class="relay-code" />
+                                    <ui:Label name="relay-status-label" class="label label--muted relay-status" />
+                                    <ui:Button name="cancel-host-button" text="Cancel" class="button relay-cancel hidden" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
                         </ui:VisualElement>
 

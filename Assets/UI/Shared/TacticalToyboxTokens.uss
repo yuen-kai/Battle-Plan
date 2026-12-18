@@ -350,3 +350,36 @@
     /* Interaction timing */
     --toy-motion-fast: 0.09s;
 }
+
+/* A phone panel is 600 units across its short side, about 0.65pt per unit, so
+   the desktop scale would set a label at 8pt. Text and targets are re-declared
+   at iOS sizes here and the gaps around them tightened, which is what makes a
+   phone screen read as type rather than as padding. MobileDisplay puts the
+   class on the document root of every handheld panel. */
+.handheld {
+    font-size: 20px;
+
+    --toy-target-status: 34px;
+    --toy-target-compact: 60px;
+    --toy-target: 64px;
+    --toy-target-phone: 68px;
+    --toy-icon-size: 30px;
+    --toy-icon-gap: 12px;
+
+    --toy-type-display: 54px;
+    --toy-type-title-lg: 40px;
+    --toy-type-title: 30px;
+    --toy-type-body-lg: 26px;
+    --toy-type-body: 24px;
+    --toy-type-label: 20px;
+    --toy-type-caption: 18px;
+    --toy-type-mono: 30px;
+
+    --toy-space-lg: 16px;
+    --toy-space-xl: 22px;
+    --toy-space-control-x: 16px;
+    --toy-space-panel: 16px;
+    --toy-space-panel-compact: 14px;
+    --toy-space-modal: 18px;
+    --toy-space-modal-phone: 16px;
+}

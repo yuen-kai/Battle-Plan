@@ -9,9 +9,9 @@ using UnityEngine;
 public class BotExplorationEditModeTests
 {
     private const int ProductionMoveDistance = 3;
-    private const int RightColumn = GridSystem.ColumnCount - 1;
-    private const int CenterColumn = GridSystem.ColumnCount / 2;
-    private const int TopRow = GridSystem.RowCount - 1;
+    private static int RightColumn => GridSystem.ColumnCount - 1;
+    private static int CenterColumn => GridSystem.ColumnCount / 2;
+    private static int TopRow => GridSystem.RowCount - 1;
     private const int SpawnInset = 2;
 
     private static readonly Vector2Int[] ProductionBotSpawns =

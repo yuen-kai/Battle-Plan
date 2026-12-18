@@ -20,6 +20,7 @@ public class TitleScreenUIController : MonoBehaviour
     private const float BurstSeconds = 0.7f;
     private const float RaysDegreesPerSecond = 9f;
     private const long CountUpDelayMilliseconds = 350;
+    private const float FallbackPlateRoom = 72f;
 
     private static int shownTrophies = -1;
     private static int shownBucks = -1;
@@ -47,6 +48,10 @@ public class TitleScreenUIController : MonoBehaviour
     private Button trophyButton;
     private Button modeButton;
     private Button settingsButton;
+    private Button rotateButton;
+    private Button orientationPortraitButton;
+    private Button orientationLandscapeButton;
+    private Button settingsCreditsButton;
     private Button creditsButton;
     private Button quitButton;
     private Button settingsCloseButton;
@@ -68,6 +73,11 @@ public class TitleScreenUIController : MonoBehaviour
     private VisualElement trophyNextPortrait;
     private VisualElement crewPlates;
     private VisualElement modeIcon;
+    private VisualElement modeFogIcon;
+    private VisualElement screenElement;
+    private VisualElement homeTop;
+    private VisualElement homeSide;
+    private VisualElement homeDock;
     private Label modeName;
     private Label modeDetail;
     private VisualElement crewSlots;
@@ -173,6 +183,10 @@ public class TitleScreenUIController : MonoBehaviour
         trophyButton = RequireElement<Button>("trophy-button");
         modeButton = RequireElement<Button>("mode-button");
         settingsButton = RequireElement<Button>("settings-button");
+        rotateButton = RequireElement<Button>("rotate-button");
+        orientationPortraitButton = RequireElement<Button>("orientation-portrait-button");
+        orientationLandscapeButton = RequireElement<Button>("orientation-landscape-button");
+        settingsCreditsButton = RequireElement<Button>("settings-credits-button");
         creditsButton = RequireElement<Button>("credits-button");
         quitButton = RequireElement<Button>("quit-button");
         settingsCloseButton = RequireElement<Button>("settings-close-button");
@@ -192,6 +206,11 @@ public class TitleScreenUIController : MonoBehaviour
         trophyNextPortrait = RequireElement<VisualElement>("trophy-next-portrait");
         crewPlates = RequireElement<VisualElement>("crew-plates");
         modeIcon = RequireElement<VisualElement>("mode-icon");
+        modeFogIcon = RequireElement<VisualElement>("mode-fog-icon");
+        screenElement = RequireElement<VisualElement>("screen");
+        homeTop = root.Q<VisualElement>(className: "home-top");
+        homeSide = root.Q<VisualElement>(className: "home-side");
+        homeDock = root.Q<VisualElement>(className: "home-dock");
         modeName = RequireElement<Label>("mode-name");
         modeDetail = RequireElement<Label>("mode-detail");
         crewSlots = RequireElement<VisualElement>("crew-slots");
@@ -218,6 +237,10 @@ public class TitleScreenUIController : MonoBehaviour
             trophyButton,
             modeButton,
             settingsButton,
+            rotateButton,
+            orientationPortraitButton,
+            orientationLandscapeButton,
+            settingsCreditsButton,
             creditsButton,
             quitButton,
             settingsCloseButton,
@@ -265,6 +288,10 @@ public class TitleScreenUIController : MonoBehaviour
         Subscribe(trophyButton, OpenRoad);
         Subscribe(modeButton, OpenMode);
         Subscribe(settingsButton, OpenSettings);
+        Subscribe(rotateButton, ToggleOrientation);
+        Subscribe(orientationPortraitButton, ChoosePortrait);
+        Subscribe(orientationLandscapeButton, ChooseLandscape);
+        Subscribe(settingsCreditsButton, OpenCreditsFromSettings);
         Subscribe(creditsButton, OpenCredits);
         Subscribe(quitButton, QuitGame);
         Subscribe(settingsCloseButton, CloseModalFromButton);
@@ -305,6 +332,10 @@ public class TitleScreenUIController : MonoBehaviour
         Unsubscribe(trophyButton, OpenRoad);
         Unsubscribe(modeButton, OpenMode);
         Unsubscribe(settingsButton, OpenSettings);
+        Unsubscribe(rotateButton, ToggleOrientation);
+        Unsubscribe(orientationPortraitButton, ChoosePortrait);
+        Unsubscribe(orientationLandscapeButton, ChooseLandscape);
+        Unsubscribe(settingsCreditsButton, OpenCreditsFromSettings);
         Unsubscribe(creditsButton, OpenCredits);
         Unsubscribe(quitButton, QuitGame);
         Unsubscribe(settingsCloseButton, CloseModalFromButton);
@@ -449,6 +480,8 @@ public class TitleScreenUIController : MonoBehaviour
         if (root?.panel == null || cam == null)
             return;
 
+        FitStageToFreeArea();
+
         int count = plateButtons.Count;
         float[] centers = new float[count];
         for (int slot = 0; slot < count; slot++)
@@ -486,6 +519,67 @@ public class TitleScreenUIController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// On a phone the chrome moves round the crew with the orientation — a bar of tiles and the dock
+    /// under them upright, a rail and a dock either side of them on its side — so the stage is told
+    /// what is left open between the top bar and whatever chrome borders it, less the room each
+    /// unit's name plate needs under its feet. Chrome narrower than half the screen is a side
+    /// column; anything wider is a band along the bottom.
+    /// </summary>
+    private void FitStageToFreeArea()
+    {
+        if (!root.ClassListContains(MobileDisplay.HandheldClass) || screenElement == null)
+        {
+            crewStage.ClearFreeArea();
+            return;
+        }
+
+        Rect panel = root.worldBound;
+        Rect bounds = screenElement.worldBound;
+        if (panel.width <= 0f || panel.height <= 0f || bounds.width <= 0f)
+            return;
+
+        IResolvedStyle padding = screenElement.resolvedStyle;
+        float left = bounds.xMin + padding.paddingLeft;
+        float right = bounds.xMax - padding.paddingRight;
+        float top = homeTop != null ? homeTop.worldBound.yMax : bounds.yMin + padding.paddingTop;
+        float bottom = bounds.yMax - padding.paddingBottom;
+        foreach (VisualElement chrome in new[] { homeSide, homeDock })
+        {
+            if (chrome == null || chrome.resolvedStyle.display == DisplayStyle.None)
+                continue;
+            Rect area = chrome.worldBound;
+            if (area.width >= bounds.width * 0.5f)
+                bottom = Mathf.Min(bottom, area.yMin);
+            else if (area.center.x < bounds.center.x)
+                left = Mathf.Max(left, area.xMax);
+            else
+                right = Mathf.Min(right, area.xMin);
+        }
+        bottom -= PlateRoom();
+        if (right - left <= 1f || bottom - top <= 1f)
+            return;
+
+        crewStage.SetFreeArea(new Rect(
+            (left - panel.xMin) / panel.width,
+            1f - (bottom - panel.yMin) / panel.height,
+            (right - left) / panel.width,
+            (bottom - top) / panel.height
+        ));
+    }
+
+    private float PlateRoom()
+    {
+        foreach (Button plate in plateButtons)
+        {
+            VisualElement card = plate.Q<VisualElement>(className: "home-plate__card");
+            float height = card != null ? card.layout.height : float.NaN;
+            if (!float.IsNaN(height) && height > 0f)
+                return height + PlateGap * 2f;
+        }
+        return FallbackPlateRoom;
+    }
+
     private static float HalfGapToNeighbour(float[] centers, int slot)
     {
         float half = float.MaxValue;
@@ -514,6 +608,7 @@ public class TitleScreenUIController : MonoBehaviour
             modeName.text = new MatchOptions { gameMode = mode }.GameModeDisplayName;
         if (modeDetail != null)
             modeDetail.text = fog ? "Fog of war on" : "Fog of war off";
+        modeFogIcon?.EnableInClassList("home-mode__fog--off", !fog);
         if (modeIcon != null)
         {
             modeIcon.EnableInClassList("toy-icon--elimination", mode == GameMode.Elimination);
@@ -1181,12 +1276,45 @@ public class TitleScreenUIController : MonoBehaviour
     private void OpenSettings()
     {
         settings.ShowStoredSettings();
+        RefreshOrientationChoice();
         ShowModal(settingsModal, settings.FirstControl, settingsButton);
     }
 
     private void OpenCredits()
     {
         ShowModal(creditsModal, creditsCloseButton, creditsButton);
+    }
+
+    private void OpenCreditsFromSettings()
+    {
+        ShowModal(creditsModal, creditsCloseButton, settingsButton);
+    }
+
+    // === ORIENTATION ===
+
+    private void ToggleOrientation()
+    {
+        MobileDisplay.ToggleOrientation();
+        RefreshOrientationChoice();
+    }
+
+    private void ChoosePortrait()
+    {
+        if (MobileDisplay.PrefersLandscape)
+            ToggleOrientation();
+    }
+
+    private void ChooseLandscape()
+    {
+        if (!MobileDisplay.PrefersLandscape)
+            ToggleOrientation();
+    }
+
+    private void RefreshOrientationChoice()
+    {
+        bool landscape = MobileDisplay.PrefersLandscape;
+        orientationPortraitButton?.EnableInClassList("button--selected", !landscape);
+        orientationLandscapeButton?.EnableInClassList("button--selected", landscape);
     }
 
     private void ShowModal(VisualElement modal, VisualElement initialFocus, Button returnButton)
@@ -1253,12 +1381,8 @@ public class TitleScreenUIController : MonoBehaviour
 
     private void OnGeometryChanged(GeometryChangedEvent evt)
     {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1500f);
-        root.EnableInClassList("narrow", width < 1000f);
-        root.EnableInClassList("phone", width < 680f);
-        root.EnableInClassList("short", height < 800f);
+        MobileDisplay.ApplyMenuBreakpoints(root, evt.newRect.width, evt.newRect.height);
+        RefreshOrientationChoice();
     }
 
     private void QuitGame()

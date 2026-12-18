@@ -36,7 +36,7 @@
                     <ui:Label name="unit-name" text="Soldier" class="title-xl dossier-name" picking-mode="Ignore" />
 
                     <ui:VisualElement class="divider" picking-mode="Ignore" />
-                    <ui:Label text="Ability" class="section-label" picking-mode="Ignore" />
+                    <ui:Label text="Ability" class="section-label dossier-ability-label" picking-mode="Ignore" />
                     <ui:VisualElement class="ability-block" picking-mode="Ignore">
                         <ui:VisualElement class="ability-block__head" picking-mode="Ignore">
                             <ui:Label name="ability-name" text="Grenade" class="title-md ability-block__name" picking-mode="Ignore" />

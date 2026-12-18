@@ -12,15 +12,27 @@ using UnityEngine;
 /// — but a menu must not run it. Each instance is therefore built inside a deactivated holder,
 /// which keeps <c>Awake</c> from firing, stripped of its scripts, colliders, and in-world HUD, and
 /// only then switched on.
+///
+/// A screen whose chrome covers part of the stage can hand over the viewport rectangle it leaves
+/// open. The camera keeps its pose and is given an off-centre lens instead, so the focused seat is
+/// framed inside that rectangle at whatever shape the window is.
 /// </summary>
 public class CharacterCarousel : MonoBehaviour
 {
     /// <summary>Raised whenever a different unit comes to the front, including while coasting.</summary>
     public event Action FocusChanged;
 
+    private const float FrameFill = 0.86f;
+    private const float FallbackSubjectHeight = 3f;
+    private const float SubjectWidthRatio = 0.9f;
+
     [SerializeField]
     [Tooltip("Spun about Y. Models and the ground disk are parented here.")]
     private Transform turntable;
+
+    [SerializeField]
+    [Tooltip("Camera framed onto the front seat. Falls back to the main camera.")]
+    private Camera stageCamera;
 
     [SerializeField]
     [Tooltip(
@@ -94,6 +106,9 @@ public class CharacterCarousel : MonoBehaviour
     private bool rigHomeCaptured;
     private float frontOffset;
     private float frontTargetOffset;
+    private float tallest;
+    private Rect frame;
+    private bool framed;
 
     public int Count => units.Count;
     public int FocusIndex => focusIndex;
@@ -102,6 +117,7 @@ public class CharacterCarousel : MonoBehaviour
 
     private float Step => units.Count > 0 ? 360f / units.Count : 360f;
     private Transform Table => turntable != null ? turntable : transform;
+    private Camera StageCamera => stageCamera != null ? stageCamera : Camera.main;
 
     /// <summary>
     /// Ring size for the current filter. Neighbours stay at least <see cref="neighbourSpacing"/>
@@ -138,8 +154,13 @@ public class CharacterCarousel : MonoBehaviour
             }
         }
 
+        tallest = 0f;
         for (int i = 0; i < units.Count; i++)
-            slots.Add(BuildSlot(units[i], i));
+        {
+            GameObject slot = BuildSlot(units[i], i);
+            slots.Add(slot);
+            tallest = Mathf.Max(tallest, StandingHeight(slot.transform));
+        }
 
         if (!rigHomeCaptured)
         {
@@ -166,6 +187,128 @@ public class CharacterCarousel : MonoBehaviour
         focusIndex = -1;
         ApplyRotation();
         UpdateFocus();
+        ApplyFrame();
+    }
+
+    /// <summary>
+    /// Frames the front seat inside a viewport rectangle (origin bottom left) the screen leaves
+    /// open. The seat sits at one place for every filter, so only the tallest unit in the ring
+    /// changes the fit.
+    /// </summary>
+    public void FrameIn(Rect viewport)
+    {
+        if (viewport.width <= 0f || viewport.height <= 0f)
+            return;
+        if (framed && SameRect(frame, viewport))
+            return;
+        frame = viewport;
+        framed = true;
+        ApplyFrame();
+    }
+
+    public void ReleaseFrame()
+    {
+        if (!framed)
+            return;
+        framed = false;
+        Camera cam = StageCamera;
+        if (cam != null)
+            cam.ResetProjectionMatrix();
+    }
+
+    /// <summary>
+    /// Gives <paramref name="cam"/> an off-centre frustum that puts <paramref name="subject"/> in the
+    /// middle of <paramref name="viewport"/>, as large as fits with a margin, without moving the
+    /// camera. Shared by the stages whose framing is authored for one aspect.
+    /// </summary>
+    public static void FrameCamera(Camera cam, Bounds subject, Rect viewport)
+    {
+        if (cam == null || viewport.width <= 0f || viewport.height <= 0f)
+            return;
+
+        Matrix4x4 view = cam.worldToCameraMatrix;
+        float near = cam.nearClipPlane;
+        float minX = float.MaxValue;
+        float maxX = float.MinValue;
+        float minY = float.MaxValue;
+        float maxY = float.MinValue;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            Vector3 world = new(
+                (corner & 1) == 0 ? subject.min.x : subject.max.x,
+                (corner & 2) == 0 ? subject.min.y : subject.max.y,
+                (corner & 4) == 0 ? subject.min.z : subject.max.z
+            );
+            Vector3 local = view.MultiplyPoint3x4(world);
+            float distance = -local.z;
+            if (distance <= near)
+                continue;
+            minX = Mathf.Min(minX, local.x / distance);
+            maxX = Mathf.Max(maxX, local.x / distance);
+            minY = Mathf.Min(minY, local.y / distance);
+            maxY = Mathf.Max(maxY, local.y / distance);
+        }
+        if (minX > maxX || minY > maxY)
+            return;
+
+        float aspect = cam.aspect;
+        float spanY = Mathf.Max(
+            (maxY - minY) / (viewport.height * FrameFill),
+            (maxX - minX) / (viewport.width * FrameFill * aspect)
+        );
+        float spanX = spanY * aspect;
+        float left = (minX + maxX) * 0.5f - viewport.center.x * spanX;
+        float bottom = (minY + maxY) * 0.5f - viewport.center.y * spanY;
+        cam.projectionMatrix = Matrix4x4.Frustum(
+            left * near,
+            (left + spanX) * near,
+            bottom * near,
+            (bottom + spanY) * near,
+            near,
+            cam.farClipPlane
+        );
+    }
+
+    private static bool SameRect(Rect a, Rect b) =>
+        Mathf.Abs(a.xMin - b.xMin) < 0.002f
+        && Mathf.Abs(a.yMin - b.yMin) < 0.002f
+        && Mathf.Abs(a.width - b.width) < 0.002f
+        && Mathf.Abs(a.height - b.height) < 0.002f;
+
+    private void ApplyFrame()
+    {
+        if (!framed)
+            return;
+        float height = tallest > 0f ? tallest : FallbackSubjectHeight;
+        Vector3 foot = FrontSeat();
+        Bounds subject = new(
+            foot + Vector3.up * (height * 0.5f),
+            new Vector3(height * SubjectWidthRatio, height, height * 0.5f)
+        );
+        FrameCamera(StageCamera, subject, frame);
+    }
+
+    /// <summary>
+    /// Where the focused unit stands once the rig has finished walking to the current ring: the
+    /// rig's forward walk always cancels the ring's change of radius, so this never moves.
+    /// </summary>
+    private Vector3 FrontSeat()
+    {
+        Vector3 home = rigHomeCaptured ? rigHome : transform.localPosition;
+        Vector3 seat = home + new Vector3(0f, 0f, -ringRadius);
+        Vector3 world = transform.parent != null ? transform.parent.TransformPoint(seat) : seat;
+        return world + (Table.position - transform.position);
+    }
+
+    private static float StandingHeight(Transform slot)
+    {
+        float top = float.MinValue;
+        foreach (Renderer renderer in slot.GetComponentsInChildren<Renderer>(false))
+        {
+            if (renderer.enabled)
+                top = Mathf.Max(top, renderer.bounds.max.y);
+        }
+        return top > float.MinValue ? top - slot.position.y : 0f;
     }
 
     public void RefreshCosmetics(UnitData data, bool celebrate)
@@ -223,6 +366,7 @@ public class CharacterCarousel : MonoBehaviour
 
     private void OnDisable()
     {
+        ReleaseFrame();
         ClearSlots();
         units.Clear();
         focusIndex = -1;

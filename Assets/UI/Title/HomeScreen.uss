@@ -144,6 +144,11 @@
     height: 26px;
 }
 
+/* Only a handset can turn its screen, so only a handset gets the button. */
+.home-rotate {
+    display: none;
+}
+
 /* ---------------------------------------------------------------- side rail */
 
 .home-side {
@@ -317,6 +322,16 @@
 
 .toybox-ui.title-screen .home-mode__chevron {
     margin-right: 0;
+}
+
+/* The fog state as a mark rather than a sentence. The desktop button has room for the sentence, so
+   the mark only appears where the copy gives way to it. */
+.home-mode__fog {
+    display: none;
+}
+
+.toybox-ui.title-screen .home-mode__fog--off {
+    -unity-background-image-tint-color: var(--toy-disabled-ink);
 }
 
 .home-mode__name {
@@ -921,4 +936,379 @@
 
 .short .toybox-ui.title-screen .home-battle {
     min-height: 72px;
+}
+
+/* ----------------------------------------------------------------- handheld
+
+   A phone is laid out against its short side in both orientations, so the chrome keeps one size
+   and only moves. The top bar holds the readouts and the two utility buttons either way. Upright,
+   the four destinations become a strip of icon tiles over a single dock row; on its side they
+   become a rail down the left edge and the dock a column on the right. Whatever is left between
+   them is the crew's, and the controller tells the stage exactly what that is. */
+
+.handheld .title-scrim {
+    display: none;
+}
+
+.handheld .home-scrim-bottom {
+    height: 40%;
+}
+
+.handheld .home-top {
+    left: 16px;
+    right: 16px;
+    top: 12px;
+}
+
+.handheld .toybox-ui.title-screen .home-wordmark {
+    font-size: 40px;
+    margin-right: var(--toy-space-lg);
+}
+
+/* Two readouts, one shape: same height, same inset, same figure size, so the pair reads as a set
+   rather than a card and a chip. The next unlock lives on the trophy road; here the trophy count
+   only carries its progress bar. */
+.handheld .toybox-ui.title-screen .home-trophy,
+.handheld .home-bucks {
+    flex-grow: 0;
+    min-width: 128px;
+    height: var(--toy-target-phone);
+    min-height: var(--toy-target-phone);
+    margin: 0 var(--toy-space-sm) 0 0;
+    padding: 0 18px 0 14px;
+    align-items: center;
+}
+
+.handheld .toybox-ui.title-screen .home-trophy__icon,
+.handheld .toybox-ui .home-bucks__icon {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    margin-right: 10px;
+}
+
+.handheld .home-trophy__copy {
+    flex-grow: 1;
+    align-self: stretch;
+    justify-content: center;
+}
+
+.handheld .home-trophy__count,
+.handheld .home-bucks__count {
+    min-width: 0;
+    margin-right: 0;
+    font-size: 32px;
+}
+
+.handheld .home-trophy__next,
+.handheld .home-trophy__portrait {
+    display: none;
+}
+
+.handheld .home-trophy__track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 8px;
+    height: 5px;
+    margin-top: 0;
+}
+
+.handheld .home-rotate {
+    display: flex;
+}
+
+.handheld .toybox-ui.title-screen .home-icon-button {
+    width: var(--toy-target-phone);
+    min-width: var(--toy-target-phone);
+    height: var(--toy-target-phone);
+    min-height: var(--toy-target-phone);
+    margin-left: var(--toy-space-sm);
+}
+
+.handheld .toybox-ui.title-screen .home-icon-button .toy-icon {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+}
+
+/* Destinations as icon tiles. The word goes; the tile keeps the row's invert and orange rule. */
+.handheld .home-side__label,
+.handheld .home-side__footer {
+    display: none;
+}
+
+.handheld .toybox-ui.title-screen .home-side__action {
+    min-height: 76px;
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+    align-items: center;
+    background-color: var(--toy-panel);
+}
+
+.handheld .toybox-ui.title-screen .home-side__action:hover,
+.handheld .toybox-ui.title-screen .home-side__action:focus {
+    background-color: var(--toy-select);
+}
+
+.handheld .toybox-ui.title-screen .home-side__action:active {
+    background-color: var(--toy-select-pressed);
+}
+
+.handheld .toybox-ui.title-screen .home-side__action .toy-icon {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    margin: 0;
+}
+
+.handheld .home-bottom {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+}
+
+.handheld .home-bottom__spacer,
+.handheld .home-mode__detail {
+    display: none;
+}
+
+.handheld .toybox-ui.title-screen .home-mode {
+    min-height: 76px;
+    margin: 0;
+    padding: 0 16px;
+}
+
+.handheld .toybox-ui.title-screen .home-mode__icon {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    margin-right: 12px;
+}
+
+.handheld .toybox-ui.title-screen .home-mode__fog {
+    display: flex;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    margin-right: 8px;
+}
+
+.handheld .toybox-ui.title-screen .home-mode__chevron {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+}
+
+.handheld .toybox-ui.title-screen .home-battle {
+    min-height: 108px;
+}
+
+.handheld .home-battle__label {
+    font-size: 60px;
+}
+
+.handheld .home-plate__card {
+    width: 150px;
+    padding: 6px 8px;
+}
+
+.handheld .home-plate__name {
+    font-size: 24px;
+}
+
+.handheld .home-plate__slot {
+    font-size: var(--toy-type-caption);
+}
+
+/* Upright: four tiles in one strip, and the mode picker shrunk to its marks beside Battle so the
+   two share one row. */
+.handheld-portrait .home-side {
+    top: auto;
+    left: 16px;
+    right: 16px;
+    bottom: 160px;
+    width: auto;
+    flex-direction: row;
+}
+
+.handheld-portrait .toybox-ui.title-screen .home-side__action,
+.handheld-portrait .toybox-ui.title-screen .home-side__action:hover,
+.handheld-portrait .toybox-ui.title-screen .home-side__action:focus,
+.handheld-portrait .toybox-ui.title-screen .home-side__action:active {
+    width: auto;
+    flex-grow: 1;
+    flex-basis: 0;
+    border-left-width: 0;
+    border-right-width: var(--toy-stroke-thin);
+    border-bottom-width: var(--toy-accent-rule);
+    border-right-color: var(--toy-divider);
+}
+
+.handheld-portrait .toybox-ui.title-screen .home-side__action {
+    border-bottom-color: var(--toy-transparent);
+}
+
+.handheld-portrait .toybox-ui.title-screen .home-side__action:hover,
+.handheld-portrait .toybox-ui.title-screen .home-side__action:focus,
+.handheld-portrait .toybox-ui.title-screen .home-side__action:active {
+    border-bottom-color: var(--toy-primary);
+}
+
+.handheld-portrait .toybox-ui.title-screen #tutorial-button {
+    border-right-width: 0;
+}
+
+.handheld-portrait .home-dock {
+    width: auto;
+    flex-grow: 1;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.handheld-portrait .toybox-ui.title-screen .home-mode {
+    margin-right: var(--toy-space-sm);
+    justify-content: center;
+}
+
+.handheld-portrait .home-mode__copy {
+    display: none;
+}
+
+.handheld-portrait .toybox-ui.title-screen .home-battle {
+    flex-grow: 1;
+}
+
+/* On its side: a rail of tiles under the top bar and a dock column in the bottom right corner,
+   with the crew standing between them. */
+.handheld-landscape .home-scrim-bottom {
+    height: 34%;
+}
+
+.handheld-landscape .home-side {
+    top: 96px;
+    left: 16px;
+    right: auto;
+    bottom: auto;
+    width: 88px;
+    flex-direction: column;
+}
+
+.handheld-landscape .toybox-ui.title-screen .home-side__action,
+.handheld-landscape .toybox-ui.title-screen .home-side__action:hover,
+.handheld-landscape .toybox-ui.title-screen .home-side__action:focus,
+.handheld-landscape .toybox-ui.title-screen .home-side__action:active {
+    width: 100%;
+    min-height: 80px;
+    border-right-width: 0;
+    border-bottom-width: var(--toy-stroke-thin);
+    border-left-width: var(--toy-accent-rule);
+    border-bottom-color: var(--toy-divider);
+}
+
+.handheld-landscape .toybox-ui.title-screen #tutorial-button {
+    border-bottom-width: 0;
+}
+
+.handheld-landscape .home-bottom {
+    left: auto;
+    right: 16px;
+    bottom: 12px;
+}
+
+.handheld-landscape .home-dock {
+    width: 320px;
+    flex-direction: column;
+}
+
+.handheld-landscape .toybox-ui.title-screen .home-mode {
+    margin-bottom: var(--toy-space-sm);
+}
+
+/* The settings panel turns its two groups into two columns, which keeps every row on screen at
+   600 units tall. */
+.handheld-landscape .toybox-ui.title-screen .settings-panel {
+    width: 1080px;
+}
+
+.handheld-landscape .title-screen .settings-scroll .unity-scroll-view__content-container {
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.handheld-landscape .title-screen .settings-group {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+.handheld-landscape .title-screen .settings-group--last {
+    margin-left: var(--toy-space-xl);
+}
+
+.handheld-landscape .title-screen .settings-group--last .settings-section-label {
+    margin-top: 0;
+}
+
+.handheld-landscape .toybox-ui .home-mode-panel {
+    width: 960px;
+}
+
+.handheld-landscape .home-mode-options {
+    flex-direction: row;
+}
+
+.handheld-landscape .toybox-ui .home-mode-option {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    min-height: 150px;
+    flex-direction: column;
+    align-items: flex-start;
+    margin: 0 var(--toy-space-sm) 0 0;
+    padding: 14px 16px;
+}
+
+.handheld-landscape .toybox-ui #mode-escort {
+    margin-right: 0;
+}
+
+.handheld-landscape .toybox-ui .home-mode-option .toy-icon {
+    margin: 0 0 var(--toy-space-sm) 0;
+}
+
+.handheld-landscape .home-mode-option__copy {
+    width: 100%;
+}
+
+.handheld-landscape .home-mode-option__name,
+.handheld-landscape .home-mode-option__detail {
+    white-space: normal;
+}
+
+.handheld-landscape .home-slot__portrait {
+    height: 72px;
+}
+
+.handheld-landscape .home-crew-roster-scroll {
+    max-height: 220px;
+}
+
+.handheld-landscape .home-unlock__card {
+    width: 168px;
+    height: 196px;
+}
+
+.handheld-landscape .home-unlock__name {
+    margin-top: var(--toy-space-md);
+    font-size: 46px;
+}
+
+.handheld-landscape .toybox-ui .home-unlock__eyebrow {
+    margin-bottom: var(--toy-space-md);
+}
+
+.handheld-landscape .toybox-ui .home-unlock__continue {
+    margin-top: var(--toy-space-lg);
 }

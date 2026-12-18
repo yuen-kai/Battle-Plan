@@ -456,3 +456,207 @@
 .short .characters-screen .stage-scrim {
     height: 150px;
 }
+
+/* Handheld. The panel is 600 units on its short side in either orientation, so the type and
+   targets are the same both ways; only the arrangement changes. Everything a phone needs to fit
+   the dossier without scrolling lives here: the back button keeps only its arrow, the section
+   heading over the ability gives way to the ability's own orange rule, and the upgrade button
+   moves up beside the look it buys. */
+.handheld .class-bar__count,
+.handheld .dossier-ability-label {
+    display: none;
+}
+
+.handheld .toybox-ui.characters-screen .characters-back {
+    align-self: flex-start;
+    width: var(--toy-target);
+    min-width: var(--toy-target);
+    height: var(--toy-target);
+    min-height: var(--toy-target);
+    padding: 0;
+    justify-content: center;
+}
+
+.handheld .toybox-ui.characters-screen .characters-back .toy-icon {
+    margin-right: 0;
+}
+
+.handheld .toybox-ui.characters-screen .characters-back .toy-button__label {
+    display: none;
+}
+
+.handheld .toybox-ui.characters-screen .characters-dossier {
+    padding: 16px 18px;
+}
+
+.handheld .toybox-ui.characters-screen .dossier-name {
+    margin-bottom: 0;
+    font-size: 46px;
+}
+
+.handheld .level-block {
+    flex-direction: row;
+    align-items: center;
+}
+
+.handheld .level-block__head {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-bottom: 0;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.handheld .level-block__look {
+    max-width: 100%;
+    margin-top: 6px;
+    white-space: normal;
+}
+
+.handheld .level-pip {
+    width: 26px;
+    height: 10px;
+}
+
+.handheld .toybox-ui.characters-screen .level-upgrade {
+    min-width: 136px;
+    min-height: var(--toy-target);
+    margin-left: var(--toy-space-md);
+    padding: 0 var(--toy-space-lg);
+}
+
+.handheld .toybox-ui.characters-screen .level-upgrade > .level-upgrade__icon {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+}
+
+.handheld .level-upgrade__label {
+    font-size: 30px;
+}
+
+.handheld .toybox-ui .level-head__bucks-icon {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+}
+
+.handheld .level-head__bucks-value {
+    font-size: 30px;
+}
+
+/* Upright: three bands. The rail across the top with its filters as a row of tabs, the turntable
+   in the middle where an upright phone has room for a whole character, and the dossier along the
+   bottom, sized by its content. */
+.handheld-portrait .characters-screen .characters-scrim {
+    display: none;
+}
+
+.handheld-portrait .characters-layout {
+    flex-direction: column;
+}
+
+.handheld-portrait .characters-screen .class-bar {
+    width: auto;
+    min-width: 0;
+    padding: 12px 16px 0 16px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.handheld-portrait .toybox-ui.characters-screen .characters-back {
+    align-self: center;
+}
+
+.handheld-portrait .characters-screen .class-bar__title {
+    margin: 0 0 0 var(--toy-space-md);
+    font-size: var(--toy-type-title-lg);
+}
+
+.handheld-portrait .class-filters {
+    width: 100%;
+    margin: var(--toy-space-md) 0 0 0;
+    flex-direction: row;
+}
+
+/* Each tab is as wide as its word plus an even share of what is left, so "Controller" is never
+   squeezed to the width of "All". */
+.handheld-portrait .characters-screen .class-filter {
+    width: auto;
+    flex-grow: 1;
+    flex-basis: auto;
+    min-height: var(--toy-target-compact);
+    margin-right: 4px;
+    padding: 0 6px;
+    border-left-width: 0;
+    border-bottom-width: var(--toy-accent-rule);
+    border-bottom-color: var(--toy-edge);
+    font-size: var(--toy-type-label);
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+}
+
+.handheld-portrait .characters-screen .class-filter:hover {
+    border-bottom-color: var(--toy-select);
+}
+
+.handheld-portrait .toybox-ui .class-filter.button--selected,
+.handheld-portrait .toybox-ui .class-filter.button--selected:hover {
+    border-left-width: 0;
+    border-bottom-color: var(--toy-primary);
+}
+
+.handheld-portrait .carousel-stage {
+    display: flex;
+    flex-grow: 1;
+    min-height: 0;
+    padding-bottom: var(--toy-space-sm);
+}
+
+.handheld-portrait .toybox-ui.characters-screen .characters-dossier {
+    flex-grow: 0;
+    flex-shrink: 0;
+    width: auto;
+    min-width: 0;
+    max-height: 62%;
+    margin: 0 16px 16px 16px;
+}
+
+/* On its side: the desktop's three columns at phone sizes. The rail is a stack of full-height
+   switches, the dossier a fixed column on the right, and the turntable takes the middle. */
+.handheld-landscape .characters-screen .characters-scrim {
+    width: 340px;
+}
+
+.handheld-landscape .characters-screen .class-bar {
+    width: 210px;
+    min-width: 210px;
+    padding: 12px 12px 12px 16px;
+}
+
+.handheld-landscape .characters-screen .class-bar__title {
+    margin-top: var(--toy-space-md);
+    margin-bottom: var(--toy-space-sm);
+    font-size: var(--toy-type-title);
+}
+
+.handheld-landscape .characters-screen .class-filter {
+    min-height: var(--toy-target-compact);
+    font-size: var(--toy-type-body);
+}
+
+.handheld-landscape .carousel-stage {
+    padding-bottom: var(--toy-space-md);
+}
+
+.handheld-landscape .characters-screen .stage-scrim {
+    height: 150px;
+}
+
+.handheld-landscape .toybox-ui.characters-screen .characters-dossier {
+    width: 450px;
+    min-width: 450px;
+    margin: 12px 16px 12px 0;
+}

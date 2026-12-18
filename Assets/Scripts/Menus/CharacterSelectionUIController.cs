@@ -53,6 +53,8 @@ public class CharacterSelectionUIController : NetworkBehaviour
     private bool disconnectRecoveryStarted;
     private VisualElement deployCurtain;
     private Coroutine deployCurtainCoroutine;
+    private VisualElement modelStage;
+    private bool stageFramed;
 
     /// <summary>
     /// How long the curtain takes to cover this screen, and how long the server holds off the load
@@ -166,6 +168,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         mapPreview = RequireElement<VisualElement>("map-preview");
         mapCaption = RequireElement<Label>("map-caption");
         deployCurtain = RequireElement<VisualElement>("deploy-curtain");
+        modelStage = root.Q<VisualElement>(className: "roster-model-stage");
         // A screen that came back — a rejected crew, a dropped seat — must not still be behind the
         // curtain the last attempt raised.
         if (deployCurtain != null)
@@ -200,6 +203,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
             );
         }
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
+        modelStage?.RegisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         uiCallbacksRegistered = true;
     }
 
@@ -218,6 +222,8 @@ public class CharacterSelectionUIController : NetworkBehaviour
             );
         }
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
+        modelStage?.UnregisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
+        ReleaseStageFrame();
         uiCallbacksRegistered = false;
     }
 
@@ -909,7 +915,8 @@ public class CharacterSelectionUIController : NetworkBehaviour
     private void UpdateMapPanel(MapDefinition map, GameMode gameMode)
     {
         if (mapCaption != null)
-            mapCaption.text = $"{map.DisplayName} · {GridSystem.ColumnCount} × {GridSystem.RowCount}";
+            mapCaption.text =
+                $"{map.DisplayName} · {map.PlayableCells.width} × {map.PlayableCells.height}";
 
         if (mapPreview == null || (map == shownMap && gameMode == shownGameMode))
             return;
@@ -982,14 +989,77 @@ public class CharacterSelectionUIController : NetworkBehaviour
             element.style.backgroundImage = StyleKeyword.None;
     }
 
-    private void OnGeometryChanged(GeometryChangedEvent evt)
+    private void OnGeometryChanged(GeometryChangedEvent evt) =>
+        MobileDisplay.ApplyMenuBreakpoints(root, evt.newRect.width, evt.newRect.height);
+
+    private void OnStageGeometryChanged(GeometryChangedEvent evt) => FrameStage();
+
+    /// <summary>
+    /// The posed crews in this scene are placed for the desktop camera. On a phone the stage hole
+    /// moves — a band over the console upright, a column beside it on its side — so the camera is
+    /// given a lens that frames them inside whatever the hole covers.
+    /// </summary>
+    private void FrameStage()
     {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1500f);
-        root.EnableInClassList("narrow", width < 1000f);
-        root.EnableInClassList("phone", width < 680f);
-        root.EnableInClassList("short", height < 800f);
+        if (modelStage == null || root?.panel == null)
+            return;
+
+        Rect panel = root.worldBound;
+        Rect area = modelStage.worldBound;
+        if (
+            !root.ClassListContains(MobileDisplay.HandheldClass)
+            || area.width <= 1f
+            || area.height <= 1f
+            || panel.width <= 0f
+            || panel.height <= 0f
+            || !TryGetStagedBounds(out Bounds subject)
+        )
+        {
+            ReleaseStageFrame();
+            return;
+        }
+
+        CharacterCarousel.FrameCamera(
+            Camera.main,
+            subject,
+            new Rect(
+                (area.xMin - panel.xMin) / panel.width,
+                1f - (area.yMax - panel.yMin) / panel.height,
+                area.width / panel.width,
+                area.height / panel.height
+            )
+        );
+        stageFramed = true;
+    }
+
+    private void ReleaseStageFrame()
+    {
+        if (!stageFramed)
+            return;
+        stageFramed = false;
+        Camera cam = Camera.main;
+        if (cam != null)
+            cam.ResetProjectionMatrix();
+    }
+
+    private bool TryGetStagedBounds(out Bounds bounds)
+    {
+        bounds = default;
+        bool found = false;
+        foreach (GameObject sceneRoot in gameObject.scene.GetRootGameObjects())
+        {
+            foreach (Renderer renderer in sceneRoot.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!renderer.enabled)
+                    continue;
+                if (found)
+                    bounds.Encapsulate(renderer.bounds);
+                else
+                    bounds = renderer.bounds;
+                found = true;
+            }
+        }
+        return found;
     }
 
     private sealed class UnitOptionView : IDisposable

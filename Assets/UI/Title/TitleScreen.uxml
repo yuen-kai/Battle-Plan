@@ -34,25 +34,28 @@
                 <ui:Label name="bucks-count" text="0" class="toy-currency__value home-bucks__count" picking-mode="Ignore" />
             </ui:VisualElement>
             <ui:VisualElement class="home-top__spacer" picking-mode="Ignore" />
+            <ui:Button name="rotate-button" class="button home-icon-button home-rotate" tooltip="Rotate screen">
+                <ui:VisualElement class="toy-icon toy-icon--rotate" picking-mode="Ignore" />
+            </ui:Button>
             <ui:Button name="settings-button" class="button home-icon-button" tooltip="Settings">
                 <ui:VisualElement class="toy-icon toy-icon--settings" picking-mode="Ignore" />
             </ui:Button>
         </ui:VisualElement>
 
         <ui:VisualElement class="home-side">
-            <ui:Button name="crew-button" class="button home-side__action">
+            <ui:Button name="crew-button" class="button home-side__action" tooltip="Crew">
                 <ui:VisualElement class="toy-icon toy-icon--player" picking-mode="Ignore" />
                 <ui:Label text="Crew" class="toy-button__label home-side__label" picking-mode="Ignore" />
             </ui:Button>
-            <ui:Button name="characters-button" class="button home-side__action">
+            <ui:Button name="characters-button" class="button home-side__action" tooltip="Characters">
                 <ui:VisualElement class="toy-icon toy-icon--hex-frame" picking-mode="Ignore" />
                 <ui:Label text="Characters" class="toy-button__label home-side__label" picking-mode="Ignore" />
             </ui:Button>
-            <ui:Button name="friendly-button" class="button home-side__action">
+            <ui:Button name="friendly-button" class="button home-side__action" tooltip="Friendly battle">
                 <ui:VisualElement class="toy-icon toy-icon--join" picking-mode="Ignore" />
                 <ui:Label text="Friendly battle" class="toy-button__label home-side__label" picking-mode="Ignore" />
             </ui:Button>
-            <ui:Button name="tutorial-button" class="button home-side__action">
+            <ui:Button name="tutorial-button" class="button home-side__action" tooltip="Tutorial">
                 <ui:VisualElement class="toy-icon toy-icon--flag" picking-mode="Ignore" />
                 <ui:Label text="Tutorial" class="toy-button__label home-side__label" picking-mode="Ignore" />
             </ui:Button>
@@ -71,6 +74,7 @@
                         <ui:Label name="mode-name" text="Elimination" class="home-mode__name" picking-mode="Ignore" />
                         <ui:Label name="mode-detail" text="Fog of war on" class="home-mode__detail" picking-mode="Ignore" />
                     </ui:VisualElement>
+                    <ui:VisualElement name="mode-fog-icon" class="toy-icon toy-icon--fog home-mode__fog" picking-mode="Ignore" />
                     <ui:VisualElement class="toy-icon toy-icon--chevron-down home-mode__chevron" picking-mode="Ignore" />
                 </ui:Button>
                 <ui:Button name="play-button" class="button button--primary home-battle">
@@ -84,26 +88,43 @@
                 <ui:Label text="Settings" class="title-lg" picking-mode="Ignore" />
                 <ui:VisualElement class="divider" picking-mode="Ignore" />
                 <ui:ScrollView name="settings-scroll" mode="Vertical" class="settings-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
-                    <ui:Label text="Volume" class="section-label settings-section-label settings-section-label--first" picking-mode="Ignore" />
-                    <ui:VisualElement class="setting-row">
-                        <ui:Label text="Master" class="setting-row__label" picking-mode="Ignore" />
-                        <ui:Slider name="master-volume-slider" low-value="0" high-value="1" value="1" class="toy-slider setting-row__control" />
-                        <ui:Label name="master-volume-value" text="100%" class="setting-row__value mono" picking-mode="Ignore" />
+                    <ui:VisualElement class="settings-group">
+                        <ui:Label text="Volume" class="section-label settings-section-label settings-section-label--first" picking-mode="Ignore" />
+                        <ui:VisualElement class="setting-row">
+                            <ui:Label text="Master" class="setting-row__label" picking-mode="Ignore" />
+                            <ui:Slider name="master-volume-slider" low-value="0" high-value="1" value="1" class="toy-slider setting-row__control" />
+                            <ui:Label name="master-volume-value" text="100%" class="setting-row__value mono" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="setting-row">
+                            <ui:Label text="Music" class="setting-row__label" picking-mode="Ignore" />
+                            <ui:Slider name="music-volume-slider" low-value="0" high-value="1" value="1" class="toy-slider setting-row__control" />
+                            <ui:Label name="music-volume-value" text="100%" class="setting-row__value mono" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="setting-row">
+                            <ui:Label text="Effects" class="setting-row__label" picking-mode="Ignore" />
+                            <ui:Slider name="sfx-volume-slider" low-value="0" high-value="1" value="1" class="toy-slider setting-row__control" />
+                            <ui:Label name="sfx-volume-value" text="100%" class="setting-row__value mono" picking-mode="Ignore" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement class="setting-row">
-                        <ui:Label text="Music" class="setting-row__label" picking-mode="Ignore" />
-                        <ui:Slider name="music-volume-slider" low-value="0" high-value="1" value="1" class="toy-slider setting-row__control" />
-                        <ui:Label name="music-volume-value" text="100%" class="setting-row__value mono" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="setting-row">
-                        <ui:Label text="Effects" class="setting-row__label" picking-mode="Ignore" />
-                        <ui:Slider name="sfx-volume-slider" low-value="0" high-value="1" value="1" class="toy-slider setting-row__control" />
-                        <ui:Label name="sfx-volume-value" text="100%" class="setting-row__value mono" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:Label text="Display" class="section-label settings-section-label" picking-mode="Ignore" />
-                    <ui:VisualElement class="setting-row setting-row--single">
-                        <ui:Label text="Quality" class="setting-row__label" picking-mode="Ignore" />
-                        <ui:DropdownField name="quality-dropdown" class="quality-dropdown setting-row__control" />
+                    <ui:VisualElement class="settings-group settings-group--last">
+                        <ui:Label text="Display" class="section-label settings-section-label" picking-mode="Ignore" />
+                        <ui:VisualElement class="setting-row setting-row--single">
+                            <ui:Label text="Quality" class="setting-row__label" picking-mode="Ignore" />
+                            <ui:DropdownField name="quality-dropdown" class="quality-dropdown setting-row__control" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="setting-row setting-row--single setting-row--handheld">
+                            <ui:VisualElement class="setting-row__label setting-row__icon" picking-mode="Ignore">
+                                <ui:VisualElement class="toy-icon toy-icon--rotate" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="setting-row__control setting-choice">
+                                <ui:Button name="orientation-portrait-button" text="Portrait" class="button setting-choice__option" />
+                                <ui:Button name="orientation-landscape-button" text="Landscape" class="button setting-choice__option setting-choice__option--last" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Button name="settings-credits-button" class="button setting-link setting-row--handheld">
+                            <ui:VisualElement class="toy-icon toy-icon--credits" picking-mode="Ignore" />
+                            <ui:Label text="Credits" class="toy-button__label setting-link__label" picking-mode="Ignore" />
+                        </ui:Button>
                     </ui:VisualElement>
                 </ui:ScrollView>
                 <ui:Button name="settings-close-button" text="Close" class="button button--primary modal-close" />
@@ -130,27 +151,29 @@
             <ui:VisualElement class="modal home-mode-panel" focusable="true" tabindex="-1">
                 <ui:Label text="Mode" class="title-lg" picking-mode="Ignore" />
                 <ui:VisualElement class="divider" picking-mode="Ignore" />
-                <ui:Button name="mode-elimination" class="button home-mode-option">
-                    <ui:VisualElement class="toy-icon toy-icon--elimination" picking-mode="Ignore" />
-                    <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
-                        <ui:Label text="Elimination" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
-                        <ui:Label text="Knock out the other crew." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                </ui:Button>
-                <ui:Button name="mode-king" class="button home-mode-option">
-                    <ui:VisualElement class="toy-icon toy-icon--hill" picking-mode="Ignore" />
-                    <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
-                        <ui:Label text="King of the Hill" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
-                        <ui:Label text="Hold the middle." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                </ui:Button>
-                <ui:Button name="mode-escort" class="button home-mode-option">
-                    <ui:VisualElement class="toy-icon toy-icon--escort" picking-mode="Ignore" />
-                    <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
-                        <ui:Label text="Escort the President" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
-                        <ui:Label text="Walk him across. Then swap sides." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                </ui:Button>
+                <ui:VisualElement class="home-mode-options">
+                    <ui:Button name="mode-elimination" class="button home-mode-option">
+                        <ui:VisualElement class="toy-icon toy-icon--elimination" picking-mode="Ignore" />
+                        <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
+                            <ui:Label text="Elimination" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
+                            <ui:Label text="Knock out the other crew." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
+                    <ui:Button name="mode-king" class="button home-mode-option">
+                        <ui:VisualElement class="toy-icon toy-icon--hill" picking-mode="Ignore" />
+                        <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
+                            <ui:Label text="King of the Hill" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
+                            <ui:Label text="Hold the middle." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
+                    <ui:Button name="mode-escort" class="button home-mode-option">
+                        <ui:VisualElement class="toy-icon toy-icon--escort" picking-mode="Ignore" />
+                        <ui:VisualElement class="home-mode-option__copy" picking-mode="Ignore">
+                            <ui:Label text="Escort the President" class="toy-button__label home-mode-option__name" picking-mode="Ignore" />
+                            <ui:Label text="Walk him across. Then swap sides." class="toy-button__label home-mode-option__detail" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:Button>
+                </ui:VisualElement>
                 <ui:VisualElement class="home-fog-row">
                     <ui:VisualElement class="toy-icon toy-icon--fog" picking-mode="Ignore" />
                     <ui:Toggle name="fog-toggle" text="Fog of war" value="true" class="toggle" />

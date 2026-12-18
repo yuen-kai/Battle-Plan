@@ -30,6 +30,7 @@ public class CharactersScreenUIController : MonoBehaviour
     private UIDocument document;
     private VisualElement root;
     private VisualElement stage;
+    private VisualElement stageControls;
     private VisualElement classFilters;
     private VisualElement dotStrip;
     private Button titleButton;
@@ -86,6 +87,7 @@ public class CharactersScreenUIController : MonoBehaviour
     private void CacheElements()
     {
         stage = RequireElement<VisualElement>("carousel-stage");
+        stageControls = stage?.Q<VisualElement>(className: "carousel-controls");
         titleButton = RequireElement<Button>("title-button");
         prevButton = RequireElement<Button>("carousel-prev-button");
         nextButton = RequireElement<Button>("carousel-next-button");
@@ -141,6 +143,7 @@ public class CharactersScreenUIController : MonoBehaviour
             stage.RegisterCallback<PointerUpEvent>(OnStagePointerUp);
             stage.RegisterCallback<PointerCaptureOutEvent>(OnStagePointerCaptureOut);
             stage.RegisterCallback<WheelEvent>(OnStageWheel);
+            stage.RegisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         }
 
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
@@ -171,6 +174,7 @@ public class CharactersScreenUIController : MonoBehaviour
             stage.UnregisterCallback<PointerUpEvent>(OnStagePointerUp);
             stage.UnregisterCallback<PointerCaptureOutEvent>(OnStagePointerCaptureOut);
             stage.UnregisterCallback<WheelEvent>(OnStageWheel);
+            stage.UnregisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         }
 
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
@@ -496,14 +500,42 @@ public class CharactersScreenUIController : MonoBehaviour
         evt.StopImmediatePropagation();
     }
 
-    private void OnGeometryChanged(GeometryChangedEvent evt)
+    private void OnGeometryChanged(GeometryChangedEvent evt) =>
+        MobileDisplay.ApplyMenuBreakpoints(root, evt.newRect.width, evt.newRect.height);
+
+    private void OnStageGeometryChanged(GeometryChangedEvent evt) => FrameStage();
+
+    /// <summary>
+    /// The scene camera is authored for the desktop columns. A phone stacks or squeezes them, so
+    /// there the front seat is framed into whatever the stage element actually covers, above its
+    /// arrows.
+    /// </summary>
+    private void FrameStage()
     {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1500f);
-        root.EnableInClassList("narrow", width < 1000f);
-        root.EnableInClassList("phone", width < 680f);
-        root.EnableInClassList("short", height < 800f);
+        if (carousel == null || stage == null || root?.panel == null)
+            return;
+
+        Rect panel = root.worldBound;
+        Rect area = stage.worldBound;
+        bool visible = stage.resolvedStyle.display != DisplayStyle.None && area.width > 1f;
+        if (!root.ClassListContains(MobileDisplay.HandheldClass) || !visible || panel.width <= 0f || panel.height <= 0f)
+        {
+            carousel.ReleaseFrame();
+            return;
+        }
+
+        float bottom = stageControls != null && stageControls.worldBound.height > 0f
+            ? stageControls.worldBound.yMin
+            : area.yMax;
+        if (bottom - area.yMin <= 1f)
+            return;
+
+        carousel.FrameIn(new Rect(
+            (area.xMin - panel.xMin) / panel.width,
+            1f - (bottom - panel.yMin) / panel.height,
+            area.width / panel.width,
+            (bottom - area.yMin) / panel.height
+        ));
     }
 
     private void ReturnToTitle()

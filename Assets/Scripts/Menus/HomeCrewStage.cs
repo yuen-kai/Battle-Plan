@@ -5,6 +5,8 @@ using UnityEngine;
 /// The saved crew standing on the home screen. Models are built the way
 /// <see cref="CharacterCarousel"/> builds them — instanced in a deactivated holder and stripped of
 /// behaviour — then laid out in a shallow arc that is refit whenever the window changes shape.
+/// A screen that covers parts of the stage hands over the viewport rectangle it leaves open, and
+/// the lineup is fitted inside that instead of around the fixed anchor.
 /// </summary>
 public class HomeCrewStage : MonoBehaviour
 {
@@ -28,6 +30,14 @@ public class HomeCrewStage : MonoBehaviour
     private float maxViewportWidth = 0.62f;
 
     [SerializeField]
+    [Tooltip("Tightest gap between neighbours inside a free area before the lineup shrinks instead.")]
+    private float minSpacing = 1.7f;
+
+    [SerializeField]
+    [Tooltip("Share of a free area the lineup may fill, on each axis.")]
+    private float freeAreaFill = 0.9f;
+
+    [SerializeField]
     [Tooltip("How far the outer units stand behind the inner ones.")]
     private float arcDepth = 0.9f;
 
@@ -47,6 +57,9 @@ public class HomeCrewStage : MonoBehaviour
     private int[] shownCrew;
     private Vector2Int fittedScreen;
     private float fittedScale = 1f;
+    private float naturalHeight;
+    private Rect freeArea;
+    private bool hasFreeArea;
 
     public int SlotCount => slots.Count;
     public Camera StageCamera => Camera;
@@ -68,9 +81,42 @@ public class HomeCrewStage : MonoBehaviour
             groundOffsets.Add(0f);
             figureBounds.Add(default);
         }
+        naturalHeight = 0f;
+        foreach (Transform slot in slots)
+            naturalHeight = Mathf.Max(naturalHeight, RendererBounds(slot).size.y);
         fittedScreen = Vector2Int.zero;
         Fit();
     }
+
+    /// <summary>
+    /// Fits the lineup inside a viewport rectangle (origin bottom left) the screen's chrome leaves
+    /// open: feet on its lower edge, centred across it, shrunk until the tallest unit fits under its
+    /// upper edge.
+    /// </summary>
+    public void SetFreeArea(Rect viewport)
+    {
+        if (viewport.width <= 0f || viewport.height <= 0f)
+            return;
+        if (hasFreeArea && SameArea(freeArea, viewport))
+            return;
+        freeArea = viewport;
+        hasFreeArea = true;
+        Fit();
+    }
+
+    public void ClearFreeArea()
+    {
+        if (!hasFreeArea)
+            return;
+        hasFreeArea = false;
+        Fit();
+    }
+
+    private static bool SameArea(Rect a, Rect b) =>
+        Mathf.Abs(a.xMin - b.xMin) < 0.002f
+        && Mathf.Abs(a.yMin - b.yMin) < 0.002f
+        && Mathf.Abs(a.width - b.width) < 0.002f
+        && Mathf.Abs(a.height - b.height) < 0.002f;
 
     public void Clear()
     {
@@ -164,10 +210,25 @@ public class HomeCrewStage : MonoBehaviour
         fittedScreen = new Vector2Int(Screen.width, Screen.height);
         float viewHeight = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
         float viewWidth = viewHeight * cam.aspect;
-        float fitSpacing = Mathf.Min(spacing, viewWidth * maxViewportWidth / slots.Count);
-        fittedScale = Mathf.Clamp01(fitSpacing / spacing);
+        float fitSpacing;
+        Vector2 anchorPoint;
+        if (hasFreeArea)
+        {
+            fitSpacing = Mathf.Min(spacing, viewWidth * freeArea.width * freeAreaFill / slots.Count);
+            fittedScale = Mathf.Clamp01(fitSpacing / Mathf.Min(minSpacing, spacing));
+            if (naturalHeight > 0f)
+                fittedScale = Mathf.Min(fittedScale, viewHeight * freeArea.height * freeAreaFill / naturalHeight);
+            fitSpacing = Mathf.Min(fitSpacing, spacing * fittedScale);
+            anchorPoint = new Vector2(freeArea.center.x, freeArea.yMin);
+        }
+        else
+        {
+            fitSpacing = Mathf.Min(spacing, viewWidth * maxViewportWidth / slots.Count);
+            fittedScale = Mathf.Clamp01(fitSpacing / spacing);
+            anchorPoint = viewportAnchor;
+        }
 
-        Vector3 anchor = cam.ViewportToWorldPoint(new Vector3(viewportAnchor.x, viewportAnchor.y, depth));
+        Vector3 anchor = cam.ViewportToWorldPoint(new Vector3(anchorPoint.x, anchorPoint.y, depth));
         Vector3 right = cam.transform.right;
         Vector3 away = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
         float middle = (slots.Count - 1) * 0.5f;

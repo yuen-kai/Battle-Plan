@@ -87,7 +87,7 @@ public partial class PlanMovement
             unitData,
             startCell,
             selectedCell,
-            GameLoop.gridBounds.Contains(new Vector2(square.x, square.z)),
+            GridSystem.IsWorldPointOnBoard(new Vector2(square.x, square.z)),
             GameLoop.wallLayout.Contains(selectedCell)
         );
         if (

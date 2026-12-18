@@ -22,7 +22,9 @@ public static class BattleSession
     public static void Begin(IReadOnlyList<UnitData> catalog)
     {
         System.Random random = new();
-        IReadOnlyList<MapDefinition> maps = MapCatalog.All;
+        List<MapDefinition> maps = MapCatalog.ForOrientation(
+            MobileDisplay.IsHandheld && !MobileDisplay.IsLandscapeLayout
+        );
         Options = new MatchOptions
         {
             gameMode = PlayerProfile.GameMode,

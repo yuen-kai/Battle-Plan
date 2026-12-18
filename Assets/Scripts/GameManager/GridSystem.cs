@@ -82,7 +82,7 @@ public class GridSystem : MonoBehaviour
                     currentPos.x + j * cellSize,
                     currentPos.z + i * cellSize
                 );
-                if (GameLoop.gridBounds.Contains(overlayCellPos))
+                if (IsWorldPointOnBoard(overlayCellPos))
                 {
                     GameObject overlayCell = Instantiate(
                         overlayPrefab,
@@ -115,7 +115,7 @@ public class GridSystem : MonoBehaviour
                     currentPos.x + columnOffset * CellSize,
                     currentPos.z + rowOffset * CellSize
                 );
-                if (!GameLoop.gridBounds.Contains(overlayCellPos))
+                if (!IsWorldPointOnBoard(overlayCellPos))
                     continue;
 
                 GameObject overlayCell = Instantiate(
@@ -244,8 +244,8 @@ public class GridSystem : MonoBehaviour
 
     // === GRID MATH (shared by server gameplay, bots, and client overlays) ===
 
-    public const int ColumnCount = 15;
-    public const int RowCount = 10;
+    public static int ColumnCount => MapCatalog.Active.ColumnCount;
+    public static int RowCount => MapCatalog.Active.RowCount;
     private static readonly Vector2Int[] CardinalDirections =
     {
         Vector2Int.up,
@@ -256,8 +256,16 @@ public class GridSystem : MonoBehaviour
 
     public static bool IsCellInBounds(Vector2Int cell)
     {
-        return cell.x >= 0 && cell.x < ColumnCount && cell.y >= 0 && cell.y < RowCount;
+        return cell.x >= 0
+            && cell.x < ColumnCount
+            && cell.y >= 0
+            && cell.y < RowCount
+            && MapCatalog.Active.IsPlayable(cell);
     }
+
+    public static bool IsWorldPointOnBoard(Vector2 point) =>
+        GameLoop.gridBounds.Contains(point)
+        && IsCellInBounds(ConvertToGridCoords(new Vector3(point.x, 0f, point.y)));
 
     /// <summary>
     /// Returns a square footprint in deterministic row-major order (bottom row to top row,

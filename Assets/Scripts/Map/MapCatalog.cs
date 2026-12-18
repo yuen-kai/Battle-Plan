@@ -124,6 +124,89 @@ public static class MapCatalog
         }
     );
 
+    /// <summary>
+    /// A seven-column lane for a phone held upright: the long axis runs between the two crews, so
+    /// the board fills a portrait screen instead of a letterbox across it. Cover sits only on the
+    /// flanks of the central hill rows, keeping the objective open, and the layout is symmetric
+    /// under the half turn that mirrors the opponent's deployment.
+    /// </summary>
+    public static readonly MapDefinition Gully = new(
+        MapId.Gully,
+        "Gully",
+        "Narrow lane · close quarters",
+        new[]
+        {
+            "xxxx.......xxxx",
+            "xxxx...#...xxxx",
+            "xxxx.#...#.xxxx",
+            "xxxx#.....#xxxx",
+            "xxxx.#.....xxxx",
+            "xxxx.....#.xxxx",
+            "xxxx#.....#xxxx",
+            "xxxx.#...#.xxxx",
+            "xxxx...#...xxxx",
+            "xxxx.......xxxx",
+        },
+        hostDeploymentColumns: new Vector2Int(5, 9)
+    );
+
+    /// <summary>
+    /// An eleven-by-seventeen arena on its own grid, long axis between the crews. Two-by-two props
+    /// of the source sketch became single walls (water included); its grass has no rule here yet
+    /// and is marked ',' as open floor. Symmetric under the half turn, with the hill in the empty
+    /// middle. It never turns for a sideways screen: the camera fits its width and the player scrolls.
+    /// </summary>
+    public static readonly MapDefinition Mesa = new(
+        MapId.Mesa,
+        "Mesa",
+        "Tall arena · long lanes",
+        new[]
+        {
+            "...........",
+            "...........",
+            "......##...",
+            "......#...,",
+            "...#......#",
+            ".....,.####",
+            "...,#......",
+            ".#.,...#...",
+            "...........",
+            "...#...,.#.",
+            "......#,...",
+            "####.,.....",
+            "#......#...",
+            ",...#......",
+            "...##......",
+            "...........",
+            "...........",
+        },
+        hostDeploymentColumns: new Vector2Int(4, 6),
+        hillCells: BuildHill(new RectInt(4, 7, 3, 3)),
+        scrollsInLandscape: true
+    );
+
+    /// <summary>
+    /// Concourse's middle eleven columns and eight rows, with the walls that would have stood on the
+    /// new back ranks removed so both crews deploy on open ground.
+    /// </summary>
+    public static readonly MapDefinition ConcourseCompact = new(
+        MapId.ConcourseCompact,
+        "Concourse Compact",
+        "Concourse's centre · tighter hall",
+        new[]
+        {
+            "...........",
+            ".....#.....",
+            "#..#...#..#",
+            "...........",
+            "...........",
+            "#..#...#..#",
+            ".....#.....",
+            "...........",
+        },
+        hillCells: BuildHill(new RectInt(4, 2, 3, 4))
+    );
+
     public static readonly IReadOnlyList<MapDefinition> All = new[]
     {
         Concourse,
@@ -131,7 +214,35 @@ public static class MapCatalog
         Bastion,
         Foundry,
         Causeway,
+        Gully,
+        Mesa,
+        ConcourseCompact,
     };
+
+    /// <summary>The boards a player can pick or be dealt. The rest stay playable by id for tools and tests.</summary>
+    public static readonly IReadOnlyList<MapDefinition> Accessible = new[] { ConcourseCompact };
+
+    public static bool IsAccessible(MapId id)
+    {
+        foreach (MapDefinition map in Accessible)
+        {
+            if (map.Id == id)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The boards a quick match draws from: upright ones on a phone, wide ones elsewhere.</summary>
+    public static List<MapDefinition> ForOrientation(bool portrait)
+    {
+        List<MapDefinition> maps = new();
+        foreach (MapDefinition map in Accessible)
+        {
+            if (map.IsPortrait == portrait)
+                maps.Add(map);
+        }
+        return maps.Count > 0 ? maps : new List<MapDefinition>(Accessible);
+    }
 
     public static readonly MapDefinition Fallback = Concourse;
 
@@ -156,6 +267,14 @@ public static class MapCatalog
     public static void SetActive(MapDefinition map)
     {
         active = map ?? Fallback;
+    }
+
+    private static HashSet<Vector2Int> BuildHill(RectInt cells)
+    {
+        HashSet<Vector2Int> hill = new();
+        foreach (Vector2Int cell in cells.allPositionsWithin)
+            hill.Add(cell);
+        return hill;
     }
 
     private static MapDefinition Find(MapId id)

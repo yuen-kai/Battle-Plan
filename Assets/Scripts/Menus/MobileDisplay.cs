@@ -6,39 +6,100 @@ using UnityEngine.UIElements;
 /// <summary>
 /// Fits the shared UI panel to the device it is running on.
 /// <para>
-/// A desktop panel is measured against its authored 1920x1080 reference, which on a phone leaves
-/// the panel wider than a monitor's and shrinks every control to a fraction of a millimetre. A
-/// handheld is therefore measured in density-independent units instead, so the phone and short
-/// breakpoints engage and the 44px touch targets they author come out the physical size they were
-/// drawn as. Registered screens are also told how much of each edge a display cutout or a home
-/// indicator covers, in panel units, so their content can stay clear of it.
+/// A desktop panel is measured against its authored 1920x1080 reference. A phone is instead given
+/// a panel whose short side is fixed, in either orientation, so the same layout comes out the same on every phone whatever its
+/// pixel count, density or browser: a native build, a mobile web page that only reports CSS pixels
+/// and the Editor driving Unity Remote all land on one canvas. A tablet is measured by density.
+/// Every handheld panel carries the <c>handheld</c> class, which is where the stylesheets give
+/// text and touch targets their phone sizes, plus one of <c>handheld-portrait</c> or
+/// <c>handheld-landscape</c> for the shape the screen actually has. Registered screens are also
+/// told how much of each edge a display cutout or a home indicator covers, in panel units, so
+/// their content can stay clear of it.
 /// </para>
 /// </summary>
 public static class MobileDisplay
 {
+    public const string HandheldClass = "handheld";
+    public const string PortraitClass = "handheld-portrait";
+    public const string LandscapeClass = "handheld-landscape";
+    public const string LandscapePreferenceKey = "BattlePlan.Display.Landscape";
+
+    /// <summary>The short side every phone is laid out in, roughly 0.65pt per unit.</summary>
+    public const float PhonePanelShortSide = 600f;
+
+    /// <summary>A handheld whose short side is at least this long is laid out as a tablet.</summary>
+    public const float TabletShortSideInches = 3.6f;
+
     public const float DensityIndependentDpi = 160f;
 
-    /// <summary>Used when a handheld does not report its density, near a mid-range phone's.</summary>
+    /// <summary>Used when a tablet does not report its density.</summary>
     public const float FallbackHandheldScale = 2.5f;
 
     public const float MinHandheldScale = 1f;
     public const float MaxHandheldScale = 4f;
-
-    /// <summary>
-    /// The narrowest panel the phone breakpoint is drawn for, and the reason density is only ever
-    /// an opening guess. A web build reports no density at all, so a mobile browser falls back on
-    /// an assumed one; clamping the panel itself is what keeps that guess, and any device whose
-    /// reported density is wrong, inside a layout that was actually authored.
-    /// </summary>
-    public const float MinHandheldPanelWidth = 900f;
 
     private static readonly List<Registration> registrations = new();
     private static readonly Dictionary<PanelSettings, Vector2Int> authoredReferences = new();
     private static Driver driver;
     private static bool restoreHooked;
 
+#if UNITY_EDITOR
+    /// <summary>Lays the Editor out as a phone without Unity Remote, so a sized Game view can stand in for one.</summary>
+    public static bool EditorSimulateHandheld;
+#endif
+
+    /// <summary>Raised once every registered screen has been re-fitted to a flip between portrait and landscape.</summary>
+    public static event Action LayoutChanged;
+
     public static bool IsHandheldDevice(DeviceType deviceType) =>
         deviceType == DeviceType.Handheld;
+
+    public static bool IsHandheld => IsHandheldDevice(CurrentDeviceType(out _));
+
+    public static bool IsLandscapeShape(Vector2Int screenPixels) => screenPixels.x > screenPixels.y;
+
+    /// <summary>
+    /// What layout and the board camera follow: the shape the screen has now, not the preference,
+    /// which only asks the device to rotate.
+    /// </summary>
+    public static bool IsLandscapeLayout =>
+        IsHandheld && IsLandscapeShape(new Vector2Int(Screen.width, Screen.height));
+
+    public static string OrientationClass(DeviceType deviceType, Vector2Int screenPixels)
+    {
+        if (!IsHandheldDevice(deviceType))
+            return null;
+        return IsLandscapeShape(screenPixels) ? LandscapeClass : PortraitClass;
+    }
+
+    public static bool PrefersLandscape => PlayerPrefs.GetInt(LandscapePreferenceKey, 0) != 0;
+
+    public static void ToggleOrientation()
+    {
+        bool landscape = !PrefersLandscape;
+        PlayerPrefs.SetInt(LandscapePreferenceKey, landscape ? 1 : 0);
+        PlayerPrefs.Save();
+        LockOrientation(landscape);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void ApplySavedOrientation()
+    {
+        if (IsHandheld)
+            LockOrientation(PrefersLandscape);
+    }
+
+    /// <summary>The Game view cannot rotate, so in the Editor the preference is only stored.</summary>
+    private static void LockOrientation(bool landscape)
+    {
+#if !UNITY_EDITOR
+        Screen.autorotateToPortrait = !landscape;
+        Screen.autorotateToPortraitUpsideDown = false;
+        Screen.autorotateToLandscapeLeft = landscape;
+        Screen.autorotateToLandscapeRight = landscape;
+        Screen.orientation = landscape ? ScreenOrientation.LandscapeLeft : ScreenOrientation.Portrait;
+#endif
+    }
 
     public static float HandheldPanelScale(float screenDpi)
     {
@@ -51,6 +112,11 @@ public static class MobileDisplay
             MaxHandheldScale
         );
     }
+
+    public static bool IsTablet(Vector2Int screenPixels, float screenDpi) =>
+        screenDpi > 1f
+        && !float.IsNaN(screenDpi)
+        && Mathf.Min(screenPixels.x, screenPixels.y) / screenDpi >= TabletShortSideInches;
 
     public static Vector2Int PanelReferenceResolution(
         DeviceType deviceType,
@@ -67,15 +133,48 @@ public static class MobileDisplay
         )
             return authoredReference;
 
-        float width = Mathf.Clamp(
-            screenPixels.x / HandheldPanelScale(screenDpi),
-            Mathf.Min(MinHandheldPanelWidth, authoredReference.x),
-            authoredReference.x
-        );
-        return new Vector2Int(
-            Mathf.Max(1, Mathf.RoundToInt(width)),
-            Mathf.Max(1, Mathf.RoundToInt(width * screenPixels.y / screenPixels.x))
-        );
+        float shortPixels = Mathf.Min(screenPixels.x, screenPixels.y);
+        float longPixels = Mathf.Max(screenPixels.x, screenPixels.y);
+        float shortSide = IsTablet(screenPixels, screenDpi)
+            ? shortPixels / HandheldPanelScale(screenDpi)
+            : PhonePanelShortSide;
+        float longLimit = Mathf.Max(authoredReference.x, authoredReference.y);
+        shortSide = Mathf.Min(shortSide, longLimit * shortPixels / longPixels);
+        int shortUnits = Mathf.Max(1, Mathf.RoundToInt(shortSide));
+        int longUnits = Mathf.Max(1, Mathf.RoundToInt(shortSide * longPixels / shortPixels));
+        return screenPixels.x >= screenPixels.y
+            ? new Vector2Int(longUnits, shortUnits)
+            : new Vector2Int(shortUnits, longUnits);
+    }
+
+    public static void ApplyMenuBreakpoints(VisualElement root, float width, float height) =>
+        ApplyBreakpoints(root, width, height, 1500f, 1000f, 680f, 800f);
+
+    public static void ApplyHudBreakpoints(VisualElement root, float width, float height) =>
+        ApplyBreakpoints(root, width, height, 1700f, 1280f, 1120f, 960f);
+
+    public static void ApplyBreakpoints(VisualElement root, float width, float height, bool hud)
+    {
+        if (hud)
+            ApplyHudBreakpoints(root, width, height);
+        else
+            ApplyMenuBreakpoints(root, width, height);
+    }
+
+    private static void ApplyBreakpoints(
+        VisualElement root,
+        float width,
+        float height,
+        float compact,
+        float narrow,
+        float phone,
+        float shortHeight
+    )
+    {
+        root.EnableInClassList("compact", width < compact);
+        root.EnableInClassList("narrow", width < narrow);
+        root.EnableInClassList("phone", width < phone);
+        root.EnableInClassList("short", height < shortHeight);
     }
 
     /// <summary>
@@ -142,6 +241,7 @@ public static class MobileDisplay
         authoredReferences.Clear();
         driver = null;
         restoreHooked = false;
+        LayoutChanged = null;
     }
 
     private static Registration Find(UIDocument document)
@@ -172,7 +272,15 @@ public static class MobileDisplay
         if (root == null)
             return;
 
-        ApplyPanelScale(document.panelSettings);
+        DeviceType deviceType = CurrentDeviceType(out float screenDpi);
+        string orientationClass = OrientationClass(
+            deviceType,
+            new Vector2Int(Screen.width, Screen.height)
+        );
+        root.EnableInClassList(HandheldClass, IsHandheldDevice(deviceType));
+        root.EnableInClassList(PortraitClass, orientationClass == PortraitClass);
+        root.EnableInClassList(LandscapeClass, orientationClass == LandscapeClass);
+        ApplyPanelScale(document.panelSettings, deviceType, screenDpi);
 
         Vector4 insets = PanelInsets(root.panel);
         if (registration.ApplyPanelInsets != null)
@@ -181,7 +289,28 @@ public static class MobileDisplay
             ApplyScreenPadding(root, insets);
     }
 
-    private static void ApplyPanelScale(PanelSettings panelSettings)
+    /// <summary>
+    /// Unity Remote streams the Game view to a phone but reports the Editor's own device and the
+    /// monitor's density, so while it is connected the Editor lays out as the phone it is showing.
+    /// </summary>
+    private static DeviceType CurrentDeviceType(out float screenDpi)
+    {
+#if UNITY_EDITOR
+        if (EditorSimulateHandheld || UnityEditor.EditorApplication.isRemoteConnected)
+        {
+            screenDpi = 0f;
+            return DeviceType.Handheld;
+        }
+#endif
+        screenDpi = Screen.dpi;
+        return SystemInfo.deviceType;
+    }
+
+    private static void ApplyPanelScale(
+        PanelSettings panelSettings,
+        DeviceType deviceType,
+        float screenDpi
+    )
     {
         if (panelSettings == null)
             return;
@@ -194,9 +323,9 @@ public static class MobileDisplay
         }
 
         Vector2Int wanted = PanelReferenceResolution(
-            SystemInfo.deviceType,
+            deviceType,
             new Vector2Int(Screen.width, Screen.height),
-            Screen.dpi,
+            screenDpi,
             authored
         );
         if (panelSettings.referenceResolution != wanted)
@@ -221,16 +350,33 @@ public static class MobileDisplay
     /// Pads the screen element rather than the document root. A background paints a padding box, so
     /// the screen's opaque ground still reaches the display edge while its content moves inside the
     /// cutout; padding the root would pull that ground inwards and leave a band the camera behind
-    /// it does not necessarily clear.
+    /// it does not necessarily clear. Absolutely positioned chrome is laid out against the padding
+    /// box and ignores that padding, so it takes the inset as margins instead; decoration and modal
+    /// shades, which are meant to cover the whole display, are left alone.
     /// </summary>
-    private static void ApplyScreenPadding(VisualElement root, Vector4 insets)
+    public static void ApplyScreenPadding(VisualElement root, Vector4 insets)
     {
         VisualElement screen = root.Q("screen") ?? root;
         screen.style.paddingLeft = insets.x;
         screen.style.paddingTop = insets.y;
         screen.style.paddingRight = insets.z;
         screen.style.paddingBottom = insets.w;
+
+        foreach (VisualElement child in screen.Children())
+        {
+            if (!IsAbsoluteChrome(child))
+                continue;
+            child.style.marginLeft = insets.x;
+            child.style.marginTop = insets.y;
+            child.style.marginRight = insets.z;
+            child.style.marginBottom = insets.w;
+        }
     }
+
+    private static bool IsAbsoluteChrome(VisualElement element) =>
+        element.resolvedStyle.position == Position.Absolute
+        && element.pickingMode == PickingMode.Position
+        && !element.ClassListContains("modal-shade");
 
     /// <summary>
     /// The reference resolution lives on a shared asset, so a handheld run inside the Editor's
@@ -272,27 +418,46 @@ public static class MobileDisplay
         public Action<Vector4> ApplyPanelInsets;
     }
 
-    /// <summary>Re-fits every registered screen when the display resizes or rotates.</summary>
+    /// <summary>
+    /// Re-fits every registered screen when the display resizes or rotates, or Unity Remote connects,
+    /// and announces a flip between portrait and landscape once it has.
+    /// </summary>
     private sealed class Driver : MonoBehaviour
     {
         private Vector2Int screenPixels;
         private Rect safeArea;
         private ScreenOrientation orientation;
+        private DeviceType deviceType;
+        private bool landscapeLayout;
+
+        private void Awake()
+        {
+            landscapeLayout = IsLandscapeLayout;
+        }
 
         private void Update()
         {
             Vector2Int pixels = new(Screen.width, Screen.height);
+            DeviceType currentType = CurrentDeviceType(out _);
             if (
                 pixels == screenPixels
                 && Screen.safeArea == safeArea
                 && Screen.orientation == orientation
+                && currentType == deviceType
             )
                 return;
 
             screenPixels = pixels;
             safeArea = Screen.safeArea;
             orientation = Screen.orientation;
+            deviceType = currentType;
             ApplyAll();
+
+            bool landscape = IsHandheldDevice(currentType) && IsLandscapeShape(pixels);
+            if (landscape == landscapeLayout)
+                return;
+            landscapeLayout = landscape;
+            LayoutChanged?.Invoke();
         }
     }
 }

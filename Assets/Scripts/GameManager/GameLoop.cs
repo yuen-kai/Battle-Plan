@@ -592,7 +592,9 @@ public class GameLoop : NetworkBehaviour
 
     // Level Layout (col, row) from bottom left corner
     public static float cellSize = 2.7f;
-    public static Rect gridBounds = new(
+    private const string DeckRootName = "GridCells";
+    private const string BackdropPath = "BattlePlanArena/Backdrop";
+    public static Rect gridBounds => new(
         new Vector2(0, 0),
         new Vector2(GridSystem.ColumnCount - 1, GridSystem.RowCount - 1) * cellSize
             + new Vector2(0.1f, 0.1f)
@@ -730,7 +732,9 @@ public class GameLoop : NetworkBehaviour
         if (unitCount <= 0)
             throw new System.ArgumentOutOfRangeException(nameof(unitCount));
 
-        return useDevLayout
+        // The dev anchors are hand-placed on the full grid, so a smaller board deploys normally.
+        bool devAnchorsFit = MapCatalog.Active.PlayableCells.Equals(MapDefinition.FullGrid);
+        return useDevLayout && devAnchorsFit
             ? CreateDevSpawnPositions(teamIndex, unitCount)
             : CreateProductionSpawnPositions(teamIndex, unitCount);
     }
@@ -743,6 +747,14 @@ public class GameLoop : NetworkBehaviour
         Vector2Int? band = MapCatalog.Active.HostDeploymentColumns;
         int minimumColumn = band?.x ?? (unitCount <= GridSystem.ColumnCount - 4 ? 2 : 0);
         int maximumColumn = band?.y ?? (GridSystem.ColumnCount - 1 - minimumColumn);
+        while (
+            maximumColumn - minimumColumn + 1 < unitCount
+            && (minimumColumn > 0 || maximumColumn < GridSystem.ColumnCount - 1)
+        )
+        {
+            minimumColumn = Mathf.Max(0, minimumColumn - 1);
+            maximumColumn = Mathf.Min(GridSystem.ColumnCount - 1, maximumColumn + 1);
+        }
         int availableColumns = maximumColumn - minimumColumn + 1;
         if (unitCount > availableColumns)
         {
@@ -843,12 +855,17 @@ public class GameLoop : NetworkBehaviour
         new(0f, 0.80340505f, -0.5954329f, 0f),
     };
 
+    // A landscape phone turns an upright board on its side so each seat's own deployment edge sits
+    // on the right, beside its own cards and controls.
+    private static readonly Quaternion LandscapeCameraYaw = Quaternion.AngleAxis(90f, Vector3.up);
+
     // Room left between the board's edge and the viewport's, as a fraction of each half-extent. Wide
     // enough that the phase tab hanging into the top of the view never covers the far row.
     private const float BoardFramingMargin = 0.06f;
     private const float BoardContentHeight = 4.5f;
 
     private int framedCameraTeamIndex = -1;
+    private int cameraSeat = -1;
     private Vector3 framedCameraPosition;
     private bool matchBucksAwarded;
 
@@ -1097,6 +1114,8 @@ public class GameLoop : NetworkBehaviour
         Instance = this;
         TeamCamera = teamCameraParent != null ? teamCameraParent.GetComponent<Camera>() : null;
         BoardCameraController.Attach(TeamCamera);
+        cameraSeat = -1;
+        MobileDisplay.LayoutChanged += OnDisplayLayoutChanged;
         if (IsClient)
         {
             ReplayViewer viewer = GetComponent<ReplayViewer>();
@@ -1172,6 +1191,8 @@ public class GameLoop : NetworkBehaviour
         // built its deployment from whatever board it last had selected locally. Rebuild now that
         // the server's map is known.
         spawns = CreateSpawnLayout(UseDevSpawnLayout());
+        ShapeDeckToBoard();
+        ClearBackdropOffBoard();
 
         if (
             IsServer
@@ -1242,6 +1263,8 @@ public class GameLoop : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        MobileDisplay.LayoutChanged -= OnDisplayLayoutChanged;
+        cameraSeat = -1;
         replicatedMatchOptions.OnValueChanged -= OnMatchOptionsChanged;
         teamZeroParticipant.OnValueChanged -= OnTeamParticipantChanged;
         teamOneParticipant.OnValueChanged -= OnTeamParticipantChanged;
@@ -1279,6 +1302,8 @@ public class GameLoop : NetworkBehaviour
     private void OnMatchOptionsChanged(MatchOptions previousValue, MatchOptions newValue)
     {
         MatchOptions.SetCurrent(newValue);
+        ShapeDeckToBoard();
+        ClearBackdropOffBoard();
         GameHUDController.Instance?.SetMatchSummary(newValue);
         RefreshKingOfTheHillPresentation(replicatedHillControl.Value);
         RefreshEscortPresentation(replicatedEscortState.Value);
@@ -1498,34 +1523,193 @@ public class GameLoop : NetworkBehaviour
         {
             if (teamCameraParent != null)
             {
-                ImpactCamera.PrepareForExternalCameraMotion(TeamCamera);
-                teamCameraParent.transform.rotation = cameraRotations[teamIndex];
-                RestCameraAtFraming(teamIndex);
-                TeamCamera?.GetComponent<BoardCameraController>()?.ResetInputState();
+                cameraSeat = teamIndex;
+                SeatCamera();
             }
         }
     }
 
-    private static Rect BoardFootprint =>
-        new(
-            gridBounds.xMin - cellSize * 0.5f,
-            gridBounds.yMin - cellSize * 0.5f,
-            gridBounds.width + cellSize,
-            gridBounds.height + cellSize
-        );
+    private Quaternion SeatCameraRotation(int teamIndex) =>
+        MobileDisplay.IsLandscapeLayout
+        && MapCatalog.Active.IsPortrait
+        && !MapCatalog.Active.ScrollsInLandscape
+            ? LandscapeCameraYaw * cameraRotations[teamIndex]
+            : cameraRotations[teamIndex];
+
+    private void SeatCamera()
+    {
+        ImpactCamera.PrepareForExternalCameraMotion(TeamCamera);
+        teamCameraParent.transform.rotation = SeatCameraRotation(cameraSeat);
+        RestCameraAtFraming(cameraSeat);
+        TeamCamera?.GetComponent<BoardCameraController>()?.ResetInputState();
+    }
+
+    /// <summary>
+    /// Turning the phone changes which way the board runs, so any pan or zoom made for the old
+    /// orientation no longer means anything and the seat's framing is restored.
+    /// </summary>
+    private void OnDisplayLayoutChanged()
+    {
+        if (cameraSeat >= 0 && teamCameraParent != null)
+            SeatCamera();
+    }
+
+    /// <summary>World rectangle through the centres of the live board's outermost playable cells.</summary>
+    public static Rect PlayableBounds
+    {
+        get
+        {
+            RectInt cells = MapCatalog.Active.PlayableCells;
+            return new Rect(
+                gridBounds.xMin + cells.xMin * cellSize,
+                gridBounds.yMin + cells.yMin * cellSize,
+                (cells.width - 1) * cellSize,
+                (cells.height - 1) * cellSize
+            );
+        }
+    }
+
+    /// <summary>
+    /// The deck baked into the scene covers the standard 15x10 grid. A smaller board hides the tiles
+    /// it does not use, which takes their colliders out of touch picking and lets the table floor
+    /// beneath show where the void is; a board reaching past the baked deck gets copies of the
+    /// nearest tile of the same checker colour.
+    /// </summary>
+    private static void ShapeDeckToBoard()
+    {
+        GameObject deck = GameObject.Find(DeckRootName);
+        if (deck == null)
+            return;
+
+        MapDefinition map = MapCatalog.Active;
+        Dictionary<Vector2Int, Transform> tiles = new();
+        foreach (Transform tile in deck.transform)
+        {
+            if (TryParseDeckCell(tile.name, out Vector2Int cell))
+                tiles[cell] = tile;
+        }
+
+        List<KeyValuePair<Vector2Int, Transform>> baked = tiles.ToList();
+        foreach (Vector2Int cell in map.PlayableCells.allPositionsWithin)
+        {
+            if (tiles.ContainsKey(cell) || !TryNearestDeckTile(baked, cell, out var template))
+                continue;
+            Transform copy = Instantiate(template.Value, deck.transform);
+            copy.name = $"Deck_{cell.x}_{cell.y}";
+            Vector2Int step = cell - template.Key;
+            copy.position = template.Value.position + new Vector3(step.x, 0f, step.y) * cellSize;
+            tiles[cell] = copy;
+        }
+
+        foreach (KeyValuePair<Vector2Int, Transform> tile in tiles)
+            tile.Value.gameObject.SetActive(map.IsPlayable(tile.Key));
+    }
+
+    /// <summary>The arena's backdrop was dressed around the baked deck, so a larger board would sit under some of it.</summary>
+    private static void ClearBackdropOffBoard()
+    {
+        GameObject backdrop = GameObject.Find(BackdropPath);
+        if (backdrop == null)
+            return;
+
+        Rect footprint = BoardFootprint;
+        foreach (Transform piece in backdrop.transform)
+        {
+            foreach (Renderer renderer in piece.GetComponentsInChildren<Renderer>())
+            {
+                Bounds bounds = renderer.bounds;
+                if (footprint.Overlaps(new Rect(bounds.min.x, bounds.min.z, bounds.size.x, bounds.size.z)))
+                {
+                    piece.gameObject.SetActive(false);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static bool TryNearestDeckTile(
+        List<KeyValuePair<Vector2Int, Transform>> tiles,
+        Vector2Int cell,
+        out KeyValuePair<Vector2Int, Transform> nearest
+    )
+    {
+        nearest = default;
+        int bestDistance = int.MaxValue;
+        int parity = (cell.x + cell.y) & 1;
+        foreach (KeyValuePair<Vector2Int, Transform> tile in tiles)
+        {
+            if (((tile.Key.x + tile.Key.y) & 1) != parity)
+                continue;
+            int distance = Mathf.Abs(tile.Key.x - cell.x) + Mathf.Abs(tile.Key.y - cell.y);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                nearest = tile;
+            }
+        }
+        return bestDistance < int.MaxValue;
+    }
+
+    private static bool TryParseDeckCell(string tileName, out Vector2Int cell)
+    {
+        cell = default;
+        string[] parts = tileName.Split('_');
+        if (
+            parts.Length != 3
+            || parts[0] != "Deck"
+            || !int.TryParse(parts[1], out int column)
+            || !int.TryParse(parts[2], out int row)
+        )
+            return false;
+        cell = new Vector2Int(column, row);
+        return true;
+    }
+
+    private static Rect BoardFootprint
+    {
+        get
+        {
+            Rect playable = PlayableBounds;
+            return new Rect(
+                playable.xMin - cellSize * 0.5f,
+                playable.yMin - cellSize * 0.5f,
+                playable.width + cellSize,
+                playable.height + cellSize
+            );
+        }
+    }
 
     private Vector3 FramedCameraPosition(int teamIndex)
     {
         Camera view = TeamCamera;
-        return BoardCameraController.FrameBoard(
+        Quaternion rotation = SeatCameraRotation(teamIndex);
+        float fieldOfView = view != null ? view.fieldOfView : 60f;
+        float aspect = view != null ? view.aspect : 16f / 9f;
+        Vector3 whole = BoardCameraController.FrameBoard(
             BoardFootprint,
-            cameraRotations[teamIndex],
-            view != null ? view.fieldOfView : 60f,
-            view != null ? view.aspect : 16f / 9f,
+            rotation,
+            fieldOfView,
+            aspect,
             BoardFramingMargin,
             BoardContentHeight,
             cellSize * 0.5f
         );
+        if (!MapCatalog.Active.ScrollsInLandscape || aspect <= 1f)
+            return whole;
+
+        Vector3 widthFitted = BoardCameraController.FrameBoard(
+            BoardFootprint,
+            rotation,
+            fieldOfView,
+            aspect,
+            BoardFramingMargin,
+            BoardContentHeight,
+            cellSize * 0.5f,
+            fitWidthOnly: true
+        );
+        return widthFitted.y < whole.y
+            ? BoardCameraController.AnchorNearEdge(widthFitted, rotation, fieldOfView, BoardFootprint)
+            : whole;
     }
 
     private void RestCameraAtFraming(int teamIndex)
@@ -1588,6 +1772,8 @@ public class GameLoop : NetworkBehaviour
             UnitsForTeamThisMatch(HostTeamIndex),
             UnitsForTeamThisMatch(OpponentTeamIndex)
         );
+        if (Options.IsBotMatch && !TutorialSession.IsActive && !SandboxSession.IsActive)
+            GameHUDController.Instance?.ShowExitMatch("Leave", ExitToMainMenu);
 
         // Setup teams by explicit logical index.
         for (int teamIndex = 0; teamIndex < TeamCount; teamIndex++)
@@ -2689,12 +2875,7 @@ public class GameLoop : NetworkBehaviour
         if (wallDestructionMap == null)
         {
             MapDefinition active = MapCatalog.Active;
-            wallDestructionMap = MapDefinition.Scratch(
-                new HashSet<Vector2Int>(active.Walls),
-                active.HillCells,
-                active.HostDeploymentColumns,
-                active.Id
-            );
+            wallDestructionMap = active.WithWalls(active.Walls);
             MapCatalog.SetActive(wallDestructionMap);
         }
         return wallDestructionMap;
@@ -4609,11 +4790,8 @@ public class GameLoop : NetworkBehaviour
     private IEnumerator EaseCameraIntoLegFraming(int teamIndex, float seconds)
     {
         framedCameraTeamIndex = -1;
-        Quaternion rotation = cameraRotations[teamIndex];
-        Vector3 offset = rotation * Vector3.back * LegCameraPullBack + Vector3.up * LegCameraLift;
-
+        cameraSeat = teamIndex;
         ImpactCamera.PrepareForExternalCameraMotion(TeamCamera);
-        teamCameraParent.transform.rotation = rotation;
 
         // Real seconds, and read rather than accumulated: a summed per-frame delta overshoots the
         // wall clock under a dev fast-forward, and this has to finish with the curtain that hides
@@ -4627,16 +4805,16 @@ public class GameLoop : NetworkBehaviour
         {
             float eased = Mathf.Clamp01(elapsed / seconds);
             eased = 1f - (1f - eased) * (1f - eased) * (1f - eased);
+            Quaternion rotation = SeatCameraRotation(teamIndex);
+            Vector3 offset = rotation * Vector3.back * LegCameraPullBack + Vector3.up * LegCameraLift;
+            teamCameraParent.transform.rotation = rotation;
             Vector3 resting = FramedCameraPosition(teamIndex);
             teamCameraParent.transform.position = Vector3.Lerp(resting + offset, resting, eased);
             yield return null;
         }
 
-        if (teamCameraParent == null)
-            yield break;
-
-        RestCameraAtFraming(teamIndex);
-        TeamCamera?.GetComponent<BoardCameraController>()?.ResetInputState();
+        if (teamCameraParent != null)
+            SeatCamera();
     }
 
     /// <summary>
@@ -7362,7 +7540,7 @@ public class GameLoop : NetworkBehaviour
                     continue;
 
                 // optionally: ensure within grid bounds
-                if (!gridBounds.Contains(new Vector2(snapped.x, snapped.z)))
+                if (!GridSystem.IsWorldPointOnBoard(new Vector2(snapped.x, snapped.z)))
                     continue;
 
                 clean.Add(snapped);
@@ -7401,7 +7579,7 @@ public class GameLoop : NetworkBehaviour
             return (false, new List<Vector3> { start });
 
         Vector3 square = GridSystem.GetNearestGridCell(submitted[^1]);
-        bool inBounds = gridBounds.Contains(new Vector2(square.x, square.z));
+        bool inBounds = GridSystem.IsWorldPointOnBoard(new Vector2(square.x, square.z));
         Vector2Int targetCell = GridSystem.ConvertToGridCoords(square);
         bool footprintInBounds =
             unit.GetComponent<Smoke>() == null

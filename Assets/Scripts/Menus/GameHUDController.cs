@@ -30,9 +30,9 @@ public class GameHUDController : MonoBehaviour
     [SerializeField]
     private AudioClip defeatSting;
 
-    // Below this the reserved bars would leave no usable board, so the fit is abandoned rather
-    // than collapsing the viewport to a slit.
-    private const float MinBoardViewportHeight = 0.35f;
+    // Below this the reserved bars or columns would leave no usable board, so the fit is
+    // abandoned rather than collapsing the viewport to a slit.
+    private const float MinBoardViewportShare = 0.35f;
 
     private readonly UnitCardElement[] cards = new UnitCardElement[RosterRules.UnitsPerPlayer];
     private readonly UnitCardElement[] enemyCards =
@@ -48,6 +48,7 @@ public class GameHUDController : MonoBehaviour
     private VisualElement hudDockRow;
     private VisualElement hudTop;
     private VisualElement enemyStatusStrip;
+    private VisualElement phaseNotch;
     private VisualElement hillStatusReadout;
     private VisualElement escortStatusReadout;
     private VisualElement escortAlert;
@@ -116,6 +117,7 @@ public class GameHUDController : MonoBehaviour
     private int reportLocalTeamIndex;
     private Button exitMatchButton;
     private Button settingsButton;
+    private Button rotateButton;
     private VisualElement settingsOverlay;
     private VisualElement settingsPanel;
     private Button settingsCloseButton;
@@ -237,6 +239,7 @@ public class GameHUDController : MonoBehaviour
         hudDockRow = RequireElement<VisualElement>("hud-dock-row");
         hudTop = RequireElement<VisualElement>("hud-top");
         enemyStatusStrip = RequireElement<VisualElement>("enemy-status-strip");
+        phaseNotch = RequireElement<VisualElement>("phase-notch");
         deploymentOverlay = RequireElement<VisualElement>("deployment-overlay");
         resultsOverlay = RequireElement<VisualElement>("results-overlay");
         resultsPanel = RequireElement<VisualElement>("results-panel");
@@ -304,6 +307,7 @@ public class GameHUDController : MonoBehaviour
         watchReplayButton = root.Q<Button>("watch-replay-button");
         exitMatchButton = root.Q<Button>("exit-match-button");
         settingsButton = root.Q<Button>("settings-button");
+        rotateButton = root.Q<Button>("rotate-button");
         settingsOverlay = RequireElement<VisualElement>("settings-overlay");
         settingsPanel = RequireElement<VisualElement>("settings-panel");
         settingsCloseButton = RequireElement<Button>("settings-close-button");
@@ -340,6 +344,8 @@ public class GameHUDController : MonoBehaviour
             exitMatchButton.clicked += OnExitMatchClicked;
         if (settingsButton != null)
             settingsButton.clicked += ShowSettingsOverlay;
+        if (rotateButton != null)
+            rotateButton.clicked += MobileDisplay.ToggleOrientation;
         if (settingsCloseButton != null)
             settingsCloseButton.clicked += HideSettingsOverlay;
         settings.Bind();
@@ -393,6 +399,8 @@ public class GameHUDController : MonoBehaviour
             exitMatchButton.clicked -= OnExitMatchClicked;
         if (settingsButton != null)
             settingsButton.clicked -= ShowSettingsOverlay;
+        if (rotateButton != null)
+            rotateButton.clicked -= MobileDisplay.ToggleOrientation;
         if (settingsCloseButton != null)
             settingsCloseButton.clicked -= HideSettingsOverlay;
         settings.Unbind();
@@ -1105,14 +1113,21 @@ public class GameHUDController : MonoBehaviour
             state.Status == HillControlStatus.Contested
         );
 
+        // A phone shows the readout as the hill glyph and this line alone, so it drops the words
+        // the glyph already says.
+        bool compact = MobileDisplay.IsHandheld;
+        string streak =
+            $"{Mathf.Clamp(state.Streak, 0, GameLoop.HillControlRoundsToWin)}/"
+            + GameLoop.HillControlRoundsToWin;
         hillStatusLabel.text = state.Status switch
         {
-            HillControlStatus.Contested => "Contested · streak reset",
-            HillControlStatus.Controlled =>
-                $"{(localControlled ? "Your" : "Enemy")} control · "
-                + $"{Mathf.Clamp(state.Streak, 0, GameLoop.HillControlRoundsToWin)}/"
-                + GameLoop.HillControlRoundsToWin,
-            _ => "No control · 0/" + GameLoop.HillControlRoundsToWin,
+            HillControlStatus.Contested => compact ? "Contested" : "Contested · streak reset",
+            HillControlStatus.Controlled => compact
+                ? $"{(localControlled ? "You" : "Enemy")} · {streak}"
+                : $"{(localControlled ? "Your" : "Enemy")} control · {streak}",
+            _ => compact
+                ? "0/" + GameLoop.HillControlRoundsToWin
+                : "No control · 0/" + GameLoop.HillControlRoundsToWin,
         };
     }
 
@@ -2132,12 +2147,7 @@ public class GameHUDController : MonoBehaviour
 
     private void OnGeometryChanged(GeometryChangedEvent evt)
     {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1700f);
-        root.EnableInClassList("narrow", width < 1280f);
-        root.EnableInClassList("phone", width < 1120f);
-        root.EnableInClassList("short", height < 960f);
+        MobileDisplay.ApplyHudBreakpoints(root, evt.newRect.width, evt.newRect.height);
         FitBoardViewport();
     }
 
@@ -2147,13 +2157,16 @@ public class GameHUDController : MonoBehaviour
     /// Keeps HUD content clear of a display cutout without insetting the bars themselves. The
     /// opaque dock and enemy strip must keep reaching the screen edge: <see cref="FitBoardViewport"/>
     /// hands the camera only the band between them, and nothing else paints the edge a shrunken bar
-    /// would uncover. Their contents carry the inset instead.
+    /// would uncover. Their contents carry the inset instead. A landscape phone turns both into
+    /// side columns, so each takes only the insets of the edges it touches.
     /// </summary>
     private void ApplySafeAreaInsets(Vector4 insets)
     {
+        bool landscape = root.ClassListContains(MobileDisplay.LandscapeClass);
         if (hudDockRow != null)
         {
-            hudDockRow.style.marginLeft = insets.x;
+            hudDockRow.style.marginLeft = landscape ? 0f : insets.x;
+            hudDockRow.style.marginTop = landscape ? insets.y : 0f;
             hudDockRow.style.marginRight = insets.z;
             hudDockRow.style.marginBottom = insets.w;
         }
@@ -2162,14 +2175,25 @@ public class GameHUDController : MonoBehaviour
         {
             enemyCardsContainer.style.marginLeft = insets.x;
             enemyCardsContainer.style.marginTop = insets.y;
-            enemyCardsContainer.style.marginRight = insets.z;
+            enemyCardsContainer.style.marginRight = landscape ? 0f : insets.z;
         }
 
+        // A phone lays the objective readouts out beneath the enemy cards rather than over them,
+        // and the cards above have already taken the top inset.
         if (hudTop != null)
         {
-            hudTop.style.marginLeft = insets.x;
-            hudTop.style.marginTop = insets.y;
-            hudTop.style.marginRight = insets.z;
+            bool overlaid = !landscape && hudTop.resolvedStyle.position == Position.Absolute;
+            hudTop.style.marginLeft = overlaid || landscape ? insets.x : 0f;
+            hudTop.style.marginTop = overlaid ? insets.y : 0f;
+            hudTop.style.marginRight = overlaid ? insets.z : 0f;
+        }
+
+        // In landscape the feedback line rides the foot of the board, over the home indicator.
+        if (targetFeedbackLabel != null)
+        {
+            targetFeedbackLabel.style.marginBottom = landscape
+                ? new StyleLength(insets.w)
+                : new StyleLength(StyleKeyword.Null);
         }
 
         FitBoardViewport();
@@ -2178,34 +2202,72 @@ public class GameHUDController : MonoBehaviour
     /// <summary>
     /// Gives the board the screen it is not sharing with the HUD by shrinking the camera viewport
     /// to the band between the enemy strip and the dock, so the bars occupy real estate instead of
-    /// covering the grid. Both bar heights move with the responsive breakpoints and with the
-    /// panel's scale factor, so the band is measured from live layout rather than authored as a
-    /// fixed rect in Game.unity. The hanging phase tab and the transient target-feedback bar are
-    /// deliberately left outside this reservation: they are designed to break the bar edge, and the
-    /// camera does not clear the strip it does not draw, so reserving a band the opaque bars do not
-    /// cover would expose an unpainted gap.
+    /// covering the grid. A landscape phone stands both up as columns down the sides, so the band
+    /// runs between them at full height instead. Every edge moves with the responsive breakpoints,
+    /// the orientation and the panel's scale factor, so the band is measured from live layout
+    /// rather than authored as a fixed rect in Game.unity. The hanging phase tab and the transient
+    /// target-feedback bar are deliberately left outside this reservation: they are designed to
+    /// break the bar edge, and the camera does not clear the strip it does not draw, so reserving a
+    /// band the opaque bars do not cover would expose an unpainted gap.
     /// </summary>
     private void FitBoardViewport()
     {
         if (boardCamera == null || root == null)
             return;
 
-        float panelHeight = root.worldBound.height;
-        if (float.IsNaN(panelHeight) || panelHeight <= 0f)
+        Rect panel = root.worldBound;
+        if (!(panel.width > 0f && panel.height > 0f))
             return;
 
-        float top = BandFraction(BarEdge(enemyStatusStrip, true), panelHeight);
-        float bottom = BandFraction(panelHeight - BarEdge(hudDock, false), panelHeight);
-        float height = 1f - top - bottom;
-        if (height < MinBoardViewportHeight)
+        bool landscape = root.ClassListContains(MobileDisplay.LandscapeClass);
+        SpanBoardOverlays(landscape);
+        Rect fitted = landscape ? BandBetweenColumns(panel.width) : BandBetweenBars(panel.height);
+        if (fitted.width < MinBoardViewportShare || fitted.height < MinBoardViewportShare)
             return;
 
-        var fitted = new Rect(0f, bottom, 1f, height);
         if (boardCamera.rect != fitted)
         {
             boardCamera.rect = fitted;
             GameLoop.Instance?.RefitBoardCamera();
         }
+    }
+
+    private Rect BandBetweenBars(float panelHeight)
+    {
+        float top = BandFraction(BarEdge(enemyStatusStrip, true), panelHeight);
+        float bottom = BandFraction(panelHeight - BarEdge(hudDock, false), panelHeight);
+        return new Rect(0f, bottom, 1f, 1f - top - bottom);
+    }
+
+    private Rect BandBetweenColumns(float panelWidth)
+    {
+        float left = BandFraction(ColumnEdge(enemyStatusStrip, true), panelWidth);
+        float right = BandFraction(panelWidth - ColumnEdge(hudDock, false), panelWidth);
+        return new Rect(left, 0f, 1f - left - right, 1f);
+    }
+
+    /// <summary>
+    /// The phase tab hangs off the enemy column on the left and the tutorial cards off the crew column on the right, and in
+    /// landscape only live layout knows how wide the board between them is, so they are spanned
+    /// across it here to centre over the board rather than over the screen.
+    /// </summary>
+    private void SpanBoardOverlays(bool landscape)
+    {
+        float span =
+            landscape && hudDock != null && enemyStatusStrip != null
+                ? hudDock.worldBound.xMin - enemyStatusStrip.worldBound.xMax
+                : float.NaN;
+        StyleLength width =
+            span > 0f ? new StyleLength(span) : new StyleLength(StyleKeyword.Null);
+        SetWidth(phaseNotch, width);
+        SetWidth(coachPrompt, width);
+        SetWidth(lessonPopup, width);
+    }
+
+    private static void SetWidth(VisualElement element, StyleLength width)
+    {
+        if (element != null && element.style.width != width)
+            element.style.width = width;
     }
 
     // Panel space runs downwards from the top edge, so the top bar contributes its lower edge and
@@ -2218,11 +2280,19 @@ public class GameHUDController : MonoBehaviour
         return useLowerEdge ? bounds.yMax : bounds.yMin;
     }
 
-    private static float BandFraction(float band, float panelHeight)
+    private static float ColumnEdge(VisualElement column, bool useRightEdge)
+    {
+        if (column == null || column.resolvedStyle.display == DisplayStyle.None)
+            return float.NaN;
+        Rect bounds = column.worldBound;
+        return useRightEdge ? bounds.xMax : bounds.xMin;
+    }
+
+    private static float BandFraction(float band, float panelSize)
     {
         if (float.IsNaN(band))
             return 0f;
-        return Mathf.Clamp(band / panelHeight, 0f, 1f);
+        return Mathf.Clamp(band / panelSize, 0f, 1f);
     }
 
     private void ReleaseBoardViewport()
