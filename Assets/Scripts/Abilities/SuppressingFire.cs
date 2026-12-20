@@ -20,6 +20,8 @@ public class SuppressingFire : Ability
     private const int ConePreviewSegments = 24;
     private const float ConePreviewHeight = 0.26f;
 
+    public override AbilityLineOfFire LineOfFire => AbilityLineOfFire.Preferred;
+
     public override IEnumerator ExecuteAbility(Vector3 abilitySquare, float AreaRadius = 0)
     {
         if (!IsServer)
@@ -31,23 +33,15 @@ public class SuppressingFire : Ability
         if (movement == null || shooting == null || data == null)
             yield break;
 
-        Vector2Int casterCell = GridSystem.ConvertToGridCoords(
-            GridSystem.GetNearestGridCell(gameObject)
-        );
-        Vector2Int targetCell = GridSystem.ConvertToGridCoords(abilitySquare);
-        if (
-            !GridSystem.TryGetAdjacentDirection(casterCell, targetCell, out Vector2Int direction)
-        )
+        Vector3 direction3D = ResolveBarrageDirection(transform.position, abilitySquare);
+        if (direction3D == Vector3.zero)
         {
             Debug.LogWarning(
                 $"[SuppressingFire] {name} could not resolve a barrage direction from "
-                    + $"{abilitySquare} (caster at {casterCell}); aborting. Check this unit's "
-                    + "UnitData has selectAbilityDirection and abilityFixedDistance set."
+                    + $"{abilitySquare} (caster at {transform.position}); aborting."
             );
             yield break;
         }
-
-        Vector3 direction3D = new(direction.x, 0f, direction.y);
 
         movement.PauseMovement();
         BeginInterruptibleAbilityAction();
@@ -89,6 +83,13 @@ public class SuppressingFire : Ability
         CompleteInterruptibleAbilityAction();
     }
 
+    public static Vector3 ResolveBarrageDirection(Vector3 origin, Vector3 selectedSquare)
+    {
+        Vector3 direction = selectedSquare - origin;
+        direction.y = 0f;
+        return direction.sqrMagnitude < 1e-6f ? Vector3.zero : direction.normalized;
+    }
+
     // Same envelope the planning preview and dodge telegraph draw.
     public static Vector3 ResolveConeAimPoint(GameObject unit, Vector3 selectedSquare)
     {
@@ -98,13 +99,11 @@ public class SuppressingFire : Ability
         UnitData data = unit.GetComponent<Movement>()?.unitData;
         float rangeCells = data != null ? data.bulletRange : 0f;
         Vector3 origin = unit.transform.position;
-        Vector3 aim = new(selectedSquare.x, origin.y, selectedSquare.z);
-        Vector3 direction = aim - origin;
-        direction.y = 0f;
-        if (direction.sqrMagnitude < 1e-6f || rangeCells <= 0f)
+        Vector3 direction = ResolveBarrageDirection(origin, selectedSquare);
+        if (direction == Vector3.zero || rangeCells <= 0f)
             return origin;
 
-        return origin + direction.normalized * (rangeCells * GameLoop.cellSize);
+        return origin + direction * (rangeCells * GameLoop.cellSize);
     }
 
     public static GameObject CreateConePreview(

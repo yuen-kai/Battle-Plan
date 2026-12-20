@@ -232,11 +232,6 @@ public class BotAbilityTargetingEditModeTests
             "The sniper's beam is a raycast that stops at the first wall."
         );
         Assert.That(
-            DeclaredBy<ArcSurge>(),
-            Is.EqualTo(AbilityLineOfFire.Required),
-            "Every arc is raycast out of the caster's hands."
-        );
-        Assert.That(
             DeclaredBy<BunkerBuster>(),
             Is.EqualTo(AbilityLineOfFire.Preferred),
             "The rocket detonates on the wall and destroys it, so a blocked shot still buys "
@@ -251,5 +246,6 @@ public class BotAbilityTargetingEditModeTests
         Assert.That(DeclaredBy<ShatterLeap>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
         Assert.That(DeclaredBy<Pogo>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
         Assert.That(DeclaredBy<Smoke>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
+        Assert.That(DeclaredBy<ArcSurge>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
     }
 }

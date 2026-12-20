@@ -6,8 +6,9 @@ Battle Plan targets Unity 6000.6.0f1 with Netcode for GameObjects for
 multiplayer. Match existing patterns rather than introducing new
 architecture.
 
-Current shape: phones play landscape only, there is one 11x8 board
-(Concourse Compact), and crews are four units.
+Current shape: phones play landscape only, there are two 11x8 boards
+(Concourse Spine, drawn 80% of the time, and Concourse Compact), and crews
+are four units.
 
 Read `docs/architecture/CodeMap.md` before mapping the repository from
 scratch. Update it in the same change whenever a major responsibility moves

@@ -17,13 +17,12 @@ public static class BattleSession
     public static void Begin(IReadOnlyList<UnitData> catalog)
     {
         System.Random random = new();
-        IReadOnlyList<MapDefinition> maps = MapCatalog.All;
         Options = new MatchOptions
         {
             gameMode = PlayerProfile.GameMode,
             opponentType = OpponentType.AI,
             fogOfWar = PlayerProfile.FogOfWar,
-            mapId = maps[random.Next(maps.Count)].Id,
+            mapId = MapCatalog.PickRandom(random).Id,
         }.Sanitized();
         HostRoster = PlayerProfile.GetCrew(catalog);
         BotRoster = BuildBotRoster(catalog, random);

@@ -99,7 +99,15 @@ decider is settled by whichever president covered more ground the moment either 
 
 Keep new planning behavior in the matching partial. Shared session state can remain in `PlanMovement.cs`; avoid adding another planning manager.
 
+Ram Charge draws predicted shoves in `PlanMovement.ShowShoveArrows`. Planning and
+execution share `AbilityKnockback.TryGetLandingCell`. Planning uses visible occupancy
+and execution resolves again on contact.
+
 ## Sandbox
+
+`Battle Plan/Plays/Ram Charge + Area Lock` opens a temporary setup. `SandboxLauncher`
+supplies the crew and first pair of orders through `PlanMovement.ApplySeededPlans`.
+Edits during that session stay out of the regular sandbox preferences.
 
 An editor-only tool, not a game mode: `Battle Plan/Sandbox` enters Play mode, stands up a loopback
 host and drops onto a board the designer composes from inside the running match. It is a real match —
@@ -107,8 +115,8 @@ same round loop, same planning, same server validation — with four things adde
 
 | Piece | Responsibility |
 | --- | --- |
-| `SandboxSession.cs` | The setup: two `SandboxCrew`s (characters, cells, immortality), plus every rule about them as a pure function. Edit-mode tested |
-| `SandboxDirector.cs` | Host-side runtime: keeps the panel on the live HUD, holds the HUD in its sandbox presentation, owns the board-edit drag |
+| `SandboxSession.cs` | The setup: two `SandboxCrew`s (characters, cells, immortality) and the board's wall set, plus every rule about them as a pure function. Edit-mode tested |
+| `SandboxDirector.cs` | Host-side runtime: keeps the panel on the live HUD, holds the HUD in its sandbox presentation, owns the board-edit drag and wall taps |
 | `SandboxPanel.cs` | The in-game panel (`Assets/UI/Game/SandboxPanel.uxml`), docked inside the HUD's own tree so it picks like the HUD does |
 | `SandboxLauncher.cs` | The menu item, the loopback launch, and setup persistence in `EditorPrefs` |
 
@@ -135,6 +143,12 @@ same round loop, same planning, same server validation — with four things adde
   (`GameLoop.SandboxPlaceUnitAtCell`). The setup follows the unit, so the square it is dropped on is
   the square a rebuild puts it back on. `SandboxSession.IsBoardEditLive` is the single gate: armed,
   and between rounds — so leaving the mode on never costs the designer a dodge.
+- **Wall editing is board-edit mode's second tool** (`SandboxSession.WallEditActive`). A tap raises a
+  wall on an empty square or clears one, never on a crew's square, and requests a rebuild; Reset walls
+  restores the map's own. `GameLoop.ApplySandboxWalls` lays the setup's walls over the restored map
+  through the wall-destruction clone as `StartGame` begins, so pathing, sight, fog and the respawned
+  wall colliders all read them. Walls persist beside the crews in `EditorPrefs`; a setup saved without
+  them keeps the map's own walls.
 - **The dodge window works the same way.** It is open-ended, one seat is handed every alerted unit
   on the board (`OpenSandboxDodgeWindow`), and one confirm answers for both crews
   (`PlanMovement.dodgeCommitAvailable`, `GameHUDController.ShowDodgeCommitReady`). A dive has no
@@ -184,7 +198,7 @@ Planning previews ask an ability for optional path points through `BuildPlannedP
 3. `Bullet` advances with transform velocity and swept collision queries. It gates damage and area impact behind `isAuthoritative`; every peer still handles local tracer movement and impact presentation.
 4. Per-shot exceptions must travel through both creation paths so host and clients see the same collision behavior.
 
-Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser.
+Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Voltaic's `ArcSurge` is not a projectile: it resolves targets by radius and raycasts only against enemy shields, so walls never block it and its planning and telegraph discs are unclipped circles of `abilityRadius`. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser. Salvo aims it the way Breach aims Bunker Buster: the target square can be anywhere on the board except the caster's own cell, and `SuppressingFire.ResolveBarrageDirection` points the cone and the barrage from the caster through that square.
 
 ## Unit composition and data
 
@@ -219,7 +233,7 @@ Four things about a generated model are contract rather than art, and `Character
 covers each:
 
 - The whole model hangs off one child named `Body`, because `HitReaction.Collect` treats every
-  unrecognised direct child of the unit root as a body part to shove.
+  unrecognised direct child of the unit root as a body part to shove. The ability slab child named `Shield` is excluded so a hit never poses a raised shield.
 - `Body/Anchors/LeftHand` and `Body/Anchors/RightHand` exist, because `ArcSurge` resolves its
   lightning origin through those paths by name.
 - Surfaces are URP/Lit with a flat `_BaseColor` and no albedo map, because `HitFlash`, `StunPulse`
@@ -235,15 +249,16 @@ capsule's world height, so a model sitting at the root hovers over the board by 
 
 - `GridSystem` owns coordinate conversion and reusable grid math.
 - `MapCatalog.Active` exposes the current `MapDefinition`; `GameLoop.wallLayout` is its live wall-cell set and
-  `GameLoop.KingOfTheHillCells` its hill. The catalog holds one board, Concourse Compact (11x8, 10 walls,
-  12-cell hill); `docs/design/MapPlan.md` has its layout. The lobby's map picker lists the catalog, and
-  `MatchOptions.mapId` replicates the choice so both peers resolve the same board.
+  `GameLoop.KingOfTheHillCells` its hill. The catalog holds two 11x8 boards, Concourse Compact and
+  Concourse Spine; `docs/design/MapPlan.md` has their layouts. The lobby's map picker lists the catalog;
+  bot battles draw one with `MapCatalog.PickRandom`, weighted by `MapDefinition.RandomPickWeight`
+  (Spine 80%, Compact 20%). `MatchOptions.mapId` replicates the choice so both peers resolve the same board.
 - Grid size is the board's: `GridSystem.ColumnCount`/`RowCount` read `MapCatalog.Active`. `MapDefinition.Scratch`
   builds an off-catalog 15x10 board for tests and tools. `ArenaBuilder` bakes the arena floor to the shipped board.
 - Objective cells are drawn on the deck by `GameLoop.ObjectiveOutline`, shared by the hill pad and the
   escort extraction zones. It outlines a cell set; it owns no gameplay rule.
 - `CoverVariant` chooses a wall's visual form. It does not own gameplay blocking.
-- `GameLoop` owns permanent wall removal and the cell-to-wall-instance registry.
+- `GameLoop` owns permanent wall removal, the sandbox's edited wall set (`ApplySandboxWalls`), and the cell-to-wall-instance registry.
 - Smoke is server-authored denial state, not a physical wall. It affects visibility and bullet-path checks without entering wall pathfinding.
 - Client presentation thins the smoke bank over cells the local crew can see into, and hides occupants of smoked cells that remain unseen so gear cannot poke through the opaque bank.
 

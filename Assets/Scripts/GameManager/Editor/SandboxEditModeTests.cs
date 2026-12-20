@@ -17,6 +17,7 @@ public class SandboxEditModeTests
     {
         MapCatalog.SetActive(SandboxSession.BuildMatchOptions().mapId);
         SandboxSession.FogOfWar = false;
+        SandboxSession.ResetWalls();
         SandboxSession.ResetAllCrews();
     }
 
@@ -25,6 +26,7 @@ public class SandboxEditModeTests
     {
         SandboxSession.FogOfWar = false;
         SandboxSession.End();
+        SandboxSession.ResetWalls();
         SandboxSession.ResetAllCrews();
         BotFrozenUnits.ClearAll();
     }
@@ -34,6 +36,40 @@ public class SandboxEditModeTests
         UnitDatabase catalog = AssetDatabase.LoadAssetAtPath<UnitDatabase>(CatalogPath);
         Assert.That(catalog?.units, Is.Not.Null, $"Could not load {CatalogPath}.");
         return catalog.units;
+    }
+
+    [Test]
+    public void RamCharge_PutsTheSoldierIntoAnOtherwiseEmptyAreaLockLane()
+    {
+        SandboxLauncher.SetUpCombo();
+        var catalog = LoadCatalog();
+        SandboxCrew allies = SandboxSession.Crew(HostTeam);
+        SandboxCrew enemies = SandboxSession.Crew(OpponentTeam);
+        Assert.That(allies.Count, Is.EqualTo(2));
+        Assert.That(enemies.Count, Is.EqualTo(1));
+        UnitData ram = catalog[allies.unitIndices[0]];
+        Assert.That(ram.name, Is.EqualTo("Ramrod"));
+        Assert.That(catalog[allies.unitIndices[1]].name, Is.EqualTo("Sniper"));
+        Assert.That(catalog[enemies.unitIndices[0]].maxHealth, Is.LessThanOrEqualTo(AreaLock.AbilityDamage));
+
+        Vector2Int start = allies.cells[0];
+        Vector2Int sniper = allies.cells[1];
+        Vector2Int target = enemies.cells[0];
+        Vector2Int direction = Vector2Int.right;
+        Vector2Int end = GridSystem.GetDirectionalDestination(
+            start, direction, ram.abilityFixedDistance, GameLoop.wallLayout
+        );
+        Assert.That(DashRush.GetSweptCells(start, end, direction), Does.Contain(target));
+        Assert.That(target.y, Is.Not.EqualTo(sniper.y));
+        HashSet<Vector2Int> occupied = new(allies.cells);
+        Assert.That(AbilityKnockback.TryGetLandingCell(target, direction, occupied, out var landing));
+        Assert.That(landing.y, Is.EqualTo(sniper.y));
+        Assert.That(landing.x, Is.GreaterThan(sniper.x));
+        Assert.That(GridSystem.HasGridLineOfSight(sniper, landing));
+
+        occupied.Add(landing);
+        Assert.That(AbilityKnockback.TryGetLandingCell(target, direction, occupied, out var blocked));
+        Assert.That(blocked.y, Is.Not.EqualTo(sniper.y));
     }
 
     [Test]
@@ -207,6 +243,128 @@ public class SandboxEditModeTests
             Is.True,
             "A unit may be dropped back on the square it already holds."
         );
+    }
+
+    [Test]
+    public void TryToggleWall_RaisesCoverOnOpenGroundAndClearsItAgain()
+    {
+        Vector2Int open = new(1, 3);
+        Assert.That(SandboxSession.Walls, Has.No.Member(open));
+        Assert.That(SandboxSession.WallsMatchMap, Is.True);
+
+        Assert.That(SandboxSession.TryToggleWall(open), Is.True);
+        Assert.That(SandboxSession.Walls, Does.Contain(open));
+        Assert.That(SandboxSession.WallsMatchMap, Is.False);
+
+        Assert.That(SandboxSession.TryToggleWall(open), Is.True);
+        Assert.That(SandboxSession.Walls, Has.No.Member(open));
+        Assert.That(SandboxSession.WallsMatchMap, Is.True);
+
+        Vector2Int mapWall = new(5, 1);
+        Assert.That(SandboxSession.BoardMap.Walls, Does.Contain(mapWall));
+        Assert.That(SandboxSession.TryToggleWall(mapWall), Is.True, "The map's own cover can be cleared.");
+        Assert.That(SandboxSession.Walls, Has.No.Member(mapWall));
+        Assert.That(
+            SandboxSession.BoardMap.Walls,
+            Does.Contain(mapWall),
+            "Editing the setup must never touch the canonical map."
+        );
+    }
+
+    [Test]
+    public void TryToggleWall_RefusesAUnitsSquareAndOffTheBoard()
+    {
+        Vector2Int host = SandboxSession.Crew(HostTeam).cells[0];
+        Vector2Int enemy = SandboxSession.Crew(OpponentTeam).cells[0];
+
+        Assert.That(SandboxSession.TryToggleWall(host), Is.False);
+        Assert.That(SandboxSession.TryToggleWall(enemy), Is.False);
+        Assert.That(SandboxSession.TryToggleWall(new Vector2Int(-1, 0)), Is.False);
+        Assert.That(
+            SandboxSession.TryToggleWall(new Vector2Int(GridSystem.ColumnCount, 0)),
+            Is.False
+        );
+        Assert.That(SandboxSession.WallsMatchMap, Is.True);
+    }
+
+    [Test]
+    public void PlacedWall_KeepsUnitsOffItsSquare()
+    {
+        Vector2Int open = new(1, 3);
+        Assert.That(SandboxSession.TryToggleWall(open), Is.True);
+
+        Assert.That(SandboxSession.IsCellPlaceable(open), Is.False);
+        Assert.That(SandboxSession.TryMoveUnit(HostTeam, 0, open), Is.False);
+
+        Vector2Int cleared = new(5, 1);
+        Assert.That(SandboxSession.TryToggleWall(cleared), Is.True);
+        Assert.That(SandboxSession.TryMoveUnit(HostTeam, 0, cleared), Is.True);
+        Assert.That(
+            SandboxSession.TryToggleWall(cleared),
+            Is.False,
+            "Cover cannot be raised back under the unit now standing there."
+        );
+
+        for (int added = 1; added < SandboxSession.MaxUnitsPerTeam; added++)
+            SandboxSession.TryAddUnit(HostTeam, 0);
+        Assert.That(SandboxSession.Crew(HostTeam).cells, Has.No.Member(open));
+    }
+
+    [Test]
+    public void ResetWalls_PutsBackExactlyTheMapsCover()
+    {
+        SandboxSession.TryToggleWall(new Vector2Int(1, 3));
+        SandboxSession.TryToggleWall(new Vector2Int(5, 1));
+
+        SandboxSession.ResetWalls();
+
+        Assert.That(SandboxSession.WallsMatchMap, Is.True);
+        Assert.That(SandboxSession.Walls, Is.EquivalentTo(SandboxSession.BoardMap.Walls));
+    }
+
+    [Test]
+    public void StoredWalls_RoundTripAndOlderSetupsKeepTheMapsCover()
+    {
+        SandboxSession.TryToggleWall(new Vector2Int(1, 3));
+        SandboxSession.TryToggleWall(new Vector2Int(5, 1));
+        List<Vector2Int> edited = new(SandboxSession.Walls);
+        string stored = SandboxLauncher.EncodeWalls(SandboxSession.Walls);
+
+        SandboxSession.ResetWalls();
+        SandboxLauncher.ApplyStoredWalls(stored);
+        Assert.That(SandboxSession.Walls, Is.EquivalentTo(edited));
+
+        SandboxLauncher.ApplyStoredWalls(null);
+        Assert.That(SandboxSession.WallsMatchMap, Is.True, "A setup saved before walls were stored.");
+
+        SandboxLauncher.ApplyStoredWalls(string.Empty);
+        Assert.That(SandboxSession.Walls, Is.Empty, "Every wall cleared is a setup of its own.");
+
+        SandboxLauncher.ApplyStoredWalls("2:4,junk,9:,-1:0,99:99,3:6");
+        Assert.That(
+            SandboxSession.Walls,
+            Is.EquivalentTo(new[] { new Vector2Int(2, 4), new Vector2Int(3, 6) })
+        );
+    }
+
+    [Test]
+    public void BuildMatchOptions_PlaysOnTheMapTheWallsAreEditedFrom()
+    {
+        Assert.That(SandboxSession.BuildMatchOptions().mapId, Is.EqualTo(SandboxSession.BoardMapId));
+    }
+
+    [Test]
+    public void WallEditMode_IsOffWheneverASessionStartsOrEnds()
+    {
+        SandboxSession.Begin();
+        SandboxSession.BoardEditActive = true;
+        SandboxSession.WallEditActive = true;
+        SandboxSession.End();
+        Assert.That(SandboxSession.WallEditActive, Is.False);
+
+        SandboxSession.WallEditActive = true;
+        SandboxSession.Begin();
+        Assert.That(SandboxSession.WallEditActive, Is.False);
     }
 
     [Test]

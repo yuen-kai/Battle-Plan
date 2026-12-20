@@ -34,13 +34,25 @@ public static class AbilityKnockback
         out Vector2Int destinationCell
     )
     {
+        return TryGetLandingCell(
+            GridSystem.ConvertToGridCoords(GridSystem.GetNearestGridCell(unit)),
+            dashDirection,
+            CollectOccupiedCells(unit),
+            out destinationCell
+        );
+    }
+
+    public static bool TryGetLandingCell(
+        Vector2Int currentCell,
+        Vector2Int dashDirection,
+        ISet<Vector2Int> occupiedCells,
+        out Vector2Int destinationCell
+    )
+    {
         dashDirection = new Vector2Int(
             Mathf.Clamp(dashDirection.x, -1, 1),
             Mathf.Clamp(dashDirection.y, -1, 1)
         );
-        Vector2Int currentCell = GridSystem.ConvertToGridCoords(GridSystem.GetNearestGridCell(unit));
-        HashSet<Vector2Int> occupiedCells = CollectOccupiedCells(unit);
-
         Vector2Int perpendicularA = new(-dashDirection.y, dashDirection.x);
         Vector2Int perpendicularB = -perpendicularA;
 

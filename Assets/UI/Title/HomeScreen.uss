@@ -392,6 +392,7 @@
 }
 
 .home-crew-slots {
+    flex-shrink: 0;
     flex-direction: row;
     margin-top: var(--toy-space-md);
 }
@@ -416,8 +417,12 @@
     margin-bottom: 4px;
 }
 
+/* 4:3 to match the portrait file; every breakpoint resizes both dimensions. */
 .home-slot__portrait {
-    height: 110px;
+    flex-shrink: 0;
+    align-self: center;
+    width: 144px;
+    height: 108px;
     background-color: var(--toy-warm);
     -unity-background-scale-mode: scale-and-crop;
 }
@@ -1191,7 +1196,20 @@
 }
 
 .handheld .home-slot__portrait {
-    height: 72px;
+    width: 112px;
+    height: 84px;
+}
+
+.handheld .home-crew-panel .modal__header {
+    min-height: var(--toy-target);
+    margin-right: 176px;
+}
+
+.handheld .toybox-ui .home-crew-panel .modal-close {
+    position: absolute;
+    top: var(--toy-space-modal);
+    right: var(--toy-space-modal);
+    margin-top: 0;
 }
 
 .handheld .home-crew-roster-scroll {

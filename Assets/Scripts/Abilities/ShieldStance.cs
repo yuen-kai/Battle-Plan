@@ -71,7 +71,8 @@ public class ShieldStance : Ability
             );
         }
 
-        shieldAnchor.Value = transform.position;
+        Vector3 raisedCell = GridSystem.GetNearestGridCell(gameObject);
+        shieldAnchor.Value = new Vector3(raisedCell.x, transform.position.y, raisedCell.z);
         shieldDirection.Value = direction;
         shieldActive.Value = true;
         yield return new WaitForSeconds(AbilityDurationSeconds);
@@ -109,7 +110,7 @@ public class ShieldStance : Ability
     public Vector2Int ShieldDirection => shieldDirection.Value;
     public Vector3 ShieldAnchor => shieldAnchor.Value;
 
-    // Works on the live caster or a replay copy. anchor is the caster's world position when the shield went up.
+    // Works on the live caster or a replay copy. anchor is the caster's world position on the cell where the shield went up.
     public static void PoseShield(
         Transform shieldTransform,
         Vector3 loweredLocalPosition,

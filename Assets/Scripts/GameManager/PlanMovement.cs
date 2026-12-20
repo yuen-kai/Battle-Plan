@@ -301,6 +301,10 @@ public partial class PlanMovement : MonoBehaviour
     private void ApplySeededPlans(bool roundPlanning)
     {
         PathsDict seed = seededPlans;
+#if UNITY_EDITOR
+        if (roundPlanning && seed == null)
+            seed = SandboxLauncher.TakeComboOrders();
+#endif
         seededPlans = null;
         if (!roundPlanning || seed == null)
             return;

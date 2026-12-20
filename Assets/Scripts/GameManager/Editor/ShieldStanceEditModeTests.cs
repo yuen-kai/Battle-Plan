@@ -166,6 +166,73 @@ public class ShieldStanceEditModeTests
     }
 
     [Test]
+    public void ExecuteAbility_PinsTheShieldToTheCentreOfTheCellItWasRaisedOn()
+    {
+        SetIsServer(shieldStance, true);
+        Vector3 cellCentre = GameLoop.gridCoordToWorld(new Vector2Int(3, 3));
+        unitObject.transform.position =
+            cellCentre + new Vector3(0.12f * GameLoop.cellSize, 0.5f, -0.08f * GameLoop.cellSize);
+
+        var routine = shieldStance.ExecuteAbility(
+            GameLoop.gridCoordToWorld(new Vector2Int(4, 3)),
+            0f
+        );
+        routine.MoveNext();
+
+        Assert.That(
+            shieldStance.ShieldAnchor,
+            Is.EqualTo(new Vector3(cellCentre.x, unitObject.transform.position.y, cellCentre.z))
+                .Using(Vector3EqualityComparer.Instance),
+            "A caster nudged off centre when the shield goes up must still pin it where the preview showed it."
+        );
+    }
+
+    [Test]
+    public void FixedWorldFacing_PinsAfterTheHitReactionHasPosedTheCastersBody()
+    {
+        System.Type driverType = typeof(HitReaction).Assembly.GetType("HitReactionDriver");
+        Assert.That(driverType, Is.Not.Null, "Missing HitReactionDriver.");
+
+        Assert.That(
+            ExecutionOrderOf(typeof(FixedWorldFacing)),
+            Is.GreaterThan(ExecutionOrderOf(driverType)),
+            "HitReactionDriver poses every mesh child of the caster, the shield included, in LateUpdate. "
+                + "The pin must run after it or a hit drags the raised shield back onto the caster."
+        );
+    }
+
+    [Test]
+    public void RaisedShield_StaysPinnedThroughAHitReactionOnTheCaster()
+    {
+        GiveTheShieldAMesh();
+        unitObject.transform.position = GameLoop.gridCoordToWorld(new Vector2Int(3, 3));
+        shieldChild.localPosition = new Vector3(0f, 0.3f, 1.5f);
+        SetShieldAnchor(unitObject.transform.position);
+        SetShieldDirection(new Vector2Int(1, 0));
+        InvokeApplyShieldState(true);
+        FixedWorldFacing facing = shieldChild.GetComponent<FixedWorldFacing>();
+        Vector3 raisedPosition = shieldChild.position;
+        Quaternion raisedRotation = shieldChild.rotation;
+
+        unitObject.transform.rotation = Quaternion.Euler(0f, 135f, 0f);
+        Component driver = unitObject.AddComponent(
+            typeof(HitReaction).Assembly.GetType("HitReactionDriver")
+        );
+        InvokePrivate(driver, "EnsureBody");
+        InvokePrivate(driver, "ApplyPose", 0.3f, 0.05f, 4f, 7f, 0.05f, 0.09f, 0.03f, 1f);
+        facing.Apply();
+
+        Assert.That(shieldChild.position, Is.EqualTo(raisedPosition).Using(Vector3EqualityComparer.Instance));
+        Assert.That(Quaternion.Angle(shieldChild.rotation, raisedRotation), Is.LessThan(0.01f));
+
+        InvokePrivate(driver, "Restore");
+        facing.Apply();
+
+        Assert.That(shieldChild.position, Is.EqualTo(raisedPosition).Using(Vector3EqualityComparer.Instance));
+        Assert.That(Quaternion.Angle(shieldChild.rotation, raisedRotation), Is.LessThan(0.01f));
+    }
+
+    [Test]
     public void ApplyShieldState_PinsTheRaisedShieldToTheChosenWorldDirection()
     {
         SetShieldDirection(new Vector2Int(0, -1));
@@ -524,6 +591,19 @@ public class ShieldStanceEditModeTests
         );
         Assert.That(field, Is.Not.Null, "Missing private field shieldAnchor.");
         ((NetworkVariable<Vector3>)field.GetValue(shieldStance)).Value = anchor;
+    }
+
+    private static int ExecutionOrderOf(System.Type type) =>
+        type.GetCustomAttribute<DefaultExecutionOrder>()?.order ?? 0;
+
+    private static void InvokePrivate(Component target, string methodName, params object[] arguments)
+    {
+        MethodInfo method = target.GetType().GetMethod(
+            methodName,
+            BindingFlags.Instance | BindingFlags.NonPublic
+        );
+        Assert.That(method, Is.Not.Null, $"Missing private method {target.GetType().Name}.{methodName}.");
+        method.Invoke(target, arguments);
     }
 
     private static FieldInfo GetShieldDirectionField()

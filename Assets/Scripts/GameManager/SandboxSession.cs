@@ -23,12 +23,16 @@ public static class SandboxSession
 
     public const float PlanningSeconds = 3600f;
 
+    public const MapId BoardMapId = MapId.ConcourseCompact;
+
     private const int HostRow = 2;
     private const int OpponentRow = 5;
 
     private static readonly int[] PreferredColumns = { 5, 4, 6, 2, 8 };
 
     private static readonly SandboxCrew[] crews = { new(), new() };
+
+    private static readonly HashSet<Vector2Int> walls = new(BoardMap.Walls);
 
     private static PathsDict pendingEnemyPlan;
     private static PathsDict pendingEnemyDodge;
@@ -42,6 +46,9 @@ public static class SandboxSession
 
     public static bool BoardEditActive { get; set; }
 
+    // Picks board-edit mode's tool: tapping cover in and out instead of dragging units.
+    public static bool WallEditActive { get; set; }
+
     // A unit dragged mid-route would be pulled two ways, and the dodge window needs the pointer for its own drag.
     public static bool IsBoardEditLive =>
         IsActive
@@ -50,6 +57,12 @@ public static class SandboxSession
             GameLoop.currentPhase == GameLoop.Phase.Planning
             || GameLoop.currentPhase == GameLoop.Phase.Idle
         );
+
+    public static MapDefinition BoardMap => MapCatalog.ById(BoardMapId);
+
+    public static IEnumerable<Vector2Int> Walls => walls;
+
+    public static bool WallsMatchMap => walls.SetEquals(BoardMap.Walls);
 
     public static SandboxCrew Crew(int teamIndex)
     {
@@ -61,6 +74,7 @@ public static class SandboxSession
         IsActive = true;
         HostStartRequested = false;
         BoardEditActive = false;
+        WallEditActive = false;
         pendingEnemyPlan = null;
         pendingEnemyDodge = null;
 
@@ -78,6 +92,7 @@ public static class SandboxSession
         IsActive = false;
         HostStartRequested = false;
         BoardEditActive = false;
+        WallEditActive = false;
         pendingEnemyPlan = null;
         pendingEnemyDodge = null;
         BotFrozenUnits.ClearAll();
@@ -157,7 +172,35 @@ public static class SandboxSession
 
     public static bool IsCellPlaceable(Vector2Int cell)
     {
-        return GridSystem.IsCellInBounds(cell) && !GameLoop.wallLayout.Contains(cell);
+        return GridSystem.IsCellInBounds(cell) && !walls.Contains(cell);
+    }
+
+    // A unit's square stays open, or a rebuild would stand it inside cover.
+    public static bool TryToggleWall(Vector2Int cell)
+    {
+        if (walls.Remove(cell))
+            return true;
+        if (!GridSystem.IsCellInBounds(cell) || !IsCellFree(cell))
+            return false;
+
+        walls.Add(cell);
+        return true;
+    }
+
+    public static void ResetWalls()
+    {
+        walls.Clear();
+        walls.UnionWith(BoardMap.Walls);
+    }
+
+    public static void SetWalls(IEnumerable<Vector2Int> cells)
+    {
+        walls.Clear();
+        foreach (Vector2Int cell in cells)
+        {
+            if (GridSystem.IsCellInBounds(cell))
+                walls.Add(cell);
+        }
     }
 
     public static bool IsCellFree(Vector2Int cell, int exceptTeamIndex = -1, int exceptSlot = -1)
@@ -259,7 +302,7 @@ public static class SandboxSession
             gameMode = GameMode.Elimination,
             opponentType = OpponentType.AI,
             fogOfWar = FogOfWar,
-            mapId = MapId.ConcourseCompact,
+            mapId = BoardMapId,
         }.Sanitized();
     }
 

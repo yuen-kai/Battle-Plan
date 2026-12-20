@@ -13,6 +13,10 @@
                 </ui:VisualElement>
 
                 <ui:Button name="sandbox-move" text="Move units" class="button sandbox-button sandbox-button--wide" tooltip="Drag any unit to another square instead of planning" />
+                <ui:VisualElement class="sandbox-row">
+                    <ui:Button name="sandbox-walls" text="Edit walls" class="button sandbox-button sandbox-button--paired" tooltip="Tap a square to raise or clear cover instead of planning" />
+                    <ui:Button name="sandbox-reset-walls" text="Reset walls" class="button sandbox-button" tooltip="Put back the map's own cover" />
+                </ui:VisualElement>
                 <ui:Button name="sandbox-recharge" text="Clear cooldowns" class="button sandbox-button sandbox-button--wide" tooltip="Hand every ability back" />
                 <ui:Button name="sandbox-copy" text="Copy round" class="button sandbox-button sandbox-button--wide" tooltip="Copy this board and its orders to the clipboard" />
 

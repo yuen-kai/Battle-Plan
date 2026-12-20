@@ -1,7 +1,9 @@
 using UnityEngine;
 
-// Lives on the pinned object so it keeps running on peers where the controlling Ability is disabled.
+// Lives on the pinned object so it keeps running on peers where the controlling Ability is disabled. Runs after
+// every other LateUpdate so scripts that pose the parent's children, such as HitReaction, cannot override the pin.
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(10000)]
 public class FixedWorldFacing : MonoBehaviour
 {
     public Vector3 worldForward = Vector3.forward;

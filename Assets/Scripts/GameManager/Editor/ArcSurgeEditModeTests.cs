@@ -9,11 +9,10 @@ using UnityEngine;
 [Category("ArcSurge")]
 public class ArcSurgeEditModeTests
 {
-    private const string WallPrefabPath = "Assets/Prefabs/Map/Wall.prefab";
     private const string BlueTeamTag = "BlueTeam";
     private const string RedTeamLayer = "RedTeam";
     private const float Tolerance = 0.001f;
-    private const float StartingHealth = 100f;
+    private const float StartingHealth = 200f;
 
     private readonly List<GameObject> spawnedObjects = new();
     private GameObject networkManagerHost;
@@ -64,15 +63,10 @@ public class ArcSurgeEditModeTests
     }
 
     [Test]
-    public void Damage_DefaultsToSeventy()
+    public void Damage_IsSniperAbilityDamageInsideAndSeventyInTheOuterRing()
     {
-        GameObject caster = new("ArcSurgeDamageCaster");
-        spawnedObjects.Add(caster);
-        ArcSurge ability = caster.AddComponent<ArcSurge>();
-
-        SerializedProperty damage = new SerializedObject(ability).FindProperty("damage");
-        Assert.That(damage, Is.Not.Null, "Missing serialized 'damage' field.");
-        Assert.That(damage.floatValue, Is.EqualTo(70f).Within(Tolerance));
+        Assert.That(ArcSurge.InnerRingDamage, Is.EqualTo(130f).Within(Tolerance));
+        Assert.That(ArcSurge.OuterRingDamage, Is.EqualTo(70f).Within(Tolerance));
     }
 
     private static readonly Vector3[] SevenDistinctDirections =
@@ -122,41 +116,6 @@ public class ArcSurgeEditModeTests
                 $"Enemy #{index + 1} is the {index + 1}th nearest and must fall outside the cap."
             );
         }
-    }
-
-    [Test]
-    public void ResolveTargets_DoesNotHitAnEnemyBehindAWallButStillHitsAClearOne()
-    {
-        Vector3 casterPosition = new(2000f, 0f, 2000f);
-        ArcSurge arcSurge = CreateCaster(casterPosition);
-
-        Vector3 wallPosition = casterPosition + new Vector3(GameLoop.cellSize, 0f, 0f);
-        Vector3 blockedEnemyPosition = casterPosition + new Vector3(2f * GameLoop.cellSize, 0f, 0f);
-        Vector3 clearEnemyPosition = casterPosition + new Vector3(0f, 0f, 2f * GameLoop.cellSize);
-
-        GameObject wallPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(WallPrefabPath);
-        Assert.That(wallPrefab, Is.Not.Null, $"Could not load {WallPrefabPath}.");
-        GameObject wall = Object.Instantiate(wallPrefab, wallPosition, Quaternion.identity);
-        spawnedObjects.Add(wall);
-        wall.transform.position += Helper.heightOffset(wall.transform);
-
-        GameObject blockedEnemy = CreateEnemyCollider(blockedEnemyPosition);
-        GameObject clearEnemy = CreateEnemyCollider(clearEnemyPosition);
-
-        Physics.SyncTransforms();
-
-        List<GameObject> targets = arcSurge.ResolveTargets(casterPosition, radiusCells: 5f);
-
-        Assert.That(
-            targets.Contains(blockedEnemy),
-            Is.False,
-            "The wall standing between the caster and this enemy must stop the zap from reaching it."
-        );
-        Assert.That(
-            targets,
-            Contains.Item(clearEnemy),
-            "An enemy with a clear line of sight must still be reachable."
-        );
     }
 
     [Test]
@@ -230,13 +189,13 @@ public class ArcSurgeEditModeTests
         GameObject hitTarget = CreateZapTarget("ArcSurgeHitTarget");
         GameObject untouchedTarget = CreateZapTarget("ArcSurgeUntouchedTarget");
 
-        arcSurge.ApplyZap(new List<GameObject> { hitTarget });
+        arcSurge.ApplyZap(new List<GameObject> { hitTarget }, hitTarget.transform.position, 4f);
 
         Health hitHealth = hitTarget.GetComponent<Health>();
         Unit hitUnit = hitTarget.GetComponent<Unit>();
         Assert.That(
             hitHealth.CurrentHealth,
-            Is.EqualTo(StartingHealth - 70f).Within(Tolerance),
+            Is.EqualTo(StartingHealth - ArcSurge.InnerRingDamage).Within(Tolerance),
             "A resolved target must take the ability's damage."
         );
         Assert.That(hitUnit.IsStunned, Is.True, "A resolved target must be stunned.");

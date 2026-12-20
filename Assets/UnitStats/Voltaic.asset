@@ -20,7 +20,7 @@ MonoBehaviour:
   unitSprite: {fileID: 21300000, guid: 767a37d8dbea2492e818cc982103863f, type: 3}
   unavailableForRoster: 0
   abilityName: Overcharge
-  abilityDescription: Zaps all nearby enemies, dealing big damage and a brief stun.
+  abilityDescription: Zaps all nearby enemies through walls, dealing big damage and a brief stun.
   abilitySprite: {fileID: 21300000, guid: 767a37d8dbea2492e818cc982103863f, type: 3}
   moveDist: 3
   moveSpeed: 1
@@ -55,7 +55,7 @@ MonoBehaviour:
   abilitySquareRange: 1
   selectAbilityDirection: 0
   abilityFixedDistance: 0
-  abilityRadius: 3
+  abilityRadius: 4
   selectTime: 4
   responseRange: 3.5
   responseDistLine: 0

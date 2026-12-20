@@ -33,6 +33,33 @@ The original 1-sheet pitch lived in `BattlePlan 1 Sheet Pitch.txt` (deleted from
 git history) and a pitch-level roster summary lives in `Overview.md` at the repo root. **Treat both
 as historical**: several stats there are stale. §4 below has the verified current numbers.
 
+### One-round team plays
+
+A useful test for a team play is whether changing one order changes the outcome in a
+way both players can explain. Try **Battle Plan → Plays → Ram Charge + Area Lock**
+in Unity. The first two orders are editable. Coordinates below start at the bottom left.
+
+- **Set the trap.** Ramrod charges east from (2,3) through the Soldier at (4,3).
+  The arrow points to (4,4). Sniper aims east along row 4 from (0,4). Hold the Soldier
+  still and lock in. The shove should put 120 HP into a 130-damage beam.
+- **Remove the setup.** Leave Ramrod still. The same beam watches an empty lane.
+- **Break the trap.** Move the Soldier south before contact or use a second defender
+  to smoke the beam between Sniper and the predicted landing. Compare which defense
+  keeps the hill. A moving target may still get clipped by the charge.
+- **Change the payoff.** Replace Sniper with Soldier and lob a grenade onto (4,5).
+  A stationary enemy at (4,3) starts two cells outside the blast center. A shove to
+  (4,4) puts it one cell away. The throw alerts the defender, who can dive.
+
+Arrows assume visible units hold their cells. The server checks occupancy again at
+impact. An occupied landing can reverse the shove. Walls, smoke and shields can
+separate a successful shove from a successful finish.
+
+For a first playtest, give each player one attempt in each role, then swap. Ask
+the attacker to predict the landing before locking in and the defender to name a
+counter after watching. Track whether either player recreates the play in a fresh
+match without the preset. If the preset works but live attempts are rare, check
+how often a charge and a firing lane are available together before tuning damage.
+
 ## 2. Core Gameplay Loop (as implemented)
 
 The authoritative flow is `GameLoop.GameLoopTemp()` in `Assets/Scripts/GameManager/GameLoop.cs`,
@@ -276,6 +303,11 @@ invoked by the planning-phase move-or-ability pipeline in `GameLoop` — see §2
   block target acquisition, Area Lock detection, and fog sightlines without blocking movement.
   Projectiles already in flight are **not** stopped: a bullet or grenade flies through smoke and
   damages normally, so smoke denies the shot at the moment it is taken, not mid-air.
+- `ArcSurge` (Voltaic): self-cast discharge after a 0.5s interruptible charge. Hits every enemy
+  whose centre is within `abilityRadius` 4 cells (circular), ignoring walls; an enemy shield
+  between caster and target still blocks the arc. Targets within 3 cells take **130** (the same as
+  Sniper's Area Lock); the outer one-cell ring (`outerRingCells` 1) takes **70**. All hit targets get
+  the full 1.5s stun. The damage values are `ArcSurge.InnerRingDamage` / `OuterRingDamage`.
 
 ## 5. Script Architecture Map
 
@@ -309,7 +341,7 @@ Everything lives in `Assets/Scripts` with **no namespaces** (project convention 
 | Script | Responsibility |
 |---|---|
 | `BaseAbility.cs` | `abstract class Ability : NetworkBehaviour` with `ExecuteAbility(square, radius)` coroutine. |
-| `Grenade`, `ShieldRush`, `ShieldStance`, `Pogo`, `AreaLock`, `Smoke`, `ArcSurge`, `Blast`, `BunkerBuster`, `DashRush`, `PresidentialRecall`, `ShatterLeap`, `SuppressingFire`, `TripleVolley` | Implementations (see §4). A raised `ShieldStance` shield is pinned in world space where it went up. Live; invoked by `GameLoop.RunAbility` when a unit's plan is flagged as an ability (§2). |
+| `Grenade`, `ShieldRush`, `ShieldStance`, `Pogo`, `AreaLock`, `Smoke`, `ArcSurge`, `Blast`, `BunkerBuster`, `DashRush`, `PresidentialRecall`, `ShatterLeap`, `SuppressingFire`, `TripleVolley` | Implementations (see §4). A raised `ShieldStance` shield is pinned in world space on the cell where it went up; its `FixedWorldFacing` runs after every other LateUpdate so hit reactions on the caster cannot drag it. Live; invoked by `GameLoop.RunAbility` when a unit's plan is flagged as an ability (§2). |
 
 ### Multiplayer/
 | Script | Responsibility |

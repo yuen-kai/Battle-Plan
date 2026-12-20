@@ -264,7 +264,7 @@ public class CharacterCarousel : MonoBehaviour
         float top = float.MinValue;
         foreach (Renderer renderer in slot.GetComponentsInChildren<Renderer>(false))
         {
-            if (renderer.enabled)
+            if (renderer.enabled && renderer is not ParticleSystemRenderer)
                 top = Mathf.Max(top, renderer.bounds.max.y);
         }
         return top > float.MinValue ? top - slot.position.y : 0f;

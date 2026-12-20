@@ -245,7 +245,7 @@ public class HomeCrewStage : MonoBehaviour
         bool found = false;
         foreach (Renderer renderer in holder.GetComponentsInChildren<Renderer>(false))
         {
-            if (!renderer.enabled)
+            if (!renderer.enabled || renderer is ParticleSystemRenderer)
                 continue;
             if (found)
                 bounds.Encapsulate(renderer.bounds);

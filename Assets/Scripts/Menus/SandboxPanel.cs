@@ -16,6 +16,8 @@ public sealed class SandboxPanel
     private readonly VisualElement body;
     private readonly Button collapseButton;
     private readonly Button moveButton;
+    private readonly Button wallsButton;
+    private readonly Button resetWallsButton;
     private readonly Label ownCount;
     private readonly Label enemyCount;
     private readonly Toggle fog;
@@ -44,6 +46,8 @@ public sealed class SandboxPanel
         body = layer.Q<VisualElement>("sandbox-body");
         collapseButton = layer.Q<Button>("sandbox-collapse");
         moveButton = layer.Q<Button>("sandbox-move");
+        wallsButton = layer.Q<Button>("sandbox-walls");
+        resetWallsButton = layer.Q<Button>("sandbox-reset-walls");
         ownCount = layer.Q<Label>("sandbox-own-count");
         enemyCount = layer.Q<Label>("sandbox-enemy-count");
         fog = layer.Q<Toggle>("sandbox-fog");
@@ -60,7 +64,9 @@ public sealed class SandboxPanel
         pickerTitle = layer.Q<Label>("sandbox-picker-title");
 
         collapseButton.clicked += ToggleCollapsed;
-        moveButton.clicked += ToggleBoardEdit;
+        moveButton.clicked += () => ToggleBoardEdit(false);
+        wallsButton.clicked += () => ToggleBoardEdit(true);
+        resetWallsButton.clicked += ResetWalls;
         layer.Q<Button>("sandbox-reset").clicked += () => Rebuild();
         layer.Q<Button>("sandbox-clear").clicked += ClearCrews;
         layer.Q<Button>("sandbox-recharge").clicked += () =>
@@ -195,12 +201,19 @@ public sealed class SandboxPanel
         ownImmortal.SetValueWithoutNotify(own.immortal);
         enemyImmortal.SetValueWithoutNotify(enemy.immortal);
 
-        bool editing = SandboxSession.BoardEditActive;
+        bool editingWalls = SandboxSession.BoardEditActive && SandboxSession.WallEditActive;
+        bool movingUnits = SandboxSession.BoardEditActive && !SandboxSession.WallEditActive;
         bool fogging = SandboxSession.FogOfWar;
-        moveButton.EnableInClassList("sandbox-button--armed", editing);
-        moveButton.text = editing ? "Moving units" : "Move units";
-        hint.text = editing
+        moveButton.EnableInClassList("sandbox-button--armed", movingUnits);
+        moveButton.text = movingUnits ? "Moving units" : "Move units";
+        wallsButton.EnableInClassList("sandbox-button--armed", editingWalls);
+        wallsButton.text = editingWalls ? "Editing walls" : "Edit walls";
+        resetWallsButton.SetEnabled(!SandboxSession.WallsMatchMap);
+        hint.text = movingUnits
             ? "Drag any unit to an empty square, between rounds. Turn this off to give orders again."
+            : editingWalls
+                ? "Tap an empty square to raise cover there, or tap cover to clear it, between "
+                    + "rounds. Turn this off to give orders again."
             : fogging
                 ? "Fog hides each crew from the other, so a unit you cannot see is a unit you "
                     + "cannot order. Turn fog off to plan the far side."
@@ -298,7 +311,8 @@ public sealed class SandboxPanel
         SandboxCrew own = SandboxSession.Crew(OwnTeamIndex);
         SandboxCrew enemy = SandboxSession.Crew(EnemyTeamIndex);
         return $"{own.Count}:{own.immortal}:{enemy.Count}:{enemy.immortal}:"
-            + $"{SandboxSession.FogOfWar}:{SandboxSession.BoardEditActive}:{GameLoop.currentPhase}";
+            + $"{SandboxSession.FogOfWar}:{SandboxSession.BoardEditActive}:{SandboxSession.WallEditActive}:"
+            + $"{SandboxSession.WallsMatchMap}:{GameLoop.currentPhase}";
     }
 
     private void RemoveUnit(int teamIndex, int slot)
@@ -317,6 +331,12 @@ public sealed class SandboxPanel
     private void ClearCrews()
     {
         SandboxSession.ResetAllCrews();
+        Rebuild();
+    }
+
+    private void ResetWalls()
+    {
+        SandboxSession.ResetWalls();
         Rebuild();
     }
 
@@ -351,9 +371,11 @@ public sealed class SandboxPanel
         GameHUDController.Instance?.SetTargetFeedback("Round copied to the clipboard.", false);
     }
 
-    private void ToggleBoardEdit()
+    private void ToggleBoardEdit(bool walls)
     {
-        SandboxSession.BoardEditActive = !SandboxSession.BoardEditActive;
+        bool armed = SandboxSession.BoardEditActive && SandboxSession.WallEditActive == walls;
+        SandboxSession.BoardEditActive = !armed;
+        SandboxSession.WallEditActive = walls;
         appliedSignature = null;
     }
 

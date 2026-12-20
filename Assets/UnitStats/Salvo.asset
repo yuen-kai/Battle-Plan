@@ -52,9 +52,9 @@ MonoBehaviour:
   maxHealth: 130
   abilityCardSprite: {fileID: 21300000, guid: ed534ec8c9b294cae9f3b689ea894409, type: 3}
   selectAbilitySquare: 1
-  abilitySquareRange: 1
-  selectAbilityDirection: 1
-  abilityFixedDistance: 1
+  abilitySquareRange: 99
+  selectAbilityDirection: 0
+  abilityFixedDistance: 0
   abilityRadius: 0
   selectTime: 4
   responseRange: 2

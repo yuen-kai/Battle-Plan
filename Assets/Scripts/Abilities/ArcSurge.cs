@@ -9,16 +9,20 @@ public class ArcSurge : Ability
 
     public const float StunSeconds = 1.5f;
 
+    public const float InnerRingDamage = 130f;
+
+    public const float OuterRingDamage = 70f;
+
     [SerializeField]
-    private float damage = 70f;
+    private float outerRingCells = 1f;
+
+    private const float RadiusToleranceCells = 0.01f;
 
     private const float ChargeSeconds = .5f;
 
     private const float RecoverySeconds = 1f;
 
-    public override AbilityLineOfFire LineOfFire => AbilityLineOfFire.Required;
-
-    public override IEnumerator ExecuteAbility(Vector3 abilitySquare, float AreaRadius = 3f)
+    public override IEnumerator ExecuteAbility(Vector3 abilitySquare, float AreaRadius = 4f)
     {
         if (!IsServer)
             yield break;
@@ -35,12 +39,9 @@ public class ArcSurge : Ability
 
         yield return new WaitForSeconds(ChargeSeconds);
 
-        List<GameObject> targets = ResolveTargets(
-            transform.position,
-            AreaRadius,
-            out List<BlockedStrike> blocked
-        );
-        ApplyZap(targets);
+        Vector3 center = transform.position;
+        List<GameObject> targets = ResolveTargets(center, AreaRadius, out List<BlockedStrike> blocked);
+        ApplyZap(targets, center, AreaRadius);
         foreach (BlockedStrike strike in blocked)
             GameLoop.Instance?.ReportShieldBlockedDamage(strike.ShieldOwner, strike.Point);
 
@@ -104,11 +105,7 @@ public class ArcSurge : Ability
             if (!resolvedUnits.Add(target))
                 continue;
 
-            float radiusWithTolerance = radius + GameLoop.cellSize * 0.01f;
-            if (
-                HorizontalDistanceSquared(center, target.transform.position)
-                > radiusWithTolerance * radiusWithTolerance
-            )
+            if (!IsWithinCells(center, target.transform.position, radiusCells))
                 continue;
 
             Vector3 targetPoint = candidate.bounds.center;
@@ -118,14 +115,14 @@ public class ArcSurge : Ability
                 Physics.Raycast(
                     center,
                     directionToCandidate,
-                    out RaycastHit blocker,
+                    out RaycastHit shieldHit,
                     distanceToCandidate,
-                    LayerMask.GetMask("Walls") | ShieldRush.GetEnemyShieldMask(gameObject)
+                    ShieldRush.GetEnemyShieldMask(gameObject)
                 )
             )
             {
-                if (ShieldRush.TryGetShieldOwner(blocker.collider, out GameObject shieldOwner))
-                    blocked.Add(new BlockedStrike(blocker.point, shieldOwner));
+                if (ShieldRush.TryGetShieldOwner(shieldHit.collider, out GameObject shieldOwner))
+                    blocked.Add(new BlockedStrike(shieldHit.point, shieldOwner));
                 continue;
             }
 
@@ -144,6 +141,20 @@ public class ArcSurge : Ability
         return reachable;
     }
 
+    public float DamageAt(Vector3 center, Vector3 targetPosition, float radiusCells)
+    {
+        float fullDamageCells = Mathf.Max(0f, radiusCells - outerRingCells);
+        return IsWithinCells(center, targetPosition, fullDamageCells)
+            ? InnerRingDamage
+            : OuterRingDamage;
+    }
+
+    private static bool IsWithinCells(Vector3 center, Vector3 position, float radiusCells)
+    {
+        float radius = (radiusCells + RadiusToleranceCells) * GameLoop.cellSize;
+        return HorizontalDistanceSquared(center, position) <= radius * radius;
+    }
+
     private static float HorizontalDistanceSquared(Vector3 from, Vector3 to)
     {
         float x = to.x - from.x;
@@ -151,7 +162,7 @@ public class ArcSurge : Ability
         return x * x + z * z;
     }
 
-    public void ApplyZap(List<GameObject> targets)
+    public void ApplyZap(List<GameObject> targets, Vector3 center, float radiusCells)
     {
         if (targets == null)
             return;
@@ -161,7 +172,8 @@ public class ArcSurge : Ability
             if (target == null)
                 continue;
 
-            target.GetComponent<Health>()?.TakeDamage(damage);
+            float zapDamage = DamageAt(center, target.transform.position, radiusCells);
+            target.GetComponent<Health>()?.TakeDamage(zapDamage);
             target.GetComponent<Unit>()?.ApplyStun(StunSeconds);
         }
     }

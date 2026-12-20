@@ -28,7 +28,10 @@ public static class SandboxRoundSummary
         for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
             AppendTeam(text, teamIndex);
 
-        AppendCells(text, "cover destroyed", DestroyedCoverCells(options));
+        HashSet<Vector2Int> mapWalls = MapCatalog.ById(options.mapId).Walls;
+        AppendCells(text, "walls placed", SandboxSession.Walls.Except(mapWalls));
+        AppendCells(text, "walls removed", mapWalls.Except(SandboxSession.Walls));
+        AppendCells(text, "cover destroyed", SandboxSession.Walls.Except(GameLoop.wallLayout));
         AppendCells(text, "smoke", loop?.ActiveSmokeCells);
         return text.ToString();
     }
@@ -131,12 +134,6 @@ public static class SandboxRoundSummary
                 + $"anchor={FormatCell(target)}";
         }
         return $"order: ability \"{abilityName}\" target={FormatCell(target)}";
-    }
-
-    private static IEnumerable<Vector2Int> DestroyedCoverCells(MatchOptions options)
-    {
-        HashSet<Vector2Int> pristine = MapCatalog.ById(options.mapId).Walls;
-        return pristine.Except(GameLoop.wallLayout);
     }
 
     private static void AppendCells(StringBuilder text, string label, IEnumerable<Vector2Int> cells)

@@ -938,7 +938,10 @@ public class ReplayViewer : MonoBehaviour
         {
             (float raisedAt, _) = StatusRun(round, unitIndex, frame, ReplayStatus.ShieldUp);
             if (round.TrySample(unitIndex, raisedAt, out Vector3 raisedFrom, out _, out _))
-                shieldAnchor = raisedFrom;
+            {
+                Vector3 raisedCell = GridSystem.GetNearestGridCell(raisedFrom);
+                shieldAnchor = new Vector3(raisedCell.x, raisedFrom.y, raisedCell.z);
+            }
         }
         ShieldStance.PoseShield(
             standIn.shield,

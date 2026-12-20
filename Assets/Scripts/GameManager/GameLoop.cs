@@ -489,8 +489,8 @@ public class GameLoop : NetworkBehaviour
     private SmokeScreenVisual clientSmokeVisual;
     private Coroutine clientSmokeVisionCoroutine;
 
-    // Match-scoped clone of the active map so a destroyed wall never mutates the canonical MapCatalog
-    // entry. Built independently per peer, since MapCatalog.Active is per-peer.
+    // Match-scoped clone of the active map carrying destroyed walls and the sandbox's edited walls, so neither
+    // mutates the canonical MapCatalog entry. Built independently per peer, since MapCatalog.Active is per-peer.
     private MapDefinition wallDestructionMap;
 
     // Rescanned from CoverVariant components every match: CleanupAllNetworkObjects destroys walls between rematches.
@@ -1401,6 +1401,7 @@ public class GameLoop : NetworkBehaviour
     void StartGame()
     {
         unitSpawnTransforms.Clear();
+        ApplySandboxWalls();
         foreach (var pos in wallLayout)
         {
             Vector3 worldPos = gridCoordToWorld(pos);
@@ -5822,6 +5823,16 @@ public class GameLoop : NetworkBehaviour
             if (networkObject != null)
                 Destroy(networkObject.gameObject);
         }
+    }
+
+    private void ApplySandboxWalls()
+    {
+        if (!SandboxSession.IsActive)
+            return;
+
+        wallDestructionMap = MapCatalog.Active.WithWalls(SandboxSession.Walls);
+        MapCatalog.SetActive(wallDestructionMap);
+        serverFogDirty = true;
     }
 
     // The setup follows the unit, so a rebuild puts it back on the cell it was dropped on.

@@ -61,7 +61,7 @@ static class HitBody
             return false;
         if (child.GetComponent<ParticleSystem>() != null || child.GetComponent<LineRenderer>() != null)
             return false;
-        if (child.gameObject.tag == "TeamIndicatorProp")
+        if (child.gameObject.tag == "TeamIndicatorProp" || child.name == ShieldBlockPulse.ShieldChildName)
             return false;
 
         string childName = child.name.ToLowerInvariant();

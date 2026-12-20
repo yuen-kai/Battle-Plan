@@ -929,6 +929,7 @@ public sealed class BotPlayer
             .Where(cell =>
                 GridDistance(start, cell) <= data.abilitySquareRange
                 && (data.responseDistLine || !GameLoop.wallLayout.Contains(cell))
+                && (ability is not SuppressingFire || IsWithin(start, cell, data.bulletRange))
             )
             .ToList();
         if (aims.Count == 0)

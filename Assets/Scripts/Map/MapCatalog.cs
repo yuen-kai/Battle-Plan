@@ -19,10 +19,30 @@ public static class MapCatalog
             ".....#.....",
             "...........",
         },
-        MapDefinition.Cells(new RectInt(4, 2, 3, 4))
+        MapDefinition.Cells(new RectInt(4, 2, 3, 4)),
+        randomPickWeight: 1f
     );
 
-    public static readonly IReadOnlyList<MapDefinition> All = new[] { ConcourseCompact };
+    public static readonly MapDefinition ConcourseSpine = new(
+        MapId.ConcourseSpine,
+        "Concourse Spine",
+        "Split hill · central spine",
+        new[]
+        {
+            "...........",
+            "...#...#...",
+            ".#.#...##..",
+            ".....#.....",
+            ".....#.....",
+            "..##...#.#.",
+            "...#...#...",
+            "...........",
+        },
+        MapDefinition.Cells(new RectInt(4, 2, 3, 4)),
+        randomPickWeight: 4f
+    );
+
+    public static readonly IReadOnlyList<MapDefinition> All = new[] { ConcourseCompact, ConcourseSpine };
 
     public static readonly MapDefinition Fallback = ConcourseCompact;
 
@@ -33,6 +53,22 @@ public static class MapCatalog
     public static bool IsKnown(MapId id) => Find(id) != null;
 
     public static MapDefinition ById(MapId id) => Find(id) ?? Fallback;
+
+    public static MapDefinition PickRandom(System.Random random)
+    {
+        float total = 0f;
+        for (int index = 0; index < All.Count; index++)
+            total += All[index].RandomPickWeight;
+
+        double roll = random.NextDouble() * total;
+        for (int index = 0; index < All.Count; index++)
+        {
+            roll -= All[index].RandomPickWeight;
+            if (roll < 0)
+                return All[index];
+        }
+        return All[All.Count - 1];
+    }
 
     public static void SetActive(MapId id)
     {

@@ -281,19 +281,12 @@ public partial class PlanMovement
             return host;
         }
 
-        if (
-            unit.GetComponent<SuppressingFire>() != null
-            && GridSystem.TryGetAdjacentDirection(
-                GridSystem.ConvertToGridCoords(start),
-                GridSystem.ConvertToGridCoords(square),
-                out Vector2Int barrageDirection
-            )
-        )
+        if (unit.GetComponent<SuppressingFire>() != null)
         {
             SuppressingFire.CreateConePreview(
                 host.transform,
                 unit.transform.position,
-                new Vector3(barrageDirection.x, 0f, barrageDirection.y),
+                SuppressingFire.ResolveBarrageDirection(unit.transform.position, square),
                 color,
                 unitData.bulletRange
             );
@@ -318,7 +311,11 @@ public partial class PlanMovement
             );
             // A wall against the caster resolves travel to the caster's own cell; keep the picked cell instead.
             if (destination != startCoords)
+            {
                 square = GameLoop.gridCoordToWorld(destination);
+                if (unit.TryGetComponent<DashRush>(out _))
+                    ShowShoveArrows(host, unit, startCoords, destination, abilityDirection, color);
+            }
         }
 
         if (unitData.responseDistLine && abilityPathEnd == null)
@@ -359,6 +356,68 @@ public partial class PlanMovement
 
         return host;
     }
+
+    private static void ShowShoveArrows(
+        GameObject host,
+        GameObject caster,
+        Vector2Int start,
+        Vector2Int end,
+        Vector2Int direction,
+        Color color
+    )
+    {
+        GameLoop loop = GameLoop.Instance;
+        if (loop == null || !loop.IsSpawned)
+            return;
+
+        int team = TeamOf(caster);
+        HashSet<Vector2Int> occupied = new();
+        HashSet<Vector2Int> enemies = new();
+        foreach (var obj in loop.NetworkManager.SpawnManager.SpawnedObjectsList)
+        {
+            if (!obj.TryGetComponent<Unit>(out var unit) || !IsPlanningUnitAvailable(obj.gameObject))
+                continue;
+            bool enemy = unit.TeamIndex != team;
+            if (enemy && loop.IsServer && !loop.CanTeamObserveUnit(team, obj.gameObject))
+                continue;
+
+            Vector2Int cell = GridSystem.ConvertToGridCoords(obj.transform.position);
+            occupied.Add(cell);
+            if (enemy)
+                enemies.Add(cell);
+        }
+
+        foreach (Vector2Int cell in DashRush.GetSweptCells(start, end, direction))
+        {
+            if (!enemies.Contains(cell))
+                continue;
+
+            occupied.Remove(cell);
+            if (!AbilityKnockback.TryGetLandingCell(cell, direction, occupied, out var landing))
+            {
+                occupied.Add(cell);
+                continue;
+            }
+            occupied.Add(landing);
+            Vector3 from = GameLoop.gridCoordToWorld(cell) + Vector3.up * AbilityIndicatorHeight;
+            Vector3 tip = GameLoop.gridCoordToWorld(landing) + Vector3.up * AbilityIndicatorHeight;
+            Vector3 forward = (tip - from).normalized * cellSize;
+            Vector3 wing = Vector3.Cross(Vector3.up, forward) * 0.18f;
+            Vector3 neck = tip - forward * 0.24f;
+            GameObject arrow = new("ShovePreview");
+            arrow.transform.SetParent(host.transform, false);
+            LineRenderer line = arrow.AddComponent<LineRenderer>();
+            line.sharedMaterial = ShoveMaterial;
+            line.startColor = line.endColor = color;
+            line.startWidth = line.endWidth = cellSize * 0.08f;
+            line.positionCount = 5;
+            line.SetPositions(new[] { from + forward * 0.25f, tip, neck + wing, tip, neck - wing });
+        }
+    }
+
+    private static Material shoveMaterial;
+    private static Material ShoveMaterial =>
+        shoveMaterial != null ? shoveMaterial : shoveMaterial = new Material(Shader.Find("Sprites/Default"));
 
     static Vector3? ShowAbilityPathPreview(
         GameObject host,

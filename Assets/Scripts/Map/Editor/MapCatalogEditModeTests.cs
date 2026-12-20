@@ -8,25 +8,42 @@ public class MapCatalogEditModeTests
     private const int MoveDistance = 3;
     private const int MaximumRoundsToHill = 4;
 
-    private static MapDefinition Map => MapCatalog.ConcourseCompact;
+    private static IEnumerable<MapId> MapIds => MapCatalog.All.Select(map => map.Id);
+
+    private MapDefinition Map;
 
     [SetUp]
-    public void SetUp() => MapCatalog.SetActive(Map);
+    public void SetUp() => Use(MapCatalog.Fallback.Id);
 
     [TearDown]
     public void TearDown() => MatchOptions.Reset();
 
-    [Test]
-    public void Catalog_ShipsTheSingleBoardAndResolvesItById()
+    [TestCaseSource(nameof(MapIds))]
+    public void Catalog_ResolvesTheBoardById(MapId id)
     {
-        CollectionAssert.AreEqual(new[] { Map }, MapCatalog.All);
-        Assert.That(MapCatalog.Fallback, Is.SameAs(Map));
-        Assert.That(MapCatalog.IsKnown(MapId.ConcourseCompact), Is.True);
-        Assert.That(MapCatalog.ById(MapId.ConcourseCompact), Is.SameAs(Map));
+        Use(id);
+        Assert.That(MapCatalog.All.Count(map => map.Id == Map.Id), Is.EqualTo(1));
+        Assert.That(MapCatalog.Fallback, Is.SameAs(MapCatalog.ConcourseCompact));
+        Assert.That(MapCatalog.IsKnown(Map.Id), Is.True);
+        Assert.That(MapCatalog.ById(Map.Id), Is.SameAs(Map));
         Assert.That(Map.DisplayName, Is.Not.Null.And.Not.Empty);
         Assert.That(Map.Caption, Is.Not.Null.And.Not.Empty);
         Assert.That(Map.ColumnCount, Is.EqualTo(11));
         Assert.That(Map.RowCount, Is.EqualTo(8));
+    }
+
+    [Test]
+    public void RandomPick_ChoosesConcourseSpineEightyPercentOfTheTime()
+    {
+        System.Random random = new(1234);
+        const int draws = 20000;
+        int spine = 0;
+        for (int draw = 0; draw < draws; draw++)
+        {
+            if (MapCatalog.PickRandom(random) == MapCatalog.ConcourseSpine)
+                spine++;
+        }
+        Assert.That(spine / (float)draws, Is.EqualTo(0.8f).Within(0.01f));
     }
 
     [Test]
@@ -49,12 +66,13 @@ public class MapCatalogEditModeTests
         MatchOptions.Reset();
 
         Assert.That(MatchOptions.Current.mapId, Is.EqualTo(MapId.ConcourseCompact));
-        Assert.That(MapCatalog.Active, Is.SameAs(Map));
+        Assert.That(MapCatalog.Active, Is.SameAs(MapCatalog.ConcourseCompact));
     }
 
-    [Test]
-    public void Walls_ArePointSymmetric()
+    [TestCaseSource(nameof(MapIds))]
+    public void Walls_ArePointSymmetric(MapId id)
     {
+        Use(id);
         foreach (Vector2Int wall in Map.Walls)
         {
             Vector2Int rotated = Rotated(wall);
@@ -66,9 +84,10 @@ public class MapCatalogEditModeTests
         }
     }
 
-    [Test]
-    public void Walls_AreInBoundsAndLeaveTheBoardFullyConnected()
+    [TestCaseSource(nameof(MapIds))]
+    public void Walls_AreInBoundsAndLeaveTheBoardFullyConnected(MapId id)
     {
+        Use(id);
         foreach (Vector2Int wall in Map.Walls)
             Assert.That(GridSystem.IsCellInBounds(wall), Is.True, $"Wall {wall} is off the board.");
 
@@ -80,10 +99,11 @@ public class MapCatalogEditModeTests
         );
     }
 
-    [Test]
-    public void Hill_IsTwelveClearSymmetricCells()
+    [TestCaseSource(nameof(MapIds))]
+    public void Hill_IsClearSymmetricCells(MapId id)
     {
-        Assert.That(Map.HillCells.Count, Is.EqualTo(12));
+        Use(id);
+        Assert.That(Map.HillCells.Count, Is.GreaterThan(0));
         foreach (Vector2Int cell in Map.HillCells)
         {
             Assert.That(GridSystem.IsCellInBounds(cell), Is.True, $"Hill cell {cell} is off the board.");
@@ -96,9 +116,10 @@ public class MapCatalogEditModeTests
         }
     }
 
-    [Test]
-    public void ProductionSpawns_AreDistinctOpenAndOffTheHill()
+    [TestCaseSource(nameof(MapIds))]
+    public void ProductionSpawns_AreDistinctOpenAndOffTheHill(MapId id)
     {
+        Use(id);
         for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
         {
             Vector2Int[] spawns = Spawns(teamIndex);
@@ -113,9 +134,10 @@ public class MapCatalogEditModeTests
         }
     }
 
-    [Test]
-    public void ProductionSpawns_LineTheBackRanksAndMirrorBetweenTeams()
+    [TestCaseSource(nameof(MapIds))]
+    public void ProductionSpawns_LineTheBackRanksAndMirrorBetweenTeams(MapId id)
     {
+        Use(id);
         Vector2Int[] host = Spawns(GameLoop.HostTeamIndex);
         Vector2Int[] opponent = Spawns(GameLoop.OpponentTeamIndex);
 
@@ -134,9 +156,10 @@ public class MapCatalogEditModeTests
         }
     }
 
-    [Test]
-    public void EverySpawn_ReachesTheHillWithinFourRounds()
+    [TestCaseSource(nameof(MapIds))]
+    public void EverySpawn_ReachesTheHillWithinFourRounds(MapId id)
     {
+        Use(id);
         List<int> hostRounds = RoundsToHill(GameLoop.HostTeamIndex);
         List<int> opponentRounds = RoundsToHill(GameLoop.OpponentTeamIndex);
 
@@ -155,13 +178,19 @@ public class MapCatalogEditModeTests
         }
     }
 
-    private static Vector2Int Rotated(Vector2Int cell) =>
+    private void Use(MapId id)
+    {
+        Map = MapCatalog.ById(id);
+        MapCatalog.SetActive(Map);
+    }
+
+    private Vector2Int Rotated(Vector2Int cell) =>
         new(Map.ColumnCount - 1 - cell.x, Map.RowCount - 1 - cell.y);
 
-    private static Vector2Int[] Spawns(int teamIndex) =>
+    private Vector2Int[] Spawns(int teamIndex) =>
         GameLoop.CreateSpawnPositions(false, teamIndex, RosterRules.UnitsPerPlayer);
 
-    private static List<int> RoundsToHill(int teamIndex)
+    private List<int> RoundsToHill(int teamIndex)
     {
         List<int> rounds = new();
         foreach (Vector2Int spawn in Spawns(teamIndex))
@@ -180,7 +209,7 @@ public class MapCatalogEditModeTests
         return rounds;
     }
 
-    private static Vector2Int FirstOpenCell()
+    private Vector2Int FirstOpenCell()
     {
         for (int x = 0; x < Map.ColumnCount; x++)
         {

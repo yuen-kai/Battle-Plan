@@ -4,6 +4,7 @@ using UnityEngine;
 public enum MapId : byte
 {
     ConcourseCompact = 0,
+    ConcourseSpine = 1,
 }
 
 public sealed class MapDefinition
@@ -18,6 +19,7 @@ public sealed class MapDefinition
     public readonly HashSet<Vector2Int> HillCells;
     public readonly int ColumnCount;
     public readonly int RowCount;
+    public readonly float RandomPickWeight;
 
     // Columns the host crew spreads across on its back rank, opponent mirrored. Null uses the widest inset band.
     public readonly Vector2Int? HostDeploymentColumns;
@@ -29,7 +31,8 @@ public sealed class MapDefinition
         string caption,
         string[] layout,
         HashSet<Vector2Int> hillCells,
-        Vector2Int? hostDeploymentColumns = null
+        Vector2Int? hostDeploymentColumns = null,
+        float randomPickWeight = 1f
     )
     {
         Id = id;
@@ -37,7 +40,9 @@ public sealed class MapDefinition
         Caption = caption;
         Walls = ParseLayout(layout, out ColumnCount, out RowCount);
         HillCells = hillCells;
+        HillCells.ExceptWith(Walls);
         HostDeploymentColumns = hostDeploymentColumns;
+        RandomPickWeight = randomPickWeight;
     }
 
     private MapDefinition(
@@ -48,7 +53,8 @@ public sealed class MapDefinition
         HashSet<Vector2Int> hillCells,
         Vector2Int? hostDeploymentColumns,
         int columnCount,
-        int rowCount
+        int rowCount,
+        float randomPickWeight = 1f
     )
     {
         Id = id;
@@ -59,6 +65,7 @@ public sealed class MapDefinition
         HostDeploymentColumns = hostDeploymentColumns;
         ColumnCount = columnCount;
         RowCount = rowCount;
+        RandomPickWeight = randomPickWeight;
     }
 
     public static RectInt ScratchGrid => new(0, 0, ScratchColumnCount, ScratchRowCount);
@@ -95,7 +102,8 @@ public sealed class MapDefinition
             HillCells,
             HostDeploymentColumns,
             ColumnCount,
-            RowCount
+            RowCount,
+            RandomPickWeight
         );
     }
 

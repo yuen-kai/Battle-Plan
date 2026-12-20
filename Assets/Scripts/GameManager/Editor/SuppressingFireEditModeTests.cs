@@ -121,22 +121,80 @@ public class SuppressingFireEditModeTests
     }
 
     [Test]
-    public void SalvoUnitData_IsConfiguredAsADirectionalAbility()
+    public void SalvoTargetsAnywhereOnTheBoardLikeBreach()
     {
         UnitData salvo = AssetDatabase.LoadAssetAtPath<UnitData>(SalvoDataPath);
+        UnitData breach = AssetDatabase.LoadAssetAtPath<UnitData>("Assets/UnitStats/Breach.asset");
         Assert.That(salvo, Is.Not.Null, $"Could not load {SalvoDataPath}.");
+        Assert.That(breach, Is.Not.Null);
+
+        Assert.That(salvo.selectAbilitySquare, Is.True);
+        Assert.That(salvo.selectAbilityDirection, Is.EqualTo(breach.selectAbilityDirection));
+        Assert.That(salvo.selectAbilityDirection, Is.False);
+        Assert.That(salvo.abilitySquareRange, Is.EqualTo(breach.abilitySquareRange));
+        Assert.That(salvo.responseDistLine, Is.EqualTo(breach.responseDistLine));
+        Assert.That(salvo.CanTargetOwnCell, Is.False, "The caster's own cell names no direction.");
+    }
+
+    [Test]
+    public void AnyOtherSquareOnTheBoardIsAValidBarrageAim()
+    {
+        UnitData salvo = AssetDatabase.LoadAssetAtPath<UnitData>(SalvoDataPath);
+        Assert.That(salvo, Is.Not.Null);
+        Vector2Int start = new(0, 0);
 
         Assert.That(
-            salvo.selectAbilityDirection,
-            Is.True,
-            "Suppressing Fire is aimed down a direction, so the planner must offer a direction pick."
+            PlanMovement.ValidateAbilityTarget(
+                salvo,
+                start,
+                new Vector2Int(GridSystem.ColumnCount - 1, GridSystem.RowCount - 1),
+                isInBounds: true,
+                isWall: false
+            ),
+            Is.EqualTo(AbilityTargetValidationReason.Valid),
+            "The far corner is a legal aim."
         );
         Assert.That(
-            salvo.abilityFixedDistance,
-            Is.GreaterThan(0),
-            "A fixed distance of 0 makes the direction unresolvable and the barrage aborts."
+            PlanMovement.ValidateAbilityTarget(salvo, start, new Vector2Int(3, 1), true, true),
+            Is.EqualTo(AbilityTargetValidationReason.Valid),
+            "A wall cell is only a direction anchor."
         );
-        Assert.That(salvo.selectAbilitySquare, Is.True);
+        Assert.That(
+            PlanMovement.ValidateAbilityTarget(salvo, start, start, true, false),
+            Is.EqualTo(AbilityTargetValidationReason.AimedAtOwnCell)
+        );
+    }
+
+    [Test]
+    public void BarrageDirectionPointsFlatAtTheChosenSquare()
+    {
+        Vector3 origin = new(1f, 0.9f, 1f);
+        Vector3 square = new(4f, 0f, 5f);
+
+        Vector3 direction = SuppressingFire.ResolveBarrageDirection(origin, square);
+        Assert.That(direction.y, Is.Zero);
+        Assert.That(Vector3.Distance(direction, new Vector3(0.6f, 0f, 0.8f)), Is.LessThan(1e-4f));
+        Assert.That(
+            SuppressingFire.ResolveBarrageDirection(origin, new Vector3(1f, 0f, 1f)),
+            Is.EqualTo(Vector3.zero)
+        );
+    }
+
+    [Test]
+    public void TheBarragePrefersAClearLaneWhenTheBotPicksAnAim()
+    {
+        GameObject host = new("SuppressingFireLineOfFireProbe");
+        try
+        {
+            Assert.That(
+                host.AddComponent<SuppressingFire>().LineOfFire,
+                Is.EqualTo(AbilityLineOfFire.Preferred)
+            );
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+        }
     }
 
     [Test]
@@ -264,6 +322,54 @@ public class SuppressingFireEditModeTests
                     preview.GetComponent<LineRenderer>(),
                     Is.Null,
                     "The old responseDistLine laser must not draw for Salvo anymore."
+                );
+            }
+            finally
+            {
+                Object.DestroyImmediate(preview);
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(caster);
+        }
+    }
+
+    [Test]
+    public void PlanningPreview_AimsTheConeAtAFarOffDiagonalSquare()
+    {
+        UnitData salvo = AssetDatabase.LoadAssetAtPath<UnitData>(SalvoDataPath);
+        Assert.That(salvo, Is.Not.Null);
+
+        GameObject caster = Object.Instantiate(salvo.unitModel);
+        Vector3 start = GameLoop.gridCoordToWorld(new Vector2Int(2, 2));
+        caster.transform.position = start + Helper.heightOffset(caster.transform);
+        try
+        {
+            Vector3 square = GameLoop.gridCoordToWorld(new Vector2Int(8, 5));
+            GameObject preview = PlanMovement.BuildAbilityPreview(
+                null,
+                caster,
+                start,
+                square,
+                salvo,
+                rosterSlot: 0,
+                selected: true
+            );
+            try
+            {
+                MeshFilter cone = preview.GetComponentInChildren<MeshFilter>();
+                Assert.That(cone, Is.Not.Null, "A non-adjacent aim still previews as a cone.");
+                Assert.That(preview.GetComponentInChildren<LineRenderer>(), Is.Null);
+
+                Vector3 expected = SuppressingFire.ResolveBarrageDirection(
+                    caster.transform.position,
+                    square
+                );
+                Assert.That(
+                    Vector3.Angle(cone.transform.forward, expected),
+                    Is.LessThan(0.5f),
+                    "The cone must point where the barrage will fire."
                 );
             }
             finally
