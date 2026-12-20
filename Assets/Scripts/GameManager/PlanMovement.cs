@@ -300,13 +300,15 @@ public partial class PlanMovement : MonoBehaviour
 
     private void ApplySeededPlans(bool roundPlanning)
     {
-        PathsDict seed = seededPlans;
+        PathsDict seed = roundPlanning ? seededPlans : SandboxSession.TakeLoadedDives();
 #if UNITY_EDITOR
         if (roundPlanning && seed == null)
             seed = SandboxLauncher.TakeComboOrders();
 #endif
+        if (roundPlanning && seed == null)
+            seed = SandboxSession.TakeLoadedOrders();
         seededPlans = null;
-        if (!roundPlanning || seed == null)
+        if (seed == null)
             return;
 
         foreach (GameObject unit in teamCharacters)
@@ -339,6 +341,9 @@ public partial class PlanMovement : MonoBehaviour
     public bool TryLockIn()
     {
         if (Mouse.CameraGestureActive || !CanEditPlan)
+            return false;
+
+        if (TutorialSession.IsActive && TutorialDirector.Current?.ReadyToCommit != true)
             return false;
 
         if (dodgeCommitAvailable)
@@ -512,9 +517,7 @@ public partial class PlanMovement : MonoBehaviour
         if (!Mouse.PrimaryPointerUp || selectedUnit == null)
             return false;
 
-        return plans.TryGetValue(selectedUnit, out (bool, List<Vector3>) plan)
-            && !plan.Item1
-            && (plan.Item2?.Count ?? 0) > 1;
+        return TutorialDirector.Current?.ReadyToCommit == true;
     }
 
     private void SubmitCurrentPlan(int sessionVersion)

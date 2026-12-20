@@ -108,13 +108,42 @@ public class AnimationHandler : NetworkBehaviour
             replicatedState.Value = new FixedString32Bytes(animationName);
     }
 
-    private void Enter(string animationName) => EnterState(Rig, animationName);
+    private HitReactionDriver diveBody;
+    private Movement movement;
+    private Unit unit;
+    private bool recovering;
+
+    private void Update()
+    {
+        if (!recovering || diveBody == null)
+            return;
+
+        float progress = movement.DiveRecoveryProgress ?? unit.StunProgress ?? 1f;
+        diveBody.SampleRecovery(Rig, progress);
+    }
+
+    private void Enter(string animationName)
+    {
+        if (animationName is "Dive" or "DiveRecovery")
+            diveBody = HitBody.DriverFor(gameObject);
+        recovering = animationName == "DiveRecovery";
+        if (recovering)
+        {
+            movement ??= GetComponent<Movement>();
+            unit ??= GetComponent<Unit>();
+        }
+        diveBody?.SetDiveState(animationName);
+        EnterState(Rig, animationName);
+    }
 
     // Works on any rig, including display copies that no longer carry this component.
     public static void EnterState(Animator rig, string animationName)
     {
         if (rig == null || string.IsNullOrEmpty(animationName))
             return;
+
+        if (animationName == "Dive")
+            animationName = "Aiming";
 
         if (Blend(rig, animationName, 0))
             return;
@@ -138,6 +167,7 @@ public class AnimationHandler : NetworkBehaviour
     IEnumerator PlayAnimationWithDelay(string animationName, float delay)
     {
         yield return new WaitForSeconds(delay);
-        Enter(animationName);
+        if (held == animationName)
+            Enter(animationName);
     }
 }

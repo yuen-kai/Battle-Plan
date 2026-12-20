@@ -1,4 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Template name="unit-info-template" src="../Shared/UnitInfo.uxml" />
     <ui:Style src="../Shared/BattlePlan.uss" />
     <ui:Style src="../Shared/TacticalToybox.uss" />
     <ui:Style src="../Shared/Settings.uss" />
@@ -175,6 +176,7 @@
                 <ui:VisualElement class="modal__header">
                     <ui:Label text="Crew" class="title-lg" picking-mode="Ignore" />
                     <ui:Label name="crew-hint" text="Pick a slot, then a unit." class="label label--muted" picking-mode="Ignore" />
+                    <ui:Button name="slot-info" text="Unit info" class="button" />
                 </ui:VisualElement>
                 <ui:VisualElement name="crew-slots" class="home-crew-slots" />
                 <ui:VisualElement class="divider" picking-mode="Ignore" />
@@ -183,6 +185,7 @@
                 </ui:ScrollView>
                 <ui:Button name="crew-close-button" text="Done" class="button button--primary modal-close" />
             </ui:VisualElement>
+            <ui:Instance template="unit-info-template" name="unit-info" class="unit-info" style="display: none;" />
         </ui:VisualElement>
 
         <ui:VisualElement name="road-modal" class="modal-shade hidden">

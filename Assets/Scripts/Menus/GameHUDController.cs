@@ -658,6 +658,17 @@ public class GameHUDController : MonoBehaviour
         SetTargetFeedback(string.Empty, false);
     }
 
+    public void SetTutorialTitle(string progress, string title)
+    {
+        phaseLabel.style.display = DisplayStyle.None;
+        Label counter = phaseNotch.Q<Label>("lesson-progress");
+        Label heading = phaseNotch.Q<Label>("lesson-title");
+        counter.text = progress;
+        heading.text = title;
+        counter.RemoveFromClassList("hidden");
+        heading.RemoveFromClassList("hidden");
+    }
+
     public void SetCoachPrompt(string message)
     {
         if (coachPrompt == null || coachPromptLabel == null)

@@ -37,6 +37,10 @@ Battle Plan is a Unity 6000.6 project using Netcode for GameObjects. The server 
 
 The stable phase labels are `planning`, `dodging`, `executing`, and `idle`.
 
+### Tutorial
+
+The loopback tutorial runs three single-round boards. `TutorialSession` selects the crews and cells, and `TutorialDirector` guides the Soldier and scripts the opponent. Battling pauses in `Shooting.InitiateShooting` before the Soldier fires. Using Abilities isolates the grenade preview wall. Dodging Abilities starts with a committed hold and enemy grenade. After execution, `GameLoopTemp` waits for the lesson card, then uses `RebuildPracticeBoard` to reset the map and crews or finishes the tutorial.
+
 ## Game modes
 
 `MatchOptions.gameMode` selects the mode and is replicated, so both peers agree before either
@@ -144,11 +148,21 @@ same round loop, same planning, same server validation — with four things adde
   the square a rebuild puts it back on. `SandboxSession.IsBoardEditLive` is the single gate: armed,
   and between rounds — so leaving the mode on never costs the designer a dodge.
 - **Wall editing is board-edit mode's second tool** (`SandboxSession.WallEditActive`). A tap raises a
-  wall on an empty square or clears one, never on a crew's square, and requests a rebuild; Reset walls
-  restores the map's own. `GameLoop.ApplySandboxWalls` lays the setup's walls over the restored map
+  wall on an empty square or clears one, never on a crew's square, and requests a rebuild. Clear walls
+  empties the board, and Set map lays out any catalog map's walls (`SandboxSession.SetMapWalls`),
+  moving a unit standing on one of them to the nearest open square. `GameLoop.ApplySandboxWalls` lays the setup's walls over the restored map
   through the wall-destruction clone as `StartGame` begins, so pathing, sight, fog and the respawned
   wall colliders all read them. Walls persist beside the crews in `EditorPrefs`; a setup saved without
   them keeps the map's own walls.
+- **Copy round and Load round are inverses** (`SandboxRoundSummary.Build` / `TryLoad`). Once a
+  round's orders are committed, the copy lists every unit as it stood before that round executed
+  (`GameLoop.RoundStartUnits`, `RoundStartWalls`), beside the committed orders and the dives. Loading
+  rewrites the setup to that board (walls minus cover already destroyed, fog, living crews,
+  immortality) and requests a rebuild; health, cooldowns, orders and dives wait in `SandboxSession`
+  until the rebuilt board's first planning opens, where `GameLoop.ApplySandboxLoadedRound` restores
+  them and seeds the orders into planning. The dives are handed to that round's dodge window
+  (`OpenSandboxDodgeWindow`, `SandboxSession.TakeLoadedDives`). A copy taken in the dodge window skips
+  planning instead: both crews' orders are committed at once, so the board resumes in that window.
 - **The dodge window works the same way.** It is open-ended, one seat is handed every alerted unit
   on the board (`OpenSandboxDodgeWindow`), and one confirm answers for both crews
   (`PlanMovement.dodgeCommitAvailable`, `GameHUDController.ShowDodgeCommitReady`). A dive has no
@@ -198,6 +212,8 @@ Planning previews ask an ability for optional path points through `BuildPlannedP
 3. `Bullet` advances with transform velocity and swept collision queries. It gates damage and area impact behind `isAuthoritative`; every peer still handles local tracer movement and impact presentation.
 4. Per-shot exceptions must travel through both creation paths so host and clients see the same collision behavior.
 
+Breach’s standard rockets are team variants of the ordinary bullet built by `ProjectileBuilder.BuildBreachRockets`. The first material takes the local team tint. The casing, fins and exhaust keep their own materials. Bunker Buster uses its separate ability prefab.
+
 Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Voltaic's `ArcSurge` is not a projectile: it resolves targets by radius and raycasts only against enemy shields, so walls never block it and its planning and telegraph discs are unclipped circles of `abilityRadius`. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser. Salvo aims it the way Breach aims Bunker Buster: the target square can be anywhere on the board except the caster's own cell, and `SuppressingFire.ResolveBarrageDirection` points the cone and the barrage from the caster through that square.
 
 ## Unit composition and data
@@ -205,7 +221,7 @@ Suppressing Fire is the current example of a narrow collision exception: its bul
 A networked unit prefab normally combines:
 
 - `Unit`: replicated team, roster slot, cooldown, and stun state.
-- `Movement`: routes, rotation, locomotion, and transition back to shooting.
+- `Movement`: routes, rotation, locomotion, and transition back to shooting. The private Dodge cue precedes a committed dive. `AnimationHandler` replicates Dive and DiveRecovery, which `HitReactionDriver` layers over the visual body on live units and replay copies. The rise and rig clip follow the replicated dive recovery progress, or stun progress if a stun interrupts the dive. Replays use the recorded status interval.
 - `Shooting`: weapon cadence, targeting, and projectile creation.
 - `Health`: authoritative damage and death, plus the round-scoped damage guard `GameLoop` clears at
   the round boundary alongside move-speed boosts. `GuardOrbVisual` is its indicator: an additive

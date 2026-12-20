@@ -13,6 +13,16 @@ public sealed class SandboxCrew
     public bool HasSlot(int slot) => slot >= 0 && slot < Count;
 }
 
+// A loaded round's per-unit state; health of zero or less is full health, and null cells hold.
+public sealed class SandboxUnitState
+{
+    public float health;
+    public int cooldownRounds;
+    public bool ability;
+    public List<Vector2Int> orderCells;
+    public List<Vector2Int> diveCells;
+}
+
 // The sandbox player is always the loopback host, so this is read statically rather than replicated.
 public static class SandboxSession
 {
@@ -36,6 +46,10 @@ public static class SandboxSession
 
     private static PathsDict pendingEnemyPlan;
     private static PathsDict pendingEnemyDodge;
+    private static List<SandboxUnitState>[] loadedUnitStates;
+    private static bool loadedRoundResumesDodge;
+    private static PathsDict loadedOrders;
+    private static PathsDict loadedDives;
 
     public static bool IsActive { get; private set; }
 
@@ -77,6 +91,9 @@ public static class SandboxSession
         WallEditActive = false;
         pendingEnemyPlan = null;
         pendingEnemyDodge = null;
+        loadedUnitStates = null;
+        loadedOrders = null;
+        loadedDives = null;
 
         for (int teamIndex = 0; teamIndex < crews.Length; teamIndex++)
         {
@@ -95,6 +112,9 @@ public static class SandboxSession
         WallEditActive = false;
         pendingEnemyPlan = null;
         pendingEnemyDodge = null;
+        loadedUnitStates = null;
+        loadedOrders = null;
+        loadedDives = null;
         BotFrozenUnits.ClearAll();
     }
 
@@ -191,6 +211,47 @@ public static class SandboxSession
     {
         walls.Clear();
         walls.UnionWith(BoardMap.Walls);
+    }
+
+    public static void ClearWalls()
+    {
+        walls.Clear();
+    }
+
+    public static bool WallsMatch(MapDefinition map) => walls.SetEquals(map.Walls);
+
+    // A unit standing on one of the map's walls is moved to the nearest open square.
+    public static void SetMapWalls(MapDefinition map)
+    {
+        SetWalls(map.Walls);
+        for (int teamIndex = 0; teamIndex < crews.Length; teamIndex++)
+        {
+            SandboxCrew crew = crews[teamIndex];
+            for (int slot = 0; slot < crew.Count; slot++)
+            {
+                if (walls.Contains(crew.cells[slot]) && TryFindNearestFreeCell(crew.cells[slot], out Vector2Int cell))
+                    crew.cells[slot] = cell;
+            }
+        }
+    }
+
+    private static bool TryFindNearestFreeCell(Vector2Int origin, out Vector2Int nearest)
+    {
+        nearest = default;
+        int bestDistance = int.MaxValue;
+        for (int row = 0; row < GridSystem.RowCount; row++)
+        {
+            for (int column = 0; column < GridSystem.ColumnCount; column++)
+            {
+                Vector2Int cell = new(column, row);
+                int distance = Mathf.Abs(cell.x - origin.x) + Mathf.Abs(cell.y - origin.y);
+                if (distance >= bestDistance || !IsCellPlaceable(cell) || !IsCellFree(cell))
+                    continue;
+                nearest = cell;
+                bestDistance = distance;
+            }
+        }
+        return bestDistance != int.MaxValue;
     }
 
     public static void SetWalls(IEnumerable<Vector2Int> cells)
@@ -304,6 +365,47 @@ public static class SandboxSession
             fogOfWar = FogOfWar,
             mapId = BoardMapId,
         }.Sanitized();
+    }
+
+    // Indexed by team, then roster slot; GameLoop applies it when the rebuilt board's first planning opens.
+    // A round that resumes its dodge window commits the orders at once and opens the window with the dives drawn.
+    public static void SetLoadedUnitStates(List<SandboxUnitState>[] states, bool resumesDodge)
+    {
+        loadedUnitStates = states;
+        loadedRoundResumesDodge = resumesDodge;
+    }
+
+    public static List<SandboxUnitState>[] TakeLoadedUnitStates(out bool resumesDodge)
+    {
+        List<SandboxUnitState>[] states = loadedUnitStates;
+        resumesDodge = loadedRoundResumesDodge;
+        loadedUnitStates = null;
+        loadedRoundResumesDodge = false;
+        return states;
+    }
+
+    public static void SetLoadedDives(PathsDict dives)
+    {
+        loadedDives = dives;
+    }
+
+    public static PathsDict TakeLoadedDives()
+    {
+        PathsDict dives = loadedDives;
+        loadedDives = null;
+        return dives;
+    }
+
+    public static void SetLoadedOrders(PathsDict orders)
+    {
+        loadedOrders = orders;
+    }
+
+    public static PathsDict TakeLoadedOrders()
+    {
+        PathsDict orders = loadedOrders;
+        loadedOrders = null;
+        return orders;
     }
 
     // Held here rather than sent over the wire: the submit RPC only accepts the sender's own team.

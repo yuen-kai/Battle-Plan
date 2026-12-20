@@ -88,6 +88,8 @@ public class Movement : NetworkBehaviour
 
     // True while a dodger is picking itself up and cannot shoot.
     public bool IsRecoveringFromDive => diveRecovery.Value.Active;
+    internal float? DiveRecoveryProgress =>
+        IsRecoveringFromDive ? diveRecovery.Value.ProgressAt(NetworkManager.ServerTime.Time) : null;
     public bool HasSpeedBoostPresentation => temporaryMoveSpeedBoostPresentationActive.Value;
 
     public bool CanShootWhileMoving => unitData != null && unitData.canShootWhileMoving;
@@ -204,6 +206,12 @@ public class Movement : NetworkBehaviour
         // The recovery hold lives inside the stopped movement coroutine, so anything that cuts
         // movement short — the next round, a respawn — has already ended it in fact.
         ClearDiveRecovery();
+        if (IsServer && animator != null && animator.HeldState is "Dive" or "DiveRecovery")
+        {
+            string next = GetComponent<Unit>().IsStunned ? "DiveRecovery" : "Idle";
+            if (animator.HeldState != next)
+                animator.PlayAnimation(next);
+        }
     }
 
     public void StartMovement(List<Vector3> cells, bool dive = false)
@@ -239,7 +247,7 @@ public class Movement : NetworkBehaviour
     {
         if (animator != null)
         {
-            animator.PlayAnimation("Moving");
+            animator.PlayAnimation(dive && cells.Count > 1 ? "Dive" : "Moving");
         }
 
         moving = true;
@@ -272,12 +280,8 @@ public class Movement : NetworkBehaviour
             yield break;
 
         moving = false;
-        if (animator != null)
-        {
-            animator.PlayAnimation("DiveRecovery");
-        }
-
         BeginDiveRecovery(recovery);
+        animator?.PlayAnimation("DiveRecovery");
         yield return new WaitForSeconds(recovery);
         ClearDiveRecovery();
     }

@@ -2645,3 +2645,27 @@
     max-height: 92%;
 }
 
+
+.phase-notch .lesson-progress {
+    font-size: 16px;
+    color: var(--toy-primary-copy);
+    background-color: var(--toy-primary);
+    border-radius: var(--toy-radius-sm);
+    padding: 2px 9px;
+    margin-right: 12px;
+}
+
+.phase-notch .lesson-title {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Bold UI SDF.asset");
+    font-size: 24px;
+    color: var(--toy-text);
+    letter-spacing: var(--toy-track-title);
+}
+
+.handheld .phase-notch .lesson-title {
+    font-size: 30px;
+}
+
+.handheld .phase-notch .lesson-progress {
+    font-size: 20px;
+}

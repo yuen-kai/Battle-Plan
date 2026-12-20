@@ -260,6 +260,53 @@ class HitReactionDriver : MonoBehaviour
     bool collapsing;
     bool running;
 
+    private bool diving;
+    private bool landing;
+    private float diveStart;
+    private float landingArc;
+    private float recoveryProgress;
+    private static readonly int RecoveryState = Animator.StringToHash("DiveRecovery");
+    private float? replayTime;
+    private Vector3 lastPosition;
+    private Vector3 diveDirection;
+
+    internal void SetDiveState(string state, float? sampleTime = null)
+    {
+        bool flight = state == "Dive";
+        bool recovery = state == "DiveRecovery";
+        if (!flight && !recovery)
+        {
+            diving = landing = false;
+            return;
+        }
+        if (!EnsureBody())
+            return;
+
+        if (!diving && !landing)
+        {
+            lastPosition = transform.position;
+            diveDirection = transform.forward;
+        }
+        if (recovery && !landing)
+        {
+            landingArc = diving ? FlightArc(DiveTime) : 0f;
+            recoveryProgress = 0f;
+        }
+        diving = flight;
+        landing = recovery;
+        diveStart = Time.time;
+        replayTime = sampleTime;
+        enabled = true;
+    }
+
+    internal void SampleRecovery(Animator rig, float progress)
+    {
+        recoveryProgress = Mathf.Clamp01(progress);
+        if (rig != null && rig.isActiveAndEnabled && rig.runtimeAnimatorController != null
+            && rig.HasState(0, RecoveryState))
+            rig.Play(RecoveryState, 0, recoveryProgress);
+    }
+
     internal void Strike(Vector3 sourcePosition, float hitForce)
     {
         if (!EnsureBody())
@@ -326,16 +373,29 @@ class HitReactionDriver : MonoBehaviour
     void LateUpdate()
     {
         // After the animation pass, so a rig that carries root motion cannot argue with the pose.
-        if (!running)
+        if (diving || landing)
         {
-            enabled = false;
-            return;
+            Vector3 travel = Vector3.ProjectOnPlane(transform.position - lastPosition, Vector3.up);
+            lastPosition = transform.position;
+            if (travel.sqrMagnitude > 0.0001f)
+                diveDirection = travel.normalized;
+            if (landing && recoveryProgress >= 1f)
+                landing = false;
         }
 
         elapsed += Time.deltaTime;
-        if (elapsed >= lifetime)
+        if (running && elapsed >= lifetime)
         {
-            Restore();
+            running = false;
+            collapsing = false;
+            contact = null;
+        }
+        if (!running)
+        {
+            if (diving || landing)
+                ApplyPose(0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f);
+            else
+                Restore();
             return;
         }
 
@@ -387,6 +447,29 @@ class HitReactionDriver : MonoBehaviour
         return Mathf.Pow(1f - progress, shape) * Mathf.Cos(Mathf.PI * progress);
     }
 
+    private float DiveTime => replayTime ?? (Time.time - diveStart);
+
+    private static float FlightArc(float t) => Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.48f));
+
+    private void ApplyDive(ref Quaternion turn, ref Vector3 offset)
+    {
+        float t = DiveTime;
+        float launch = landing ? 1f : Mathf.SmoothStep(0f, 1f, t / 0.21f);
+        float rise = landing ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.2f, 1f, recoveryProgress)) : 0f;
+        float prone = launch * (1f - rise);
+        float arc = diving ? FlightArc(t) : landingArc * Mathf.Clamp01(1f - t / 0.09f);
+        float brace = landing ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.19f)) : 0f;
+        float halfHeight = bodyCentreLocal.y - bodyPivotLocal.y;
+        float yaw = Vector3.SignedAngle(transform.forward, diveDirection, Vector3.up);
+        Quaternion pose = Quaternion.AngleAxis(yaw * (1f - rise), Vector3.up)
+            * Quaternion.Euler(73f * prone, 0f, turnSign * (18f * prone + 15f * brace));
+
+        Vector3 centre = bodyCentreLocal - bodyPivotLocal;
+        offset += centre - pose * centre;
+        offset.y += halfHeight * (0.61f * arc - 0.43f * prone - 0.1f * brace);
+        turn *= pose;
+    }
+
     void ApplyPose(
         float shove,
         float lift,
@@ -417,6 +500,10 @@ class HitReactionDriver : MonoBehaviour
 
         Vector3 rootSquash = Squash(localAim, localUp, compress, spread, sink, uniform);
         Vector3 localOffset = transform.InverseTransformVector(visualOffset);
+        Quaternion hitTurn = turn;
+        Vector3 hitOffset = localOffset;
+        if ((diving || landing) && !collapsing)
+            ApplyDive(ref turn, ref localOffset);
 
         for (int i = 0; i < parts.Length; i++)
         {
@@ -441,7 +528,7 @@ class HitReactionDriver : MonoBehaviour
         if (canvas != null)
         {
             Vector3 lead = bodyCentreLocal - bodyPivotLocal;
-            Vector3 carried = turn * Vector3.Scale(lead, rootSquash) - lead + localOffset;
+            Vector3 carried = hitTurn * Vector3.Scale(lead, rootSquash) - lead + hitOffset;
             canvas.localPosition = canvasBase + carried * CanvasFollow;
         }
 
@@ -473,6 +560,7 @@ class HitReactionDriver : MonoBehaviour
 
     void Restore()
     {
+        diving = landing = false;
         running = false;
         collapsing = false;
         visualOffset = Vector3.zero;

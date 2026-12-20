@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // The round's SphereCollider is gameplay: Shooting.GetProjectileCollisionRadius reads it off the prefab.
-// A round must stay one mesh with one material: Bullet.ApplyTeamPresentation repaints it through a single GetComponentInChildren<Renderer>.
+// Bullet.ApplyTeamPresentation repaints the first material on the first renderer.
 public static class ProjectileBuilder
 {
     private const string MeshFolder = "Assets/Meshes/Projectiles/";
@@ -45,6 +45,7 @@ public static class ProjectileBuilder
         int written = 0;
         written += ApplyRound(round) ? 1 : 0;
         written += ApplyPellets(pellet) ? 2 : 0;
+        written += BuildBreachRockets() ? 2 : 0;
         written += ApplyGrenade(grenade, fittings) ? 1 : 0;
 
         AssetDatabase.SaveAssets();
@@ -172,11 +173,65 @@ public static class ProjectileBuilder
         }
     }
 
+    public static bool BuildBreachRockets()
+    {
+        var m = new Builder();
+        void Shell(int slot, params Vector2[] rings)
+        {
+            m.Submesh = slot;
+            m.AddLathe(rings, Vector3.forward, Vector3.right, Vector3.up, 12, true, true);
+        }
+
+        Shell(0, new(-0.78f, 0.21f), new(-0.58f, 0.29f), new(0.34f, 0.29f));
+        Shell(1, new(0.34f, 0.29f), new(0.4f, 0.34f), new(0.5f, 0.34f));
+        Shell(2, new(0.5f, 0.34f), new(0.69f, 0.32f), new(0.96f, 0.2f));
+        Shell(0, new(0.96f, 0.2f), new(1.16f, 0.06f), new(1.18f, 0f));
+        Shell(1, new(-1f, 0.29f), new(-0.8f, 0.24f), new(-0.72f, 0.25f));
+        Shell(3, new(-1.68f, 0f), new(-1.17f, 0.19f), new(-1f, 0.17f));
+
+        m.Submesh = 1;
+        for (int i = 0; i < 4; i++)
+        {
+            Quaternion spin = Quaternion.AngleAxis(45f + 90f * i, Vector3.forward);
+            Vector3 a = spin * new Vector3(0.2f, -0.045f, -0.91f);
+            Vector3 b = spin * new Vector3(0.58f, -0.045f, -1.04f);
+            Vector3 c = spin * new Vector3(0.58f, -0.045f, -0.76f);
+            Vector3 d = spin * new Vector3(0.22f, -0.045f, -0.18f);
+            Vector3 thickness = spin * Vector3.up * 0.09f;
+            m.AddQuad(a, b, c, d, -thickness);
+            m.AddQuad(a + thickness, b + thickness, c + thickness, d + thickness, thickness);
+            m.AddQuad(a, b, b + thickness, a + thickness, Vector3.back);
+            m.AddQuad(b, c, c + thickness, b + thickness, spin * Vector3.right);
+            m.AddQuad(c, d, d + thickness, c + thickness, Vector3.forward);
+        }
+
+        Mesh mesh = WriteMesh(m.Build("BreachRocket"), MeshFolder + "BreachRocket.asset");
+        const string blue = "Assets/Prefabs/Projectiles/BreachRocketBlue.prefab";
+        const string red = "Assets/Prefabs/Projectiles/BreachRocketRed.prefab";
+        Material[] details =
+        {
+            EnsureFittingsMaterial(),
+            AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Characters/Char_White.mat"),
+            AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Placeholder/RocketFlame.mat"),
+        };
+        if (!WriteRoundVariant(RoundPrefabPath, blue, "BreachRocketBlue", mesh, details)
+            || !WriteRoundVariant(RoundRedPrefabPath, red, "BreachRocketRed", mesh, details))
+            return false;
+
+        var data = AssetDatabase.LoadAssetAtPath<UnitData>("Assets/UnitStats/Breach.asset");
+        data.blueBulletPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(blue);
+        data.redBulletPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(red);
+        EditorUtility.SetDirty(data);
+        AssetDatabase.SaveAssetIfDirty(mesh);
+        AssetDatabase.SaveAssetIfDirty(data);
+        return true;
+    }
+
     // Pellets are variants of the two rounds so Bullet, the rigidbody, team materials and the SphereCollider stay inherited.
     private static bool ApplyPellets(Mesh mesh)
     {
-        bool blue = WritePelletVariant(RoundPrefabPath, PelletBluePrefabPath, "PelletBlue", mesh);
-        bool red = WritePelletVariant(RoundRedPrefabPath, PelletRedPrefabPath, "PelletRed", mesh);
+        bool blue = WriteRoundVariant(RoundPrefabPath, PelletBluePrefabPath, "PelletBlue", mesh);
+        bool red = WriteRoundVariant(RoundRedPrefabPath, PelletRedPrefabPath, "PelletRed", mesh);
         if (!blue || !red)
             return false;
 
@@ -193,11 +248,12 @@ public static class ProjectileBuilder
         return true;
     }
 
-    private static bool WritePelletVariant(
+    private static bool WriteRoundVariant(
         string basePath,
         string variantPath,
         string variantName,
-        Mesh mesh
+        Mesh mesh,
+        params Material[] details
     )
     {
         var baseAsset = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
@@ -222,6 +278,13 @@ public static class ProjectileBuilder
             }
 
             filter.sharedMesh = mesh;
+            if (details.Length > 0)
+            {
+                var renderer = instance.GetComponent<MeshRenderer>();
+                var materials = new List<Material> { renderer.sharedMaterial };
+                materials.AddRange(details);
+                renderer.sharedMaterials = materials.ToArray();
+            }
             PrefabUtility.SaveAsPrefabAsset(instance, variantPath);
             return true;
         }

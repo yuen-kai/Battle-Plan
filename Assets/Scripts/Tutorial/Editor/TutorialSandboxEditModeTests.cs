@@ -45,93 +45,31 @@ public class TutorialSandboxEditModeTests
     }
 
     [Test]
-    public void SpawnsStartOutsideRifleReachAndInsideAbilityReach()
-    {
-        UnitData unit = LoadTutorialUnit();
-        Vector2Int player = TutorialSession.PlayerSpawn;
-        Vector2Int enemy = TutorialSession.EnemySpawn;
-
-        Assert.That(GridSystem.IsCellInBounds(player), Is.True);
-        Assert.That(GridSystem.IsCellInBounds(enemy), Is.True);
-        Assert.That(GameLoop.wallLayout, Has.No.Member(player));
-        Assert.That(GameLoop.wallLayout, Has.No.Member(enemy));
-        Assert.That(
-            player.x,
-            Is.EqualTo(enemy.x),
-            "The crews share a column so the opening advance is a straight line."
-        );
-
-        int separation = Mathf.Abs(player.x - enemy.x) + Mathf.Abs(player.y - enemy.y);
-        Assert.That(
-            separation,
-            Is.GreaterThan(unit.targetRange),
-            "Starting inside rifle reach would open the match with gunfire the student did not "
-                + "cause, which is the point of the first lesson."
-        );
-        Assert.That(
-            separation,
-            Is.LessThanOrEqualTo(unit.abilitySquareRange),
-            "The scripted opponent throws from where it stands, so it must start in range."
-        );
-
-        // A wall between them would block both the advance and the throw.
-        int low = Mathf.Min(player.y, enemy.y);
-        int high = Mathf.Max(player.y, enemy.y);
-        for (int row = low; row <= high; row++)
-        {
-            Assert.That(
-                GameLoop.wallLayout,
-                Has.No.Member(new Vector2Int(player.x, row)),
-                $"The tutorial lane must stay clear; ({player.x}, {row}) is a wall."
-            );
-        }
-    }
-
-    [Test]
-    public void RosterValidatesAndFieldsTheTaughtUnitInTheSpawnedSlot()
+    public void LessonsFieldTheirScriptedCrewsAndResetOnReplay()
     {
         UnitDatabase catalog = AssetDatabase.LoadAssetAtPath<UnitDatabase>(CatalogPath);
-        int[] roster = TutorialSession.BuildRoster();
-
-        Assert.That(
-            roster.Length,
-            Is.EqualTo(RosterRules.UnitsPerPlayer),
-            "The sandbox keeps a full-length roster so ConfigureTeam and roster validation are "
-                + "untouched; only the number of units spawned changes."
-        );
-        Assert.That(RosterRules.Validate(roster, catalog.units).IsValid, Is.True);
-        for (int slot = 0; slot < TutorialSession.UnitsPerTeam; slot++)
-        {
-            Assert.That(
-                roster[slot],
-                Is.EqualTo(TutorialSession.TutorialUnitIndex),
-                "Every slot the tutorial actually spawns must hold the taught unit."
-            );
-        }
-    }
-
-    [Test]
-    public void SpawnLayoutFieldsOneUnitPerTeamOnOppositeSides()
-    {
         TutorialSession.Begin();
-
-        Assert.That(GameLoop.UnitsPerTeamThisMatch, Is.EqualTo(TutorialSession.UnitsPerTeam));
-
-        var layout = TutorialSession.CreateSpawnLayout();
-        Assert.That(layout.Count, Is.EqualTo(GameLoop.TeamCount));
-        Assert.That(
-            layout.All(positions => positions.Length == TutorialSession.UnitsPerTeam),
-            Is.True
-        );
-        Assert.That(layout[GameLoop.HostTeamIndex][0], Is.EqualTo(TutorialSession.PlayerSpawn));
-        Assert.That(layout[GameLoop.OpponentTeamIndex][0], Is.EqualTo(TutorialSession.EnemySpawn));
-
+        CheckBoard(new[] { 0, 4 }, new Vector2Int(8, 1), new Vector2Int(7, 1), new Vector2Int(8, 4));
+        TutorialSession.Advance();
+        CheckBoard(new[] { 4, 3 }, new Vector2Int(8, 3), new Vector2Int(6, 2), new Vector2Int(7, 6));
+        TutorialSession.Advance();
+        CheckBoard(new[] { 4 }, new Vector2Int(9, 1), new Vector2Int(9, 5));
+        TutorialSession.Begin();
+        Assert.That(TutorialSession.Current, Is.EqualTo(TutorialSession.Lesson.Battling));
         TutorialSession.End();
-        Assert.That(
-            GameLoop.UnitsPerTeamThisMatch,
-            Is.EqualTo(RosterRules.UnitsPerPlayer),
-            "Ending the sandbox must hand full crews back to ordinary matches."
-        );
+        Assert.That(GameLoop.UnitsPerTeamThisMatch, Is.EqualTo(RosterRules.UnitsPerPlayer));
+
+        void CheckBoard(int[] expected, params Vector2Int[] cells)
+        {
+            int[] roster = TutorialSession.BuildRoster();
+            Assert.That(RosterRules.Validate(roster, catalog.units).IsValid, Is.True);
+            Assert.That(roster.Take(expected.Length), Is.EqualTo(expected));
+            Assert.That(roster[TutorialSession.SoldierSlot], Is.EqualTo(TutorialSession.TutorialUnitIndex));
+            var layout = TutorialSession.CreateSpawnLayout();
+            Assert.That(layout.SelectMany(team => team), Is.EqualTo(cells));
+            for (int team = 0; team < GameLoop.TeamCount; team++)
+                Assert.That(layout[team].Length, Is.EqualTo(GameLoop.UnitsForTeamThisMatch(team)));
+        }
     }
 
     [Test]

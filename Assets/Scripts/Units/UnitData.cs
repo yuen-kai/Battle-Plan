@@ -32,6 +32,7 @@ public class UnitData : ScriptableObject
 
     [Tooltip("Sprite representing the unit")]
     public Sprite unitSprite;
+    public UnityEngine.Video.VideoClip[] previews;
 
     [Header("=== ROSTER PARAMETERS ===")]
     [SerializeField]

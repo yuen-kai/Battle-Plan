@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -17,7 +18,7 @@ public sealed class SandboxPanel
     private readonly Button collapseButton;
     private readonly Button moveButton;
     private readonly Button wallsButton;
-    private readonly Button resetWallsButton;
+    private readonly Button clearWallsButton;
     private readonly Label ownCount;
     private readonly Label enemyCount;
     private readonly Toggle fog;
@@ -47,7 +48,7 @@ public sealed class SandboxPanel
         collapseButton = layer.Q<Button>("sandbox-collapse");
         moveButton = layer.Q<Button>("sandbox-move");
         wallsButton = layer.Q<Button>("sandbox-walls");
-        resetWallsButton = layer.Q<Button>("sandbox-reset-walls");
+        clearWallsButton = layer.Q<Button>("sandbox-clear-walls");
         ownCount = layer.Q<Label>("sandbox-own-count");
         enemyCount = layer.Q<Label>("sandbox-enemy-count");
         fog = layer.Q<Toggle>("sandbox-fog");
@@ -66,12 +67,14 @@ public sealed class SandboxPanel
         collapseButton.clicked += ToggleCollapsed;
         moveButton.clicked += () => ToggleBoardEdit(false);
         wallsButton.clicked += () => ToggleBoardEdit(true);
-        resetWallsButton.clicked += ResetWalls;
+        clearWallsButton.clicked += ClearWalls;
+        layer.Q<Button>("sandbox-set-map").clicked += OpenMapPicker;
         layer.Q<Button>("sandbox-reset").clicked += () => Rebuild();
         layer.Q<Button>("sandbox-clear").clicked += ClearCrews;
         layer.Q<Button>("sandbox-recharge").clicked += () =>
             GameLoop.Instance?.SandboxClearAbilityCooldowns();
         layer.Q<Button>("sandbox-copy").clicked += CopyRound;
+        layer.Q<Button>("sandbox-load").clicked += LoadRound;
         layer.Q<Button>("sandbox-picker-close").clicked += ClosePicker;
         teamBlue.clicked += () => SetQuickAddTeam(GameLoop.HostTeamIndex);
         teamRed.clicked += () => SetQuickAddTeam(GameLoop.OpponentTeamIndex);
@@ -208,7 +211,7 @@ public sealed class SandboxPanel
         moveButton.text = movingUnits ? "Moving units" : "Move units";
         wallsButton.EnableInClassList("sandbox-button--armed", editingWalls);
         wallsButton.text = editingWalls ? "Editing walls" : "Edit walls";
-        resetWallsButton.SetEnabled(!SandboxSession.WallsMatchMap);
+        clearWallsButton.SetEnabled(SandboxSession.Walls.Any());
         hint.text = movingUnits
             ? "Drag any unit to an empty square, between rounds. Turn this off to give orders again."
             : editingWalls
@@ -312,7 +315,7 @@ public sealed class SandboxPanel
         SandboxCrew enemy = SandboxSession.Crew(EnemyTeamIndex);
         return $"{own.Count}:{own.immortal}:{enemy.Count}:{enemy.immortal}:"
             + $"{SandboxSession.FogOfWar}:{SandboxSession.BoardEditActive}:{SandboxSession.WallEditActive}:"
-            + $"{SandboxSession.WallsMatchMap}:{GameLoop.currentPhase}";
+            + $"{SandboxSession.Walls.Any()}:{GameLoop.currentPhase}";
     }
 
     private void RemoveUnit(int teamIndex, int slot)
@@ -334,9 +337,15 @@ public sealed class SandboxPanel
         Rebuild();
     }
 
-    private void ResetWalls()
+    private void ClearWalls()
     {
-        SandboxSession.ResetWalls();
+        SandboxSession.ClearWalls();
+        Rebuild();
+    }
+
+    private void SetMap(MapDefinition map)
+    {
+        SandboxSession.SetMapWalls(map);
         Rebuild();
     }
 
@@ -369,6 +378,19 @@ public sealed class SandboxPanel
         GUIUtility.systemCopyBuffer = summary;
         Debug.Log(summary);
         GameHUDController.Instance?.SetTargetFeedback("Round copied to the clipboard.", false);
+    }
+
+    private void LoadRound()
+    {
+        if (!SandboxRoundSummary.TryLoad(GUIUtility.systemCopyBuffer, out string error))
+        {
+            GameHUDController.Instance?.SetTargetFeedback(error);
+            return;
+        }
+
+        GameLoop.Instance?.SetFogOfWarEnabled(SandboxSession.FogOfWar);
+        Rebuild();
+        GameHUDController.Instance?.SetTargetFeedback("Round loaded from the clipboard.", false);
     }
 
     private void ToggleBoardEdit(bool walls)
@@ -413,6 +435,58 @@ public sealed class SandboxPanel
 
         picker.RemoveFromClassList("hidden");
         pickerPanel.Focus();
+    }
+
+    private void OpenMapPicker()
+    {
+        pickedAction = null;
+        pickerTitle.text = "Choose a map";
+        pickerGrid.Clear();
+        foreach (MapDefinition map in MapCatalog.All)
+            pickerGrid.Add(BuildMapPick(map));
+
+        picker.RemoveFromClassList("hidden");
+        pickerPanel.Focus();
+    }
+
+    private VisualElement BuildMapPick(MapDefinition map)
+    {
+        Button pick = new(() =>
+        {
+            ClosePicker();
+            SetMap(map);
+        })
+        {
+            tooltip = map.Caption,
+        };
+        pick.AddToClassList("sandbox-pick");
+        pick.AddToClassList("sandbox-pick--map");
+        pick.EnableInClassList("sandbox-pick--current", SandboxSession.WallsMatch(map));
+
+        VisualElement layout = new();
+        layout.AddToClassList("sandbox-pick__layout");
+        for (int row = map.RowCount - 1; row >= 0; row--)
+        {
+            VisualElement cells = new();
+            cells.AddToClassList("sandbox-pick__layout-row");
+            for (int column = 0; column < map.ColumnCount; column++)
+            {
+                VisualElement cell = new();
+                cell.AddToClassList("sandbox-pick__layout-cell");
+                cell.EnableInClassList(
+                    "sandbox-pick__layout-cell--wall",
+                    map.Walls.Contains(new Vector2Int(column, row))
+                );
+                cells.Add(cell);
+            }
+            layout.Add(cells);
+        }
+        pick.Add(layout);
+
+        Label name = new(map.DisplayName);
+        name.AddToClassList("sandbox-pick__name");
+        pick.Add(name);
+        return pick;
     }
 
     private VisualElement BuildRemoveTile(Action onRemove)

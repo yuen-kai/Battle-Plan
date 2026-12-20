@@ -1,4 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Template name="unit-info-template" src="../Shared/UnitInfo.uxml" />
     <ui:Style src="../Shared/BattlePlan.uss" />
     <ui:Style src="../Shared/TacticalToybox.uss" />
     <ui:Style src="CharactersScreen.uss" />
@@ -35,6 +36,7 @@
                     <ui:Label name="unit-class" text="Assault" class="dossier-class" picking-mode="Ignore" />
                     <ui:Label name="unit-name" text="Soldier" class="title-xl dossier-name" picking-mode="Ignore" />
 
+                    <ui:Button name="preview-button" text="Unit info &amp; preview" class="button" />
                     <ui:VisualElement class="divider" picking-mode="Ignore" />
                     <ui:Label text="Ability" class="section-label dossier-ability-label" picking-mode="Ignore" />
                     <ui:VisualElement class="ability-block" picking-mode="Ignore">
@@ -70,5 +72,6 @@
                 </ui:ScrollView>
             </ui:VisualElement>
         </ui:VisualElement>
+        <ui:Instance template="unit-info-template" name="unit-info" class="unit-info" style="display: none;" />
     </ui:VisualElement>
 </ui:UXML>

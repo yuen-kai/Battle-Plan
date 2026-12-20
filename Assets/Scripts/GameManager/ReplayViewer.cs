@@ -105,6 +105,7 @@ public class ReplayViewer : MonoBehaviour
         public AbilityStatusRing ring;
         public StunPulse stun;
         public DiveRecoveryPulse dive;
+        public HitReactionDriver diveBody;
         public SpeedBoostIndicatorVisual boost;
         public GuardOrbVisual guard;
         public Transform shield;
@@ -795,7 +796,7 @@ public class ReplayViewer : MonoBehaviour
             }
             standIn.body.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
 
-            PoseAnimation(round, i, time, standIn);
+            PoseAnimation(round, i, frame, time, nearest, standIn);
             PoseStatus(round, i, frame, time, nearest, standIn);
             Health.ShowHealthBar(
                 standIn.body.transform,
@@ -836,8 +837,9 @@ public class ReplayViewer : MonoBehaviour
     }
 
     // Rounds recorded before rig states were kept fall back to reading movement off the samples.
-    private void PoseAnimation(ReplayRound round, int unitIndex, float time, StandIn standIn)
+    private void PoseAnimation(ReplayRound round, int unitIndex, int frame, float time, ReplaySample sample, StandIn standIn)
     {
+        float heldSince = 0f;
         string held = null;
         string oneShot = null;
         int oneShotEvent = -1;
@@ -862,6 +864,7 @@ public class ReplayViewer : MonoBehaviour
             }
             else
             {
+                heldSince = replayEvent.Time;
                 held = name;
                 oneShot = null;
             }
@@ -877,7 +880,24 @@ public class ReplayViewer : MonoBehaviour
         }
 
         string state = oneShot ?? held;
+        if (state == "DiveRecovery" && !sample.Has(ReplayStatus.DiveRecovering) && !sample.Has(ReplayStatus.Stunned))
+            state = "Idle";
         string key = oneShot != null ? $"{state}#{oneShotEvent}" : state;
+        if (state is "Dive" or "DiveRecovery")
+        {
+            standIn.diveBody ??= HitBody.DriverFor(standIn.body);
+            standIn.diveBody?.SetDiveState(state, time - heldSince);
+            if (state == "DiveRecovery")
+            {
+                ReplayStatus flag = sample.Has(ReplayStatus.DiveRecovering)
+                    ? ReplayStatus.DiveRecovering : ReplayStatus.Stunned;
+                (float started, float length) = StatusRun(round, unitIndex, frame, flag);
+                standIn.diveBody?.SampleRecovery(standIn.rig, (time - started) / length);
+            }
+        }
+        else if (standIn.stateKey != key)
+            standIn.diveBody?.SetDiveState(state);
+
         if (standIn.stateKey == key)
             return;
         standIn.stateKey = key;

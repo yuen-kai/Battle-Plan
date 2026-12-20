@@ -108,6 +108,9 @@ public partial class PlanMovement
 
     private bool TrySetSelectionMode(GameObject unit, bool abilityMode)
     {
+        if (abilityMode && TutorialSession.IsActive && TutorialSession.Current != TutorialSession.Lesson.UsingAbilities)
+            return false;
+
         if (!CanEditPlan || !IsPlanningUnitAvailable(unit))
             return false;
 

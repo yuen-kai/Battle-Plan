@@ -30,6 +30,8 @@
                 <ui:VisualElement class="toy-slant toy-slant--left phase-notch__cap" picking-mode="Ignore" />
                 <ui:VisualElement class="phase-cluster toy-readout" picking-mode="Ignore">
                     <ui:VisualElement class="phase-cluster__mark" picking-mode="Ignore" />
+                    <ui:Label name="lesson-progress" class="lesson-progress hidden" picking-mode="Ignore" />
+                    <ui:Label name="lesson-title" class="lesson-title hidden" picking-mode="Ignore" />
                     <ui:Label name="phase-label" text="Preparing match" class="phase-label" picking-mode="Ignore" />
                     <ui:Label name="timer-label" class="timer-label" picking-mode="Ignore" />
                 </ui:VisualElement>

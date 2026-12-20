@@ -270,6 +270,12 @@ public class Shooting : NetworkBehaviour
 
                 FaceTargetHorizontally(target);
 
+                if (TutorialSession.IsActive && TutorialDirector.Current?.PauseBeforeShot(gameObject) == true)
+                {
+                    while (Time.timeScale == 0f)
+                        yield return null;
+                }
+
                 float shotTime = Time.time;
                 if (shotTime - lastShotTime >= unitData.fireRateRampResetDelay)
                     continuousShotsFired = 0;

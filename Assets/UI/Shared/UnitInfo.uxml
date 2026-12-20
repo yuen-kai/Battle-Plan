@@ -1,0 +1,32 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="UnitInfo.uss" />
+    <ui:VisualElement class="unit-info__panel toy-panel toy-panel--keyed">
+        <ui:VisualElement class="unit-info__media">
+            <ui:VisualElement name="preview-frame" class="unit-info__frame" />
+            <ui:Label name="preview-status" class="unit-info__status" text="No preview available" picking-mode="Ignore" />
+            <ui:VisualElement name="clip-controls" class="unit-info__controls">
+                <ui:Button name="clip-prev" class="button" tooltip="Previous preview">
+                    <ui:VisualElement class="toy-icon toy-icon--chevron-left" picking-mode="Ignore" />
+                </ui:Button>
+                <ui:Label name="clip-count" class="title-md" />
+                <ui:Button name="clip-next" class="button" tooltip="Next preview">
+                    <ui:VisualElement class="toy-icon toy-icon--chevron-right" picking-mode="Ignore" />
+                </ui:Button>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement class="unit-info__copy">
+            <ui:VisualElement class="unit-info__row">
+                <ui:Label name="info-name" class="title-lg" />
+                <ui:Button name="info-close" class="button button--flat" text="Close" />
+            </ui:VisualElement>
+            <ui:ScrollView mode="Vertical" horizontal-scroller-visibility="Hidden">
+                <ui:Label name="info-role" class="unit-info__role" />
+                <ui:Label name="info-stats" class="unit-info__stats" />
+                <ui:Label name="info-ability" class="title-md" />
+                <ui:Label name="info-cycle" class="unit-info__role" />
+                <ui:Label name="info-description" class="unit-info__description" />
+            </ui:ScrollView>
+            <ui:Button name="info-action" class="button button--primary" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

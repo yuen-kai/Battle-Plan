@@ -156,6 +156,9 @@ public partial class PlanMovement
         if (unit == null || !unit.activeInHierarchy)
             return false;
 
+        if (TutorialSession.IsActive && unit.GetComponent<Unit>().RosterSlot != TutorialSession.SoldierSlot)
+            return false;
+
         Health health = unit.GetComponent<Health>();
         return health == null || health.IsAlive;
     }

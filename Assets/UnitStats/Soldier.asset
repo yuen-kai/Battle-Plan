@@ -18,6 +18,8 @@ MonoBehaviour:
   playStyle: Well-rounded damage dealer
   weaponName: Mid-range rifle
   unitSprite: {fileID: 21300000, guid: 4311808404f2b456e9afebd81d87d4b8, type: 3}
+  previews:
+  - {fileID: 32900000, guid: a4579af198620451c948c318a2f32805, type: 3}
   unavailableForRoster: 0
   abilityName: Grenade
   abilityDescription: Tosses an area blast to pressure space or start a fight.

@@ -6,19 +6,14 @@ public static class TutorialSession
 {
     public const string CompletedPreferenceKey = "BattlePlan.Tutorial.Completed";
 
-    // Rosters stay full length so roster validation and GameLoop.ConfigureTeam are untouched; only spawning changes.
-    public const int UnitsPerTeam = 1;
+    public enum Lesson { Battling, UsingAbilities, DodgingAbilities }
 
-    // Soldier: its Grenade reaches across the spawn gap and opens a dodge window, which the script relies on.
+    public static Lesson Current { get; private set; }
+    public static int SoldierSlot => Current == Lesson.Battling ? 1 : 0;
+    public static int UnitsPerTeam => Current == Lesson.DodgingAbilities ? 1 : 2;
     public const int TutorialUnitIndex = 4;
-
-    // The tutorial hides the timer and ends each round on lock-in.
     public const float PlanningSeconds = 600f;
-
-    // Column 6 has no walls at any row. Five cells apart is outside Soldier targetRange (4) and inside
-    // Grenade abilitySquareRange (5).
-    public static readonly Vector2Int PlayerSpawn = new(6, 2);
-    public static readonly Vector2Int EnemySpawn = new(6, 7);
+    public static readonly Vector2Int GrenadeTarget = new(8, 6);
 
     public static bool IsActive { get; private set; }
 
@@ -29,6 +24,7 @@ public static class TutorialSession
 
     public static void Begin()
     {
+        Current = Lesson.Battling;
         IsActive = true;
         HostStartRequested = false;
     }
@@ -55,20 +51,41 @@ public static class TutorialSession
         }.Sanitized();
     }
 
+    public static void Advance()
+    {
+        if (Current != Lesson.DodgingAbilities)
+            Current++;
+    }
+
     public static int[] BuildRoster()
     {
-        return RosterRules.BuildPreferredRoster(TutorialUnitIndex);
+        return Current switch
+        {
+            Lesson.Battling => RosterRules.BuildPreferredRoster(0, TutorialUnitIndex),
+            Lesson.UsingAbilities => RosterRules.BuildPreferredRoster(TutorialUnitIndex, 3),
+            _ => RosterRules.BuildPreferredRoster(TutorialUnitIndex),
+        };
     }
 
     public static List<Vector2Int[]> CreateSpawnLayout()
     {
-        List<Vector2Int[]> layout = new(GameLoop.TeamCount);
-        for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
+        return Current switch
         {
-            layout.Add(
-                new[] { teamIndex == GameLoop.HostTeamIndex ? PlayerSpawn : EnemySpawn }
-            );
-        }
-        return layout;
+            Lesson.Battling => new()
+            {
+                new Vector2Int[] { new(8, 1), new(7, 1) },
+                new Vector2Int[] { new(8, 4) },
+            },
+            Lesson.UsingAbilities => new()
+            {
+                new Vector2Int[] { new(8, 3), new(6, 2) },
+                new Vector2Int[] { new(7, 6) },
+            },
+            _ => new()
+            {
+                new Vector2Int[] { new(9, 1) },
+                new Vector2Int[] { new(9, 5) },
+            },
+        };
     }
 }

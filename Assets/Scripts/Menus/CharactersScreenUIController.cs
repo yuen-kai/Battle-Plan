@@ -52,6 +52,11 @@ public class CharactersScreenUIController : MonoBehaviour
     private float lastDragTime;
     private float dragVelocity;
 
+    private UnitInfoPopup info;
+    private Button previewButton;
+
+    private void ShowPreview() => info.Open(carousel?.FocusUnit, previewButton);
+
     private void OnEnable()
     {
         document = GetComponent<UIDocument>();
@@ -63,6 +68,9 @@ public class CharactersScreenUIController : MonoBehaviour
         }
 
         CacheElements();
+        info = new UnitInfoPopup(root, root.Q(className: "characters-layout"));
+        previewButton = RequireElement<Button>("preview-button");
+        previewButton.clicked += ShowPreview;
         BuildCatalog();
         BuildClassFilters();
         RegisterCallbacks();
@@ -73,6 +81,9 @@ public class CharactersScreenUIController : MonoBehaviour
 
     private void OnDisable()
     {
+        info?.Dispose();
+        if (previewButton != null)
+            previewButton.clicked -= ShowPreview;
         UnregisterCallbacks();
         MobileDisplay.ForgetScreen(document);
         DisposeGeneratedViews();
@@ -333,9 +344,7 @@ public class CharactersScreenUIController : MonoBehaviour
         }
         if (abilityCooldownLabel != null)
         {
-            int rounds = hasAbility ? Mathf.Max(1, data.abilityCooldownRounds) : 0;
-            abilityCooldownLabel.text =
-                rounds == 1 ? "Every other round" : $"Every {rounds + 1} rounds";
+            abilityCooldownLabel.text = UnitInfoPopup.AbilityCycle(data);
             abilityCooldownLabel.EnableInClassList("hidden", !hasAbility);
         }
 
@@ -471,6 +480,8 @@ public class CharactersScreenUIController : MonoBehaviour
 
     private void OnKeyDown(KeyDownEvent evt)
     {
+        if (info.IsOpen)
+            return;
         switch (evt.keyCode)
         {
             case KeyCode.Escape:

@@ -398,6 +398,46 @@ public class GameLoop : NetworkBehaviour
 
     private PathsDict dodgeDivePaths;
     private readonly HashSet<int> dodgeResponsesReceived = new();
+
+    // The latest executed round's orders as committed before any dive, and the dives that replaced them.
+    // Kept through the next planning phase; cleared whenever the board is rebuilt.
+    public PathsDict RoundCommittedOrders { get; private set; }
+    public PathsDict RoundDives { get; } = new();
+    public int RoundCommittedNumber { get; private set; }
+
+    // Each unit and the board's walls as they stood when the latest round's orders were committed.
+    public Dictionary<GameObject, (Vector2Int cell, float health, int cooldownRounds, bool alive)> RoundStartUnits { get; } = new();
+    public HashSet<Vector2Int> RoundStartWalls { get; } = new();
+
+    private void ClearRoundRecord()
+    {
+        RoundCommittedOrders = null;
+        RoundDives.Clear();
+        RoundCommittedNumber = 0;
+        RoundStartUnits.Clear();
+        RoundStartWalls.Clear();
+    }
+
+    private void CaptureRoundStart()
+    {
+        RoundStartUnits.Clear();
+        for (int teamIndex = 0; teamIndex < TeamCount; teamIndex++)
+        {
+            foreach (GameObject unit in GetTeamUnits(teamIndex))
+            {
+                if (unit == null)
+                    continue;
+                RoundStartUnits[unit] = (
+                    GridSystem.ConvertToGridCoords(GridSystem.GetNearestGridCell(unit)),
+                    unit.GetComponent<Health>()?.CurrentHealth ?? 0f,
+                    unit.GetComponent<Unit>()?.AbilityCooldownRoundsRemaining ?? 0,
+                    unit.activeSelf
+                );
+            }
+        }
+        RoundStartWalls.Clear();
+        RoundStartWalls.UnionWith(wallLayout);
+    }
     private int maxDiveRangeThisRound;
 
     public const float DodgeRecoverySeconds = 2f;
@@ -589,9 +629,10 @@ public class GameLoop : NetworkBehaviour
         : SandboxSession.IsActive ? SandboxSession.UnitsForTeam(HostTeamIndex)
         : RosterRules.UnitsPerPlayer;
 
-    // Equal to UnitsPerTeamThisMatch except in the sandbox, which allows uneven crews.
     public static int UnitsForTeamThisMatch(int teamIndex)
     {
+        if (TutorialSession.IsActive)
+            return teamIndex == HostTeamIndex ? TutorialSession.UnitsPerTeam : 1;
         return SandboxSession.IsActive
             ? SandboxSession.UnitsForTeam(teamIndex)
             : UnitsPerTeamThisMatch;
@@ -1401,7 +1442,10 @@ public class GameLoop : NetworkBehaviour
     void StartGame()
     {
         unitSpawnTransforms.Clear();
-        ApplySandboxWalls();
+        if (TutorialSession.IsActive && TutorialSession.Current == TutorialSession.Lesson.UsingAbilities)
+            MapCatalog.SetActive(MapCatalog.Active.WithWalls(new[] { new Vector2Int(7, 5) }));
+        else
+            ApplySandboxWalls();
         foreach (var pos in wallLayout)
         {
             Vector3 worldPos = gridCoordToWorld(pos);
@@ -1789,6 +1833,10 @@ public class GameLoop : NetworkBehaviour
         PathsDict committedOrders = new();
         foreach (var entry in paths)
             committedOrders[entry.Key] = (entry.Value.Item1, new List<Vector3>(entry.Value.Item2 ?? new List<Vector3>()));
+        RoundCommittedOrders = committedOrders;
+        RoundDives.Clear();
+        RoundCommittedNumber = roundNumber;
+        CaptureRoundStart();
 
         // === ABILITY DODGE PHASE (start of execution, when applicable) ===
         // Dive paths returned here have already replaced the dodgers' planned moves in `paths` and cancelled their abilities.
@@ -1803,6 +1851,7 @@ public class GameLoop : NetworkBehaviour
             // Dodging cancels the dodger's own ability plan; re-collect what survived.
             activations = CollectAbilityActivations(paths);
         }
+        sandboxLoadedDives = null;
         if (matchEnded)
             yield break;
         CaptureReplayStartCooldowns();
@@ -1943,7 +1992,7 @@ public class GameLoop : NetworkBehaviour
 
             if (sandboxRebuildPending)
             {
-                ApplySandboxRebuild();
+                RebuildPracticeBoard();
                 roundNumber = 0;
                 // Replaced crews are only reaped at the end of this frame; one frame keeps them out of the new round.
                 yield return null;
@@ -1968,6 +2017,7 @@ public class GameLoop : NetworkBehaviour
             double endTime = startTime + timerLength;
             planningDeadline = endTime;
 
+            bool resumeLoadedDodge = ApplySandboxLoadedRound();
             CameraEffects.Instance?.FlashClientRpc(MessagePerspective.Friendly);
             setOverlayUITextClientRpc("Planning", MessagePerspective.Friendly);
 
@@ -1991,7 +2041,19 @@ public class GameLoop : NetworkBehaviour
                 latestTeamPlanVersions[OpponentTeamIndex] = 0;
             }
 
-            if (devMode)
+            if (tutorialDirector != null && TutorialSession.Current == TutorialSession.Lesson.DodgingAbilities)
+            {
+                GameObject soldier = GetTeamUnits(HostTeamIndex)[0];
+                submittedTeamPaths[HostTeamIndex] = new PathsDict
+                {
+                    [soldier] = (false, new List<Vector3> { GridSystem.GetNearestGridCell(soldier) }),
+                };
+            }
+            else if (resumeLoadedDodge)
+            {
+                // The loaded orders are already committed, so the round goes straight to its dodge window.
+            }
+            else if (devMode)
             {
                 // Agent-driven planning: DevInput submits plans server-side and execute_code takes real seconds, so wait
                 // indefinitely for DevInput.SubmitPlans()/EndPlanning(). Plans queued before this round end planning immediately.
@@ -2103,6 +2165,19 @@ public class GameLoop : NetworkBehaviour
             yield return ExecuteRoundOrders(paths);
             if (matchEnded)
                 yield break;
+
+            if (tutorialDirector != null)
+            {
+                yield return tutorialDirector.EndLesson();
+                if (matchEnded || !IsSpawned)
+                    yield break;
+
+                TutorialSession.Advance();
+                RebuildPracticeBoard();
+                roundNumber = 0;
+                yield return null;
+                continue;
+            }
 
             // Elimination takes precedence over objective control; Escort reads a wiped crew as a leg result (ResolveEscortRound).
             int livingTeamCount = Enumerable.Range(0, TeamCount).Count(HasLivingTeamUnits);
@@ -3081,14 +3156,13 @@ public class GameLoop : NetworkBehaviour
             dodgeResponsesReceived.Add(botPlayer.TeamIndex);
         }
 
-        // The tutorial opponent dives toward the student so it stays in range for its own throw.
         if (
             tutorialDirector != null
             && dodgeAlerted.TryGetValue(OpponentTeamIndex, out HashSet<GameObject> taughtAlerted)
         )
         {
             PathsDict scriptedDives = SanitizePaths(
-                tutorialDirector.CreateEnemyDodge(taughtAlerted, activations, maxDiveRangeThisRound),
+                tutorialDirector.CreateEnemyDodge(taughtAlerted),
                 OpponentTeamIndex,
                 maxDiveRangeThisRound
             );
@@ -3170,6 +3244,7 @@ public class GameLoop : NetworkBehaviour
                 continue;
             paths[kvp.Key] = (false, kvp.Value.Item2);
             diveUnitsThisRound.Add(kvp.Key);
+            RoundDives[kvp.Key] = (false, new List<Vector3>(kvp.Value.Item2));
         }
 
         SetDodgeAlerts(false);
@@ -3287,6 +3362,8 @@ public class GameLoop : NetworkBehaviour
             .Where(unit => unit != null && unit.GetComponent<NetworkObject>() != null)
             .Select(unit => (NetworkObjectReference)unit.GetComponent<NetworkObject>())
             .ToArray();
+        SandboxSession.SetLoadedDives(sandboxLoadedDives);
+        sandboxLoadedDives = null;
         StartDodgePlanningClientRpc(
             endTime,
             refs,
@@ -4076,7 +4153,7 @@ public class GameLoop : NetworkBehaviour
         yield return new WaitForSecondsRealtime(Mathf.Max(0f, seconds - EscortLegCurtainSeconds));
     }
 
-    // Mirrors ApplySandboxRebuild, except that the series, rosters and seats survive.
+    // Mirrors RebuildPracticeBoard, except that the series, rosters and seats survive.
     private void ApplyLegRebuild()
     {
         legTransitionStarted = false;
@@ -4087,6 +4164,7 @@ public class GameLoop : NetworkBehaviour
         latestTeamPlanVersions.Clear();
         retractedTeamPathFallbacks.Clear();
         dodgeAlertedTeamsThisRound.Clear();
+        ClearRoundRecord();
         forceRevealUntil.Clear();
         forceRevealToTeamUntil.Clear();
         ClearActiveSmokeCells();
@@ -5757,12 +5835,12 @@ public class GameLoop : NetworkBehaviour
 
     private void ServeSandboxRebuildNow()
     {
-        ApplySandboxRebuild();
+        RebuildPracticeBoard();
         roundNumber = 0;
         gameLoopCoroutine = StartCoroutine(StartGameLoopAfterFogSetup());
     }
 
-    private void ApplySandboxRebuild()
+    private void RebuildPracticeBoard()
     {
         sandboxRebuildPending = false;
         matchEnded = false;
@@ -5779,6 +5857,8 @@ public class GameLoop : NetworkBehaviour
         latestTeamPlanVersions.Clear();
         retractedTeamPathFallbacks.Clear();
         dodgeAlertedTeamsThisRound.Clear();
+        ClearRoundRecord();
+        sandboxLoadedDives = null;
         SandboxSession.ConsumeEnemyPlan();
         SandboxSession.ConsumeEnemyDodge();
         ClearActiveSmokeCells();
@@ -5792,12 +5872,12 @@ public class GameLoop : NetworkBehaviour
         ConfigureTeam(
             HostTeamIndex,
             NetworkManager.ServerClientId,
-            SandboxSession.BuildRoster(HostTeamIndex)
+            TutorialSession.IsActive ? TutorialSession.BuildRoster() : SandboxSession.BuildRoster(HostTeamIndex)
         );
         ConfigureTeam(
             OpponentTeamIndex,
             BotParticipantId,
-            SandboxSession.BuildRoster(OpponentTeamIndex)
+            TutorialSession.IsActive ? TutorialSession.BuildRoster() : SandboxSession.BuildRoster(OpponentTeamIndex)
         );
         spawns = CreateSpawnLayout(UseDevSpawnLayout());
 
@@ -5823,6 +5903,62 @@ public class GameLoop : NetworkBehaviour
             if (networkObject != null)
                 Destroy(networkObject.gameObject);
         }
+    }
+
+    private PathsDict sandboxLoadedDives;
+
+    // Restores a loaded round's health and cooldowns. Its orders either seed planning or, for a round copied in
+    // its dodge window, are committed here; returns whether planning is skipped.
+    private bool ApplySandboxLoadedRound()
+    {
+        if (!IsServer || !SandboxSession.IsActive)
+            return false;
+        List<SandboxUnitState>[] states = SandboxSession.TakeLoadedUnitStates(out bool resumesDodge);
+        if (states == null)
+            return false;
+
+        PathsDict orders = new();
+        PathsDict dives = new();
+        for (int teamIndex = 0; teamIndex < states.Length && teamIndex < TeamCount; teamIndex++)
+        {
+            PathsDict teamOrders = new();
+            foreach (GameObject unit in GetTeamUnits(teamIndex))
+            {
+                Unit identity = unit != null ? unit.GetComponent<Unit>() : null;
+                if (identity == null || identity.RosterSlot < 0 || identity.RosterSlot >= states[teamIndex].Count)
+                    continue;
+
+                SandboxUnitState state = states[teamIndex][identity.RosterSlot];
+#if UNITY_EDITOR
+                Health health = unit.GetComponent<Health>();
+                if (health != null && state.health > 0f && state.health < health.CurrentHealth)
+                    health.DevSetHealth(state.health);
+#endif
+                identity.ServerRestoreState(state.cooldownRounds);
+                NotifyAbilityCooldownChanged(unit, identity.AbilityCooldownRoundsRemaining);
+                if (state.orderCells != null && state.orderCells.Count > 0)
+                    teamOrders[unit] = (state.ability, state.orderCells.Select(gridCoordToWorld).ToList());
+                if (state.diveCells != null && state.diveCells.Count > 1)
+                    dives[unit] = (false, state.diveCells.Select(gridCoordToWorld).ToList());
+            }
+
+            foreach (var entry in teamOrders)
+                orders[entry.Key] = entry.Value;
+            if (!resumesDodge)
+                continue;
+            if (teamIndex == HostTeamIndex)
+            {
+                submittedTeamPaths[teamIndex] = SanitizePaths(teamOrders, teamIndex);
+                latestTeamPlanVersions[teamIndex] = 0;
+            }
+            else
+                SandboxSession.SetPendingEnemyPlan(teamOrders);
+        }
+
+        sandboxLoadedDives = dives.Count > 0 ? dives : null;
+        if (!resumesDodge)
+            SandboxSession.SetLoadedOrders(orders);
+        return resumesDodge;
     }
 
     private void ApplySandboxWalls()
@@ -7544,6 +7680,7 @@ public class GameLoop : NetworkBehaviour
         latestTeamPlanVersions.Clear();
         retractedTeamPathFallbacks.Clear();
         dodgeAlertedTeamsThisRound.Clear();
+        ClearRoundRecord();
         SandboxSession.ConsumeEnemyPlan();
         SandboxSession.ConsumeEnemyDodge();
         if (opening != null && PlanMovement.Instance != null)

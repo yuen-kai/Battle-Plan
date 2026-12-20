@@ -28,6 +28,8 @@ public class Unit : NetworkBehaviour
         && TeamIndex == GameLoop.Instance.LocalTeamIndex;
 
     public bool IsStunned => IsStunnedAt(stunState.Value, CurrentServerTime);
+    internal float? StunProgress =>
+        stunState.Value.Active ? stunState.Value.ProgressAt(CurrentServerTime) : null;
 
     [HideInInspector]
     public bool selectMovement = true;

@@ -323,6 +323,33 @@
     margin-top: 4px;
 }
 
+.sandbox-pick--map {
+    width: 112px;
+}
+
+.sandbox-pick--current {
+    border-color: var(--toy-primary);
+}
+
+.sandbox-pick__layout {
+    flex-direction: column;
+    padding: 2px;
+    background-color: var(--toy-inset);
+}
+
+.sandbox-pick__layout-row {
+    flex-direction: row;
+}
+
+.sandbox-pick__layout-cell {
+    width: 8px;
+    height: 8px;
+}
+
+.sandbox-pick__layout-cell--wall {
+    background-color: var(--toy-text);
+}
+
 .sandbox-pick--remove {
     justify-content: center;
     background-color: var(--toy-surface-quiet);

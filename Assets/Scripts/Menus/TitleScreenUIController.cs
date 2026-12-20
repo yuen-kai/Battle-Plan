@@ -33,6 +33,8 @@ public class TitleScreenUIController : MonoBehaviour
     private VisualElement creditsModal;
     private VisualElement modeModal;
     private VisualElement crewModal;
+    private UnitInfoPopup info;
+    private Button slotInfo;
     private VisualElement roadModal;
     private VisualElement activeModal;
     private SettingsPanelBinder settings;
@@ -129,6 +131,9 @@ public class TitleScreenUIController : MonoBehaviour
         }
 
         CacheElements();
+        info = new UnitInfoPopup(root, crewModal.Q(className: "home-crew-panel"));
+        slotInfo = RequireElement<Button>("slot-info");
+        slotInfo.clicked += InspectSlot;
         crew = PlayerProfile.GetCrew(Catalog);
         BuildCrewEditor();
         ConsoleUiNavigation.ConfigureButtons(root);
@@ -148,6 +153,9 @@ public class TitleScreenUIController : MonoBehaviour
 
     private void OnDisable()
     {
+        info?.Dispose();
+        if (slotInfo != null)
+            slotInfo.clicked -= InspectSlot;
         UnregisterCallbacks();
         MobileDisplay.ForgetScreen(document);
         GameSettings.Flush();
@@ -728,11 +736,11 @@ public class TitleScreenUIController : MonoBehaviour
 
             int captured = unitIndex;
             bool unlocked = PlayerProfile.IsUnlocked(unitIndex);
-            Button button = new(() => AssignUnit(captured)) { name = $"crew-unit-{unitIndex}" };
+            Button button = new() { name = $"crew-unit-{unitIndex}" };
             button.AddToClassList("button");
             button.AddToClassList("home-unit");
             button.EnableInClassList("home-unit--locked", !unlocked);
-            button.SetEnabled(unlocked);
+            button.clicked += () => InspectCandidate(captured);
             VisualElement portrait = new() { pickingMode = PickingMode.Ignore };
             portrait.AddToClassList("home-unit__portrait");
             SetPortrait(portrait, data);
@@ -746,8 +754,7 @@ public class TitleScreenUIController : MonoBehaviour
             button.Add(portrait);
             button.Add(name);
             button.Add(unitClass);
-            if (unlocked)
-                button.clicked += PlayClick;
+            button.clicked += PlayClick;
             rosterCards[unitIndex] = button;
             crewRoster.Add(button);
         }
@@ -811,6 +818,21 @@ public class TitleScreenUIController : MonoBehaviour
         ShowModal(crewModal, slotButtons.Count > activeSlot ? slotButtons[activeSlot] : crewCloseButton, crewButton);
     }
 
+    private void InspectSlot()
+    {
+        CancelHeldSlot();
+        info.Open(UnitAt(crew[activeSlot]), slotInfo);
+    }
+
+    private void InspectCandidate(int index)
+    {
+        CancelHeldSlot();
+        bool unlocked = PlayerProfile.IsSelectable(Catalog, index);
+        string label = unlocked ? $"Replace {UnitAt(crew[activeSlot]).unitName}"
+            : $"Unlock at {PlayerProfile.UnlockThreshold(index)} trophies";
+        info.Open(UnitAt(index), rosterCards[index], label, unlocked ? () => AssignUnit(index) : null);
+    }
+
     private void SelectSlot(int slot)
     {
         if (suppressSlotSelect)
@@ -828,6 +850,11 @@ public class TitleScreenUIController : MonoBehaviour
             return;
         }
 
+        if (slot == activeSlot && !ConsoleUiNavigation.IsEnabled)
+        {
+            info.Open(UnitAt(crew[slot]), slotButtons[slot]);
+            return;
+        }
         if (ConsoleUiNavigation.IsEnabled && slot == activeSlot)
             heldSlot = slot;
         activeSlot = slot;
@@ -1296,7 +1323,7 @@ public class TitleScreenUIController : MonoBehaviour
 
     private void OnKeyDown(KeyDownEvent evt)
     {
-        if (evt.keyCode != KeyCode.Escape)
+        if (info.IsOpen || evt.keyCode != KeyCode.Escape)
             return;
 
         if (UnlockShowing)
