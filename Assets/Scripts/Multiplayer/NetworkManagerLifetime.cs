@@ -2,10 +2,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Keeps the first NGO NetworkManager as the single persistent runtime instance. Revisiting the
-/// JoinGame scene otherwise creates another DontDestroyOnLoad manager on every visit.
-/// </summary>
+// Revisiting the JoinGame scene would otherwise create another DontDestroyOnLoad NetworkManager each visit.
 public static class NetworkManagerLifetime
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

@@ -1,17 +1,3 @@
-// Battle Plan — the coals still alight in a scorch once the fire bed has burned out.
-//
-// The bed in BP_AftermathCoals is one field of fire and it dies as one, which leaves the last panel
-// of a strip with nothing burning in it at all. What a fire actually leaves is a dozen separate
-// lumps glowing in the char, and separate is the whole point: the same area spent as one mass reads
-// as a small fire rather than as the remains of a large one.
-//
-// One coal per cell of a jittered lattice, the corner cells dropped so the scatter cannot land on
-// clean floor, which fixes the count and stops the placement clumping. Every coal is cut with a
-// near-step alpha and filled at coverage one with the same ember the bed burns at, so a coal's
-// pixels land on the fire's own colour rather than blending toward the char under them: dimming a
-// coal would walk it out of the luminance band it exists to occupy, so what shrinks is the coal and
-// never its heat. Each runs its own flicker, creeps its own outline and goes out at its own moment.
-//
 // Textureless, driven from Aftermath.cs; _Age is the effect's own clock rather than the scene's.
 Shader "BattlePlan/AftermathCoalScatter"
 {
@@ -157,8 +143,7 @@ Shader "BattlePlan/AftermathCoalScatter"
                     {
                         float2 cell = origin + float2(i, j);
 
-                        // The lattice is square and a burn is not, so every cell whose centre falls
-                        // outside the inscribed disc is dropped. That is what fixes the count.
+                        // Cells whose centre falls outside the inscribed disc are dropped.
                         float2 fromMiddle = (cell + 0.5) / _Cells - 0.5;
                         if (dot(fromMiddle, fromMiddle) > 0.25)
                             continue;
@@ -177,13 +162,10 @@ Shader "BattlePlan/AftermathCoalScatter"
 
                         float2 offset = grid - (cell + 0.5 + (h.xy - 0.5) * (2.0 * _Jitter));
                         float dist = length(offset);
-                        // Well clear of the widest the wobble can push this coal's edge, so no
-                        // fragment near a visible boundary is ever decided by this test.
+                        // Conservative early-out, clear of the widest the wobble can push this coal's edge.
                         if (dist > radius * (1.6 + _Wobble))
                             continue;
 
-                        // A coal is a lump, never a disc, and its outline creeps as it burns down.
-                        // Taken on the coal's own direction so no point on the edge loses its step.
                         float2 dir = dist > 1e-5 ? offset / dist : float2(1.0, 0.0);
                         float wobble =
                             (ScatterFbm(dir * 1.3 + h.xy * 31.0 + _Age * 0.5) - 0.5)

@@ -1,139 +1,50 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Every board the game can play, and which one is live.
-///
-/// <see cref="Active"/> is a plain cached field rather than a lookup, because
-/// <c>GameLoop.wallLayout</c> resolves through it inside the line-of-sight inner loop. It is
-/// repointed only from <see cref="MatchOptions.SetCurrent"/>, so host and client follow the same
-/// replicated match options and can never disagree about where the walls are.
-///
-/// The set spans one dial — how exposed the objective is — so boards can be read against each
-/// other. See <c>docs/design/MapPlan.md</c>.
-/// </summary>
+// Active is a cached field because line of sight reads it in its inner loop; only MatchOptions.SetCurrent repoints it.
 public static class MapCatalog
 {
-    public static readonly MapDefinition Concourse = new(
-        MapId.Concourse,
-        "Concourse",
-        "Open hall · long crossing lanes",
+    public static readonly MapDefinition ConcourseCompact = new(
+        MapId.ConcourseCompact,
+        "Concourse Compact",
+        "Central hall · four lanes",
         new[]
         {
-            "...............",
-            "....#.....#....",
-            ".......#.......",
-            "..#..#...#..#..",
-            "#.............#",
-            "#.............#",
-            "..#..#...#..#..",
-            ".......#.......",
-            "....#.....#....",
-            "...............",
-        }
-    );
-
-    /// <summary>
-    /// Concourse's blockout with corner-weighted deployment, so the contested axis runs corner to
-    /// corner. Two slots reach the hill in one round and two take the long way, which makes roster
-    /// order a real deployment decision.
-    /// </summary>
-    public static readonly MapDefinition ConcourseOblique = new(
-        MapId.ConcourseOblique,
-        "Concourse Oblique",
-        "Same hall · diagonal contest",
-        new[]
-        {
-            "...............",
-            "....#.....#....",
-            ".......#.......",
-            "..#..#...#..#..",
-            "#.............#",
-            "#.............#",
-            "..#..#...#..#..",
-            ".......#.......",
-            "....#.....#....",
-            "...............",
+            "...........",
+            ".....#.....",
+            "#..#...#..#",
+            "...........",
+            "...........",
+            "#..#...#..#",
+            ".....#.....",
+            "...........",
         },
-        hostDeploymentColumns: new Vector2Int(0, 8)
+        MapDefinition.Cells(new RectInt(4, 2, 3, 4)),
+        randomPickWeight: 1f
     );
 
-    /// <summary>
-    /// The hill as a walled compound with four one-cell doorways at (8,7), (6,2), (5,5) and (9,4),
-    /// offset so no straight line runs through the objective.
-    /// </summary>
-    public static readonly MapDefinition Bastion = new(
-        MapId.Bastion,
-        "Bastion",
-        "Fortified hill · four doorways",
+    public static readonly MapDefinition ConcourseSpine = new(
+        MapId.ConcourseSpine,
+        "Concourse Spine",
+        "Split hill · central spine",
         new[]
         {
-            "...............",
-            "..#.#.....#.#..",
-            ".#...###.#...#.",
-            "..#..#...#..#..",
-            "...#.....#.#...",
-            "...#.#.....#...",
-            "..#..#...#..#..",
-            ".#...#.###...#.",
-            "..#.#.....#.#..",
-            "...............",
-        }
+            "...........",
+            "...#...#...",
+            ".#.#...##..",
+            ".....#.....",
+            ".....#.....",
+            "..##...#.#.",
+            "...#...#...",
+            "...........",
+        },
+        MapDefinition.Cells(new RectInt(4, 2, 3, 4)),
+        randomPickWeight: 4f
     );
 
-    /// <summary>Dense close quarters: no straight line anywhere exceeds six cells.</summary>
-    public static readonly MapDefinition Foundry = new(
-        MapId.Foundry,
-        "Foundry",
-        "Close quarters · short sightlines",
-        new[]
-        {
-            "...............",
-            "..#...#.#...#..",
-            "#...#..#..#...#",
-            ".#...#...#...#.",
-            "...##.....##...",
-            "...##.....##...",
-            ".#...#...#...#.",
-            "#...#..#..#...#",
-            "..#...#.#...#..",
-            "...............",
-        }
-    );
+    public static readonly IReadOnlyList<MapDefinition> All = new[] { ConcourseCompact, ConcourseSpine };
 
-    /// <summary>
-    /// Two spines split the board into an exposed centre court and two protected side corridors,
-    /// each with a near and a far doorway, so route choice costs something.
-    /// </summary>
-    public static readonly MapDefinition Causeway = new(
-        MapId.Causeway,
-        "Causeway",
-        "Spines · centre court and side corridors",
-        new[]
-        {
-            "...#.......#...",
-            "...#..#....#...",
-            ".......##......",
-            "...#.#...#.#...",
-            "...#.......#...",
-            "...#.......#...",
-            "...#.#...#.#...",
-            "......##.......",
-            "...#....#..#...",
-            "...#.......#...",
-        }
-    );
-
-    public static readonly IReadOnlyList<MapDefinition> All = new[]
-    {
-        Concourse,
-        ConcourseOblique,
-        Bastion,
-        Foundry,
-        Causeway,
-    };
-
-    public static readonly MapDefinition Fallback = Concourse;
+    public static readonly MapDefinition Fallback = ConcourseCompact;
 
     private static MapDefinition active = Fallback;
 
@@ -143,16 +54,28 @@ public static class MapCatalog
 
     public static MapDefinition ById(MapId id) => Find(id) ?? Fallback;
 
+    public static MapDefinition PickRandom(System.Random random)
+    {
+        float total = 0f;
+        for (int index = 0; index < All.Count; index++)
+            total += All[index].RandomPickWeight;
+
+        double roll = random.NextDouble() * total;
+        for (int index = 0; index < All.Count; index++)
+        {
+            roll -= All[index].RandomPickWeight;
+            if (roll < 0)
+                return All[index];
+        }
+        return All[All.Count - 1];
+    }
+
     public static void SetActive(MapId id)
     {
         active = ById(id);
     }
 
-    /// <summary>
-    /// Points the board at a definition directly, including an off-catalog
-    /// <see cref="MapDefinition.Scratch"/>. Callers own restoring the previous value; the next
-    /// <see cref="MatchOptions.SetCurrent"/> will reset it to the selected map regardless.
-    /// </summary>
+    // Callers own restoring the previous board; the next MatchOptions.SetCurrent resets it regardless.
     public static void SetActive(MapDefinition map)
     {
         active = map ?? Fallback;

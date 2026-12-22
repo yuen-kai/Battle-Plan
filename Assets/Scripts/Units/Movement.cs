@@ -3,9 +3,6 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// Movement system on a grid, handling movement and rotation. Transitions to shooting mode after movement.
-/// </summary>
 public class Movement : NetworkBehaviour
 {
     public struct TimedMoveSpeedBoost
@@ -30,10 +27,7 @@ public class Movement : NetworkBehaviour
             return true;
         }
 
-        /// <summary>
-        /// An open-ended boost, for buffs whose window is a phase of play rather than a stopwatch:
-        /// it stays on until something clears it, which for a round-scoped buff is the round ending.
-        /// </summary>
+        // Stays on until something clears it; for a round-scoped buff that is the round ending.
         public bool TrySetUntilCleared(float requestedMultiplier, float startsAt)
         {
             if (!IsUsableBoost(requestedMultiplier, startsAt))
@@ -92,8 +86,11 @@ public class Movement : NetworkBehaviour
     public bool IsSpeedBoostIndicatorActive =>
         speedBoostIndicator != null && speedBoostIndicator.IsVisible;
 
-    /// <summary>True while a dodger is picking itself up and cannot shoot.</summary>
+    // True while a dodger is picking itself up and cannot shoot.
     public bool IsRecoveringFromDive => diveRecovery.Value.Active;
+    internal float? DiveRecoveryProgress =>
+        IsRecoveringFromDive ? diveRecovery.Value.ProgressAt(NetworkManager.ServerTime.Time) : null;
+    public bool HasSpeedBoostPresentation => temporaryMoveSpeedBoostPresentationActive.Value;
 
     public bool CanShootWhileMoving => unitData != null && unitData.canShootWhileMoving;
 
@@ -111,9 +108,7 @@ public class Movement : NetworkBehaviour
     // reconstructs the current presentation state. Gameplay speed remains server-only above.
     private readonly NetworkVariable<bool> temporaryMoveSpeedBoostPresentationActive = new(false);
 
-    // One replicated write per dive rather than a per-frame countdown: the indicator's fill is a
-    // pure function of elapsed server time, so every peer can draw the correct point in the
-    // recovery from the moment it learns about it — including a peer fog reveals midway through.
+    // Written once per dive; the indicator's fill derives from elapsed server time, so fog-revealed peers draw it correctly.
     private readonly NetworkVariable<DiveRecoveryState> diveRecovery = new();
 
     // CONTROLLER
@@ -179,11 +174,7 @@ public class Movement : NetworkBehaviour
         return true;
     }
 
-    /// <summary>
-    /// A boost that lasts as long as the round does rather than for a set number of seconds, so a
-    /// unit keeps it for however long its own orders take to walk out. GameLoop ends it at the
-    /// round boundary; death and respawn clear it the same way they clear a timed one.
-    /// </summary>
+    // GameLoop ends it at the round boundary; death and respawn clear it like a timed boost.
     public bool TryApplyMoveSpeedBoostForRound(float multiplier, float startsAt)
     {
         if (!IsServer)
@@ -215,6 +206,12 @@ public class Movement : NetworkBehaviour
         // The recovery hold lives inside the stopped movement coroutine, so anything that cuts
         // movement short — the next round, a respawn — has already ended it in fact.
         ClearDiveRecovery();
+        if (IsServer && animator != null && animator.HeldState is "Dive" or "DiveRecovery")
+        {
+            string next = GetComponent<Unit>().IsStunned ? "DiveRecovery" : "Idle";
+            if (animator.HeldState != next)
+                animator.PlayAnimation(next);
+        }
     }
 
     public void StartMovement(List<Vector3> cells, bool dive = false)
@@ -229,9 +226,7 @@ public class Movement : NetworkBehaviour
         moving = false;
 
         Shooting shooting = transform.GetComponent<Shooting>();
-        // A dodger stops counting as moving the moment it lands, so the round can order weapons
-        // cold while it is still on the floor. Coming up after that means it missed the fight,
-        // rather than earning a late magazine fired at units that have already ceased fire.
+        // A dodger stops counting as moving the moment it lands, so the round can order weapons cold while it is still down.
         if (onlyIfWeaponsStillFree && !shooting.allowShooting)
         {
             shooting.StandDown();
@@ -252,7 +247,7 @@ public class Movement : NetworkBehaviour
     {
         if (animator != null)
         {
-            animator.PlayAnimation("Moving");
+            animator.PlayAnimation(dive && cells.Count > 1 ? "Dive" : "Moving");
         }
 
         moving = true;
@@ -278,11 +273,6 @@ public class Movement : NetworkBehaviour
         transitionToShooting(onlyIfWeaponsStillFree: dive);
     }
 
-    /// <summary>
-    /// The cost of the dive: the dodger is down where it landed and cannot shoot until it is back
-    /// up. It stops counting as moving first, so a dodge holds the round's weapons free no longer
-    /// than the dive itself did — the recovery is the dodger's to pay, not everyone else's.
-    /// </summary>
     private IEnumerator RecoverFromDive()
     {
         float recovery = GameLoop.DodgeRecoverySeconds;
@@ -290,12 +280,8 @@ public class Movement : NetworkBehaviour
             yield break;
 
         moving = false;
-        if (animator != null)
-        {
-            animator.PlayAnimation("DiveRecovery");
-        }
-
         BeginDiveRecovery(recovery);
+        animator?.PlayAnimation("DiveRecovery");
         yield return new WaitForSeconds(recovery);
         ClearDiveRecovery();
     }
@@ -402,22 +388,8 @@ public class Movement : NetworkBehaviour
         if (diveRecoveryPulse != null)
             diveRecoveryPulse.SetRecovery(state);
     }
-
-    // HELPER
-    //public Vector2Int ConvertToGridCoords(Vector3 position)
-    //{
-    //    int x = Mathf.RoundToInt(position.x / GameLoop.cellSize);
-    //    int z = Mathf.RoundToInt(position.z / GameLoop.cellSize);
-    //    return new Vector2Int(x, z);
-    //}
 }
 
-/// <summary>
-/// A dive recovery as replicated: when the dodger went down on the server clock and how long it
-/// stays down. The indicator's fill is a pure function of elapsed time, so this is written once per
-/// dive instead of every frame, and a peer that fog reveals midway through still draws the right
-/// point in the recovery.
-/// </summary>
 public struct DiveRecoveryState : INetworkSerializable, System.IEquatable<DiveRecoveryState>
 {
     public bool Active;
@@ -431,7 +403,7 @@ public struct DiveRecoveryState : INetworkSerializable, System.IEquatable<DiveRe
         Duration = Mathf.Max(0.0001f, duration);
     }
 
-    /// <summary>Recovery position, 0 as the dodger lands through 1 when it is back on its feet.</summary>
+    // 0 as the dodger lands through 1 when it is back on its feet.
     public float ProgressAt(double serverTime)
     {
         return Mathf.Clamp01((float)((serverTime - StartServerTime) / Duration));
@@ -463,20 +435,12 @@ public struct DiveRecoveryState : INetworkSerializable, System.IEquatable<DiveRe
     }
 }
 
-/// <summary>
-/// Where a ground effect drawn under a unit has to sit to be seen at all. A unit does not stand on
-/// the board — it stands on its own base plate, whose top face is above the collider bottom that
-/// the board plane is measured from — so a quad laid on that plane is depth-buried by the very
-/// plate the unit is standing on. Every floor visual clears the plate through this.
-/// </summary>
+// Units stand on a base plate above the board plane, so floor visuals must clear the plate or be depth-buried by it.
 public static class UnitBasePlate
 {
     public const string NamePrefix = "BasePuck";
 
-    /// <summary>
-    /// Height above a unit's board plane that clears its base plate by <paramref name="groundOffset"/>,
-    /// falling back to the bare offset for anything built without a plate.
-    /// </summary>
+    // Falls back to the bare offset for anything built without a plate.
     public static float ClearanceAbovePlane(Transform unitTransform, float groundOffset)
     {
         Collider unitCollider =
@@ -496,18 +460,7 @@ public static class UnitBasePlate
         return plateTop - bottom + groundOffset;
     }
 
-    /// <summary>
-    /// The same clearance measured from the unit's own origin instead of its board plane, for
-    /// anything that has to place itself on the frame the unit was positioned.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="ClearanceAbovePlane"/> answers from the board plane, so a caller parenting to the
-    /// unit has to subtract the collider's half height to get back to the origin — reading the
-    /// collider twice and the plate's renderer once. A collider's bounds lag a transform that moved
-    /// this frame and a renderer's do not, so on exactly the frame a unit spawns or teleports those
-    /// two readings disagree and the visual lands a whole unit height out. This reads the plate
-    /// only, which is never stale.
-    /// </remarks>
+    // Reads the plate's renderer only: collider bounds lag a transform moved this frame, so mixing the two misplaces visuals on spawn or teleport.
     public static float ClearanceAboveOrigin(Transform unitTransform, float groundOffset)
     {
         if (unitTransform == null)
@@ -531,17 +484,7 @@ public static class UnitBasePlate
         return (unitCollider != null ? unitCollider.bounds.min.y - originY : 0f) + groundOffset;
     }
 
-    /// <summary>
-    /// Height above a unit's own origin that clears the board itself by
-    /// <paramref name="groundOffset"/>, for a visual that has to sit at a fixed height over the
-    /// deck rather than hug whatever plate its unit happens to have.
-    /// </summary>
-    /// <remarks>
-    /// The plate's underside is the board plane: the puck's rim rests on the deck, so its lowest
-    /// renderer bound is the collider's bottom. It is read from the renderers anyway, for the
-    /// reason given on <see cref="ClearanceAboveOrigin"/> — a collider's bounds lag a transform
-    /// that moved this frame and a renderer's do not.
-    /// </remarks>
+    // Clears the board rather than the plate. Read from renderers because collider bounds lag a transform moved this frame.
     public static float BoardClearanceAboveOrigin(Transform unitTransform, float groundOffset)
     {
         if (unitTransform == null)
@@ -568,11 +511,6 @@ public static class UnitBasePlate
     }
 }
 
-/// <summary>
-/// Local-only move speed boost presentation. A pulsing teal ground ring identifies the positive buff,
-/// while three animated floor streaks trail opposite the unit's facing to communicate speed.
-/// Runtime construction keeps the effect on every unit without prefab or scene dependencies.
-/// </summary>
 public sealed class SpeedBoostIndicatorVisual : MonoBehaviour
 {
     public const string GameObjectName = "SpeedBoostIndicator";

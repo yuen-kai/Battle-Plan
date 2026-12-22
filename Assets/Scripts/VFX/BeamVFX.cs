@@ -1,17 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-/// <summary>
-/// Two-layer energy beam (white-hot core + colored glow) built from LineRenderers using the
-/// BattlePlan/EnergyBeam shader. Purely local/visual — spawn it on each peer (e.g. from the
-/// existing ClientRpcs in AreaLock/Shooting) instead of the old Sprites/Default LineRenderers.
-///
-/// Typical use:
-///   BeamVFX beam = BeamVFX.Create(transform, start, end, teamColor);
-///   beam.Pulse();                        // idle threat loop
-///   yield return beam.Rush(0.35f);       // firing surge along the beam
-///   yield return beam.FadeOut(0.2f);     // cleanup (destroys itself)
-/// </summary>
+// Purely local: spawn it on each peer.
 public class BeamVFX : MonoBehaviour
 {
     [Header("Widths (world units)")]
@@ -29,7 +19,6 @@ public class BeamVFX : MonoBehaviour
     LineRenderer glowLine;
     Coroutine pulseRoutine;
 
-    /// <summary>Creates a beam from start to end, parented under <paramref name="parent"/>.</summary>
     public static BeamVFX Create(Transform parent, Vector3 start, Vector3 end, Color teamGlowColor)
     {
         GameObject beamObject = new("BeamVFX");
@@ -96,7 +85,6 @@ public class BeamVFX : MonoBehaviour
         glowLine.SetPosition(1, end);
     }
 
-    /// <summary>Slow menace pulse while the beam is armed but not firing.</summary>
     public void Pulse(float speed = 1.2f, float amount = 0.35f)
     {
         StopPulse();
@@ -124,10 +112,7 @@ public class BeamVFX : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Firing surge: a fat bulge travels start->end over <paramref name="duration"/>, ending on
-    /// full-width impact. Await this, then spawn ImpactShockwave + HitFlash at the target.
-    /// </summary>
+    // Await this, then spawn ImpactShockwave + HitFlash at the target.
     public IEnumerator Rush(float duration, int segments = 24)
     {
         StopPulse();
@@ -158,7 +143,6 @@ public class BeamVFX : MonoBehaviour
             for (int i = 0; i <= segments; i++)
             {
                 float segmentProgress = (float)i / segments;
-                // Bulge centered on the rush front, ~15% of beam length wide
                 float distanceToFront = Mathf.Abs(progress - segmentProgress);
                 float bulge = Mathf.Clamp01(1f - distanceToFront / 0.15f);
                 float multiplier = Mathf.Lerp(1f, rushWidthMultiplier, bulge * bulge);
@@ -172,7 +156,6 @@ public class BeamVFX : MonoBehaviour
             yield return null;
         }
 
-        // Impact frame: whole beam flashes wide for a beat
         ApplyWidthMultiplier(rushWidthMultiplier * 0.75f);
         yield return new WaitForSeconds(0.08f);
         ApplyWidthMultiplier(1f);
@@ -186,7 +169,7 @@ public class BeamVFX : MonoBehaviour
         glowLine.widthCurve = AnimationCurve.Constant(0f, 1f, glowWidth * multiplier);
     }
 
-    /// <summary>Fades the beam to nothing and destroys the whole BeamVFX object.</summary>
+    // Destroys the whole BeamVFX object when done.
     public IEnumerator FadeOut(float duration = 0.2f)
     {
         StopPulse();

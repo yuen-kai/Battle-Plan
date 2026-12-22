@@ -5,18 +5,6 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 
-/// <summary>
-/// The eight units <c>CharacterBuilder</c> writes, checked as shipped data rather than as builder
-/// output — the prefab is what the game loads, and a builder that runs clean but writes the wrong
-/// thing is the failure worth catching.
-///
-/// <para>
-/// Most of this is contract: the runtime finds these models by node name, by tag, and by the shader
-/// property it pushes a tint through. The judgement call is
-/// <see cref="TheRosterHasEightDifferentSilhouettes"/>, which is the whole reason these characters
-/// were rebuilt — the stand-ins they replace were eight bodies of one width and one height.
-/// </para>
-/// </summary>
 [TestFixture]
 public class CharacterModelEditModeTests
 {
@@ -32,17 +20,9 @@ public class CharacterModelEditModeTests
         "Voltaic",
     };
 
-    /// <summary>
-    /// Around what the hand-made Ramrod costs, and well under Soldier's twenty thousand. Rounded
-    /// bodies are not free — a smooth limb is rings of triangles where a faceted one was six
-    /// quads — so this is headroom for a launcher rather than for a mistake.
-    /// </summary>
     private const int TriangleBudget = 4600;
 
-    /// <summary>
-    /// <c>HitBody.Collect</c> walks the unit root's direct children and shoves each body part it
-    /// finds, so the model has to hang off exactly one node or a hit tears the character apart.
-    /// </summary>
+    // HitBody.Collect walks the root's direct children, so the model must hang off exactly one node.
     [TestCaseSource(nameof(Units))]
     public void TheModelHangsOffOneNodeUnderTheUnitRoot(string unit)
     {
@@ -53,7 +33,7 @@ public class CharacterModelEditModeTests
         Assert.That(body.Find("Anchors"), Is.Not.Null, "The anchor group is missing.");
     }
 
-    /// <summary><c>ArcSurge</c> resolves Voltaic's lightning origin through these two paths by name.</summary>
+    // ArcSurge resolves Voltaic's lightning origin through these two paths by name.
     [TestCaseSource(nameof(Units))]
     public void BothHandAnchorsResolveByPath(string unit)
     {
@@ -63,11 +43,7 @@ public class CharacterModelEditModeTests
         Assert.That(root.Find("Body/Anchors/RightHand"), Is.Not.Null);
     }
 
-    /// <summary>
-    /// <c>Unit.SetTeamIndicators</c> swaps slot 0 on every node carrying the tag, and looks at that
-    /// node's own renderer only. Two tagged nodes inside one model would recolour twice; none would
-    /// leave the unit with nothing on it saying whose it is.
-    /// </summary>
+    // Unit.SetTeamIndicators swaps slot 0 on each tagged node's own renderer, so exactly one node must carry the tag.
     [TestCaseSource(nameof(Units))]
     public void ExactlyOneTaggedSurfaceSaysWhoseUnitThisIs(string unit)
     {
@@ -84,11 +60,7 @@ public class CharacterModelEditModeTests
         Assert.That(tagged[0].GetComponent<Renderer>(), Is.Not.Null);
     }
 
-    /// <summary>
-    /// <c>HitFlash</c>, <c>StunPulse</c> and <c>DiveRecoveryPulse</c> all tint a body by pushing
-    /// <c>_BaseColor</c> through a property block. An albedo map would survive that push and
-    /// multiply against it, so a textured character never flashes.
-    /// </summary>
+    // HitFlash, StunPulse and DiveRecoveryPulse tint via _BaseColor in a property block; an albedo map would multiply against it.
     [TestCaseSource(nameof(Units))]
     public void EverySurfaceIsFlatColourAndTintable(string unit)
     {
@@ -110,7 +82,7 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>A character's hitbox is the capsule on the root. Geometry that can be hit on its own is a bug.</summary>
+    // The hitbox is the capsule on the root; independently hittable geometry is a bug.
     [TestCaseSource(nameof(Units))]
     public void TheModelCarriesNoColliders(string unit)
     {
@@ -127,15 +99,7 @@ public class CharacterModelEditModeTests
         Assert.That(bounds.size.z, Is.LessThan(GameLoop.cellSize * 1.35f), "Carried gear may overhang, but not by a cell.");
     }
 
-    /// <summary>
-    /// The one that actually catches a floating character, and the reason it is not simply
-    /// "feet at the model root": a unit is never drawn where it is spawned. <c>NetworkHelper</c>
-    /// puts the root on the grid and <c>Helper.heightOffset</c> then lifts it by half the capsule's
-    /// world height, so a model parented at zero hovers by exactly that much — invisible in the
-    /// prefab view, where there is no board to hover above. What has to be true is that after the
-    /// lift the feet meet the top of the unit's own base plate, which is where every hand-authored
-    /// unit stands too.
-    /// </summary>
+    // Helper.heightOffset lifts the root by half the capsule's world height, so after the lift the feet must meet the top of the base plate.
     [TestCaseSource(nameof(Units))]
     public void TheModelStandsOnItsBasePlateOnceSpawnHeightIsApplied(string unit)
     {
@@ -155,14 +119,7 @@ public class CharacterModelEditModeTests
         Assert.That(lift + feet, Is.LessThan(0.4f), "A unit this far off the deck reads as hovering.");
     }
 
-    /// <summary>
-    /// Limbs are solid, not flat. Everything on a character except its weapon is swept by
-    /// <c>MeshBuilder.AddTube</c>, whose sections have to come out square to the run; get the
-    /// frame wrong and each sweep collapses into a ribbon extruded along its own length instead of
-    /// a tube around it. That failure is close to invisible from the front — the body still has the
-    /// right outline and the gear still has volume — and obvious the moment a unit turns. The thigh
-    /// band is the probe because between knee and hip there is nothing but leg.
-    /// </summary>
+    // MeshBuilder.AddTube sections must be square to the run, or each sweep collapses into a ribbon; the thigh band is the probe.
     [TestCaseSource(nameof(Units))]
     public void LimbsAreSolidRatherThanFlat(string unit)
     {
@@ -178,13 +135,7 @@ public class CharacterModelEditModeTests
         );
     }
 
-    /// <summary>
-    /// The body is smooth-shaded and the weapon is not, which is the single clearest thing the five
-    /// hand-authored units have in common: not one of them has a faceted limb or a rounded-off gun.
-    /// Shading here is decided by nothing but vertex sharing — <c>MeshBuilder</c> accumulates a
-    /// face's normal onto its three vertices and normalises the sum — so a body that stopped being
-    /// smooth would be a body whose sections stopped being stitched, and this is what notices.
-    /// </summary>
+    // Shading is decided only by vertex sharing in MeshBuilder.
     [TestCaseSource(nameof(Units))]
     public void TheBodyIsSmoothShaded(string unit)
     {
@@ -208,12 +159,7 @@ public class CharacterModelEditModeTests
         );
     }
 
-    /// <summary>
-    /// Surfaces face out. <c>MeshBuilder</c> takes winding from an outward hint rather than from
-    /// the order a call site happens to list its corners in, and the cheapest way to show that held
-    /// for a whole character is that the mesh encloses a positive volume — an inside-out solid
-    /// encloses the same volume with the sign flipped.
-    /// </summary>
+    // An inside-out solid encloses a negative volume.
     [TestCaseSource(nameof(Units))]
     public void EverySolidEnclosesVolumeRatherThanBeingInsideOut(string unit)
     {
@@ -239,21 +185,13 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>
-    /// There is a face on the front of the head. Two eyeballs, two pupils and an open mouth is what
-    /// every hand-made unit has and it is most of why they read as characters rather than as chess
-    /// pieces — three hard value steps inside one silhouette, which is the only kind of detail that
-    /// survives to board distance. Probed as geometry rather than as node names because the face is
-    /// part of the body mesh, the way Soldier's is part of his.
-    /// </summary>
+    // Probed as geometry rather than node names because the face is part of the body mesh.
     [TestCaseSource(nameof(Units))]
     public void TheHeadHasAFaceOnTheFrontOfIt(string unit)
     {
         Transform body = Model(unit);
 
-        // The crown, and the one landmark on the figure that no weapon, pack or shield can move:
-        // the head is the highest skin on any of them. Anchoring to the whole model's box instead
-        // would measure Farsight's bow and Sentinel's shield as if they were part of his face.
+        // Anchored to the crown rather than the model's box, which weapons and shields would skew.
         List<Vector3> skin = Painted(body, "Char_Skin");
         Assert.That(skin, Is.Not.Empty, $"{unit} has no skin on it.");
 
@@ -272,8 +210,6 @@ public class CharacterModelEditModeTests
         Assert.That(white.min.x, Is.LessThan(0f), $"{unit} is missing its left eye.");
         Assert.That(white.max.x, Is.GreaterThan(0f), $"{unit} is missing its right eye.");
 
-        // Pupils sit proud of the eyeballs, which is what keeps the face three separate values at
-        // board distance instead of one grey smudge.
         Assert.That(
             Box(ink).max.z,
             Is.GreaterThan(white.max.z),
@@ -295,11 +231,7 @@ public class CharacterModelEditModeTests
         Assert.That(triangles, Is.GreaterThan(400), "A body this cheap is a box with a head on it.");
     }
 
-    /// <summary>
-    /// The rig, joint by joint against <see cref="CharacterSkeleton"/>. Clips bind by path, so a
-    /// renamed or reparented joint does not fail — it silently stops driving the character, which
-    /// is the failure mode worth a test.
-    /// </summary>
+    // Clips bind by path, so a renamed or reparented joint silently stops driving the character.
     [TestCaseSource(nameof(Units))]
     public void TheRigHangsUnderTheModelRootWhereTheClipsLookForIt(string unit)
     {
@@ -312,11 +244,7 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>
-    /// Every vertex locked to exactly one bone at full weight. A blended vertex would pinch the two
-    /// interpenetrating solids it straddles, and one naming a bone the mesh has no bind pose for
-    /// collapses to the model's origin — a spike out from between the unit's feet.
-    /// </summary>
+    // A blended vertex pinches the solids it straddles; one naming a bone without a bind pose collapses to the origin.
     [TestCaseSource(nameof(Units))]
     public void EverySurfaceIsRigidlyBoundToOneBoneEach(string unit)
     {
@@ -345,11 +273,7 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>
-    /// The states <c>AnimationHandler</c> asks for by name. It cross-fades onto whatever the
-    /// controller has and no-ops on what it has not, so a missing state is not an error in the
-    /// console — it is a unit that never animates and nobody notices for a month.
-    /// </summary>
+    // AnimationHandler cross-fades by state name and silently no-ops on missing states.
     [TestCaseSource(nameof(Units))]
     public void TheControllerCarriesTheStatesTheGameAsksFor(string unit)
     {
@@ -362,11 +286,7 @@ public class CharacterModelEditModeTests
         Assert.That(machine.defaultState.name, Is.EqualTo("Idle"), "A unit stands idle until it is told otherwise.");
     }
 
-    /// <summary>
-    /// Every curve in every clip resolves against the prefab it is written to drive, which is the
-    /// test here that earns its keep: a clip with the wrong binding path or the wrong property name
-    /// imports clean, plays clean, reports its full length, and moves nothing whatsoever.
-    /// </summary>
+    // A clip with a wrong binding path or property imports and plays clean while moving nothing.
     [TestCaseSource(nameof(Units))]
     public void EveryCurveDrivesAJointThatExists(string unit)
     {
@@ -390,24 +310,7 @@ public class CharacterModelEditModeTests
         Assert.That(curves, Is.GreaterThan(40), $"{unit} is barely animated at {curves} curves.");
     }
 
-    /// <summary>
-    /// A unit's gun has to be on the line its own shot travels.
-    ///
-    /// <para>
-    /// <c>Shooting</c> spawns a round at <c>transform.position</c> — the unit's root, the centre of
-    /// the body — and sends it straight down the unit's forward axis. The rig draws the weapons
-    /// somewhere else entirely: hung off a hand, out to one side and canted across the body. Left
-    /// alone that is a unit firing out of its chest while its gun points somewhere else, which from
-    /// the board camera, nearly overhead, is exactly the part that shows.
-    /// </para>
-    ///
-    /// <para>
-    /// So the aiming pose turns the chest until the bore crosses the centre line and the wrist until
-    /// it runs straight down it. Both are solved rather than dialled in, which is why this asserts
-    /// hundredths of a degree rather than something forgiving — anything looser would pass on a
-    /// solve that had quietly stopped converging.
-    /// </para>
-    /// </summary>
+    // Shooting spawns rounds at the root along its forward axis, so the solved aim pose must put the bore on that line; the tight tolerance catches a solve that stopped converging.
     [TestCaseSource(nameof(Units))]
     public void EveryUnitAimsAlongTheLineItsOwnShotTravels(string unit)
     {
@@ -420,9 +323,7 @@ public class CharacterModelEditModeTests
             );
             Assert.That(clip, Is.Not.Null, $"{unit} has no Aiming clip.");
 
-            // Which hand holds the weapon is whichever one the clip turns: the aim correction is
-            // applied to the hand the geometry follows and to no other. Read rather than restated,
-            // so the bow being in the other hand cannot go stale here.
+        // The weapon hand is read from the clip rather than restated, so it cannot go stale.
             Transform hand = WeaponHand(body, clip);
             Transform weapon = body.Find(CharacterSkeleton.Path(CharacterBone.Weapon));
 
@@ -474,19 +375,7 @@ public class CharacterModelEditModeTests
         return null;
     }
 
-    /// <summary>
-    /// No clip may rotate a bone that rests turned, which is the rule the rig is built around and
-    /// the one worth a test of its own.
-    ///
-    /// <para>
-    /// An Euler curve carries an absolute local rotation rather than an offset from rest, so a clip
-    /// keying zero on a bone that rests aimed somewhere does not leave it alone — it snaps it
-    /// square. On the weapon pivot, which rests aimed down the barrel, that tore Salvo's six
-    /// barrels off the gun and left them hanging in the air beside it, reading as a second weapon.
-    /// The rig answers it by splitting the aim onto a parent no clip touches; this is what keeps it
-    /// answered.
-    /// </para>
-    /// </summary>
+    // Euler curves are absolute local rotations, so keying a bone that rests turned snaps it square; the aim lives on a parent no clip touches.
     [TestCaseSource(nameof(Units))]
     public void NoClipRotatesABoneThatRestsTurned(string unit)
     {
@@ -522,16 +411,7 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>
-    /// Salvo's six barrels turn while it is firing and only while it is firing.
-    ///
-    /// <para>
-    /// Aiming is the state that matters here and the reason it is asserted rather than assumed:
-    /// <c>AnimationHandler.TriggerAnimation</c> hands back to whatever was being held once a round
-    /// is away, which through a magazine is Aiming. A rotor turning in that clip is a rotor that
-    /// never stops again once the unit has fired its first shot.
-    /// </para>
-    /// </summary>
+    // AnimationHandler.TriggerAnimation hands back to Aiming after a shot, so a rotor turning in Aiming would never stop.
     [Test]
     public void SalvosRotorTurnsOnlyWhileItIsFiring()
     {
@@ -559,17 +439,11 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>
-    /// What the weapon does to the body that fires it. A rotary gun's shove arrives continuously
-    /// rather than in rounds, so Salvo has to buzz where the rest of the roster kicks — and by a
-    /// wide enough margin that nobody retunes it back by accident.
-    /// </summary>
     [Test]
     public void ARotaryGunBuzzesWhereTheRosterKicks()
     {
         float salvo = Recoil("Salvo");
 
-        // Six degrees as it ships, against eleven for the bow and thirty-one for the launcher.
         Assert.That(salvo, Is.LessThan(8f), $"Salvo kicks {salvo:0.0} degrees; a rotary gun does not kick.");
 
         foreach (string unit in Units)
@@ -585,15 +459,7 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>
-    /// Total degrees the rotor is turned through by one clip, read off its curves.
-    ///
-    /// <para>
-    /// Taken as the widest of the three axes rather than the first one found. Setting any one
-    /// Euler component makes Unity write the whole triple, so a rotor spun about Y alone still
-    /// ships flat X and Z curves — and X is the one that comes back first.
-    /// </para>
-    /// </summary>
+    // Widest of the three axes: setting one Euler component makes Unity write all three curves.
     private static float RotorTravel(string unit, string state)
     {
         AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(
@@ -614,7 +480,7 @@ public class CharacterModelEditModeTests
         return turned;
     }
 
-    /// <summary>How far the body — never the rotor — is thrown by the unit's own shot.</summary>
+    // How far the body, never the rotor, is thrown by the unit's own shot.
     private static float Recoil(string unit)
     {
         AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>($"Assets/Animation/Characters/{unit}_Shoot.anim");
@@ -633,15 +499,7 @@ public class CharacterModelEditModeTests
         return worst;
     }
 
-    /// <summary>
-    /// How far a curve travels either side of where it starts, and when.
-    ///
-    /// <para>
-    /// Measured against its own first key rather than against zero, which matters now that the
-    /// firing clips hold a pose: a wrist rolled two degrees back is keyed as a constant 358, and
-    /// read against zero that is a body flinging itself through most of a full turn.
-    /// </para>
-    /// </summary>
+    // Measured against the curve's first key, not zero: held poses key angles like 358.
     private static (float Low, float LowAt, float High, float HighAt) Extremes(AnimationCurve curve)
     {
         if (curve.length == 0)
@@ -679,11 +537,6 @@ public class CharacterModelEditModeTests
         return controller;
     }
 
-    /// <summary>
-    /// The board camera sits at 73 degrees, where a unit is very nearly silhouette alone. Eight
-    /// characters that measure the same across are eight characters nobody can tell apart, which is
-    /// exactly what the primitive stand-ins were.
-    /// </summary>
     [Test]
     public void TheRosterHasEightDifferentSilhouettes()
     {
@@ -732,18 +585,7 @@ public class CharacterModelEditModeTests
         return mesh;
     }
 
-    /// <summary>
-    /// Every drawn surface in the model, as the node that carries it and the mesh it draws. Both
-    /// rig generations land here: the generated characters are skinned now, so walking
-    /// <c>MeshFilter</c> would find nothing at all, and what these tests are about is the shape
-    /// that ships rather than which renderer ships it.
-    ///
-    /// <para>
-    /// The node's own matrix is still the right one to read vertices through. Every bone rests
-    /// unrotated at its joint, so a bind-posed skinned vertex is exactly where
-    /// <c>CharacterBuilder</c> drew it in the model root's space.
-    /// </para>
-    /// </summary>
+    // Generated characters are skinned; bones rest unrotated, so bind-posed vertices read correctly through the node's matrix.
     private static List<(Transform Node, Mesh Mesh, Renderer Renderer)> Surfaces(Transform body)
     {
         List<(Transform, Mesh, Renderer)> found = new();
@@ -764,11 +606,7 @@ public class CharacterModelEditModeTests
             _ => renderer.GetComponent<MeshFilter>()?.sharedMesh,
         };
 
-    /// <summary>
-    /// Every vertex the model paints with <paramref name="colour"/>, in unit-root space. Submeshes
-    /// run parallel to the renderer's material list, so the slot a triangle is in is the colour it
-    /// comes out.
-    /// </summary>
+    // Unit-root space; submeshes run parallel to the material list.
     private static List<Vector3> Painted(Transform body, string colour)
     {
         Matrix4x4 toRoot = body.parent.worldToLocalMatrix;
@@ -810,13 +648,7 @@ public class CharacterModelEditModeTests
         return box;
     }
 
-    /// <summary>
-    /// The footprint of everything the model puts through the horizontal plane at
-    /// <paramref name="height"/>, found by cutting triangles rather than by collecting vertices
-    /// near it. A lofted body only has vertices where its sections are, so a band between two
-    /// sections — which mid-thigh is, by construction — contains no vertices at all however solid
-    /// the leg through it happens to be.
-    /// </summary>
+    // Cuts triangles at the plane rather than collecting nearby vertices: a lofted band between sections has none.
     private static Bounds SliceAt(Transform body, float height)
     {
         Matrix4x4 toRoot = body.parent.worldToLocalMatrix;
@@ -862,11 +694,7 @@ public class CharacterModelEditModeTests
         }
     }
 
-    /// <summary>
-    /// The model's box in unit-root space, composed from mesh bounds rather than read off
-    /// <c>Renderer.bounds</c>: a prefab asset is never in a scene, so its renderers have never been
-    /// asked where they are.
-    /// </summary>
+    // Composed from mesh bounds: a prefab asset's Renderer.bounds is never computed outside a scene.
     private static Bounds Measure(Transform body)
     {
         Matrix4x4 toRoot = body.parent.worldToLocalMatrix;

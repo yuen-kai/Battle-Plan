@@ -13,8 +13,16 @@
                 </ui:VisualElement>
 
                 <ui:Button name="sandbox-move" text="Move units" class="button sandbox-button sandbox-button--wide" tooltip="Drag any unit to another square instead of planning" />
+                <ui:Button name="sandbox-walls" text="Edit walls" class="button sandbox-button sandbox-button--wide" tooltip="Tap a square to raise or clear cover instead of planning" />
+                <ui:VisualElement class="sandbox-row">
+                    <ui:Button name="sandbox-clear-walls" text="Clear walls" class="button sandbox-button sandbox-button--paired" tooltip="Take every wall off the board" />
+                    <ui:Button name="sandbox-set-map" text="Set map" class="button sandbox-button" tooltip="Lay out a map's walls" />
+                </ui:VisualElement>
                 <ui:Button name="sandbox-recharge" text="Clear cooldowns" class="button sandbox-button sandbox-button--wide" tooltip="Hand every ability back" />
-                <ui:Button name="sandbox-copy" text="Copy round" class="button sandbox-button sandbox-button--wide" tooltip="Copy this board and its orders to the clipboard" />
+                <ui:VisualElement class="sandbox-row">
+                    <ui:Button name="sandbox-copy" text="Copy round" class="button sandbox-button sandbox-button--paired" tooltip="Copy this board and its orders to the clipboard" />
+                    <ui:Button name="sandbox-load" text="Load round" class="button sandbox-button" tooltip="Rebuild the board from a round copied to the clipboard" />
+                </ui:VisualElement>
 
                 <ui:Toggle name="sandbox-fog" label="Fog of war" class="sandbox-toggle" tooltip="Run the board under fog, as a real match does" />
 

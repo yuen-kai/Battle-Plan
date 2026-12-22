@@ -5,32 +5,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Builds the geometry the projectiles are drawn with, the same way
-/// <see cref="ArenaBuilder"/> builds the board's props: flat-shaded triangles written to a mesh
-/// asset and assigned to a prefab, so the shapes live in source rather than in a modelling file
-/// nobody in the repository can open.
-///
-/// <para>
-/// Both projectiles were Unity's default sphere. A sphere is the one silhouette that says nothing
-/// about which way a thing is travelling or which way is up, and the board camera sits at 73
-/// degrees where silhouette is very nearly all you get. A round now has a nose, and the grenade has
-/// a top.
-/// </para>
-///
-/// <para>
-/// Two things here are not art decisions and may not be changed for one:
-/// </para>
-/// <list type="bullet">
-/// <item>The round's <c>SphereCollider</c>. <c>Shooting.GetProjectileCollisionRadius</c> reads it
-/// off the prefab to decide what a shot can hit, so the hitbox is gameplay and the mesh is only
-/// what you see. The mesh is deliberately slimmer than the collider it flies inside.</item>
-/// <item>The round is one mesh with one material. <c>Bullet.ApplyTeamPresentation</c> repaints a
-/// shot for whoever is watching it through a single <c>GetComponentInChildren&lt;Renderer&gt;</c>,
-/// so a second renderer on a round would keep the shooter's colour on one screen and not the
-/// other. The grenade belongs to nobody and is free to carry two.</item>
-/// </list>
-/// </summary>
+// The round's SphereCollider is gameplay: Shooting.GetProjectileCollisionRadius reads it off the prefab.
+// Bullet.ApplyTeamPresentation repaints the first material on the first renderer.
 public static class ProjectileBuilder
 {
     private const string MeshFolder = "Assets/Meshes/Projectiles/";
@@ -38,9 +14,7 @@ public static class ProjectileBuilder
     private const string PelletMeshPath = MeshFolder + "Projectile_Pellet.asset";
     private const string GrenadeMeshPath = MeshFolder + "Projectile_Grenade.asset";
 
-    // BulletBlue is the base of the whole family: BulletRed, SniperSuperRed and SniperSuperBlue are
-    // all variants of it and none of them overrides the mesh, so every round in the game is built
-    // by writing this one prefab.
+    // BulletRed, SniperSuperRed and SniperSuperBlue are variants of BulletBlue and inherit its mesh.
     private const string RoundPrefabPath = "Assets/Prefabs/Projectiles/BulletBlue.prefab";
     private const string RoundRedPrefabPath = "Assets/Prefabs/Projectiles/BulletRed.prefab";
     private const string PelletBluePrefabPath = "Assets/Prefabs/Projectiles/PelletBlue.prefab";
@@ -52,13 +26,9 @@ public static class ProjectileBuilder
     private const string FittingsMaterialPath =
         "Assets/Materials/Projectiles/GrenadeFittings.mat";
 
-    // Ten around. Enough that a round reads as turned rather than cut, few enough that the facets
-    // still catch the key light one at a time, which is the whole reason the board's props are flat
-    // shaded in the first place.
     private const int Segments = 10;
 
-    // The round is authored at twice size: its prefab has carried a 0.5 scale since it was a
-    // sphere, and unpicking that would move the collider with it.
+    // Authored at twice size to match the prefab's 0.5 scale, which the collider also depends on.
     private const float RoundPrefabScale = 0.5f;
 
     [MenuItem("Battle Plan/Art/Build Projectiles", false, 11)]
@@ -75,6 +45,7 @@ public static class ProjectileBuilder
         int written = 0;
         written += ApplyRound(round) ? 1 : 0;
         written += ApplyPellets(pellet) ? 2 : 0;
+        written += BuildBreachRockets() ? 2 : 0;
         written += ApplyGrenade(grenade, fittings) ? 1 : 0;
 
         AssetDatabase.SaveAssets();
@@ -93,23 +64,12 @@ public static class ProjectileBuilder
 
     // ================================================================= the round
 
-    /// <summary>
-    /// A tracer round, nose down +Z because <c>Shooting.CreateBullet</c> spawns it with
-    /// <c>Quaternion.LookRotation(direction)</c>.
-    ///
-    /// <para>
-    /// Longer than it is wide by better than two to one, which is the only property that makes a
-    /// shot read as travelling rather than hanging. It is also *thinner* than the sphere it
-    /// replaces — 0.30 across against 0.50 — because the emissive material means a round is read by
-    /// its light before its mass, and a fat tracer at this camera is a bead rather than a shot.
-    /// </para>
-    /// </summary>
+    // Nose along +Z: Shooting.CreateBullet spawns it with Quaternion.LookRotation(direction).
     private static Mesh BuildRound()
     {
         var m = new Builder();
 
-        // (z, radius). Flat tail, a short boat-tail flare into the body, then an ogive that gives
-        // up its radius slowly at first so the nose is a point rather than a cone.
+        // (z, radius) pairs from tail to nose.
         var profile = new[]
         {
             new Vector2(-0.72f, 0.18f),
@@ -127,29 +87,9 @@ public static class ProjectileBuilder
 
     // ================================================================= the pellet
 
-    /// <summary>
-    /// One piece of shot, for the Ramrod.
-    ///
-    /// <para>
-    /// It is a ball, and being a ball is the point. The Ramrod empties ten rounds at hundredth-
-    /// of-a-second intervals through a 25 degree cone: the direction of that is carried by the
-    /// spread, not by any one piece in it, and shot has no nose to point anywhere. What it must not
-    /// look like is the rifle round, and length does that on its own — a piece of shot is under
-    /// half the round's length while being slightly wider than it, which is the proportion real
-    /// buck has against a rifle bullet too.
-    /// </para>
-    /// <para>
-    /// Width is where this was wrong the first time. Sized down to two thirds of the round it was
-    /// a scatter of dots you had to look for, and ten dots that go unnoticed are worse than one
-    /// round that does not. Wider than this and the cloud closes up into a single mass at the
-    /// muzzle, which loses the count. Eight segments around, so the facets read as cast metal
-    /// rather than as a ball the renderer failed to tessellate.
-    /// </para>
-    /// </summary>
     private static Mesh BuildPellet()
     {
-        // The prefab carries a 0.5 scale, so a local radius is a world diameter and this number is
-        // directly comparable with the round's 0.30 across.
+        // The prefab carries a 0.5 scale, so a local radius is a world diameter.
         const float Radius = 0.36f;
         const int Rings = 5;
 
@@ -167,16 +107,7 @@ public static class ProjectileBuilder
 
     // ================================================================= the grenade
 
-    /// <summary>
-    /// A grenade, standing on +Y.
-    ///
-    /// <para>
-    /// The body is a barrel rather than a ball: widest below the middle, so it reads as something
-    /// with a base even while it is tumbling through the air. What actually identifies it is the
-    /// pair of fittings on top — the fuse housing and the lever hooked over it — and those are the
-    /// submesh the dark material lands on. A green pill with no fittings is a pill.
-    /// </para>
-    /// </summary>
+    // Stands on +Y.
     private static Mesh BuildGrenade()
     {
         var m = new Builder();
@@ -205,9 +136,7 @@ public static class ProjectileBuilder
         };
         m.AddLathe(housing, Vector3.up, Vector3.right, Vector3.forward, Segments, capEnd: true);
 
-        // The lever: an arm down the side and a hook across the housing. The hook overlaps the
-        // housing's radius by two centimetres so the two are one object rather than a bar floating
-        // beside a can.
+        // The lever: an arm down the side and a hook across the housing.
         m.AddBox(new Vector3(0.310f, -0.045f, -0.075f), new Vector3(0.375f, 0.370f, 0.075f));
         m.AddBox(new Vector3(0.115f, 0.370f, -0.075f), new Vector3(0.375f, 0.430f, 0.075f));
 
@@ -244,16 +173,65 @@ public static class ProjectileBuilder
         }
     }
 
-    /// <summary>
-    /// The Ramrod's shot, as variants of the two rounds rather than prefabs of their own. The
-    /// <c>Bullet</c> script, the rigidbody, the team materials and — the one that matters — the
-    /// <c>SphereCollider</c> the hit test is measured off all stay inherited, so this changes what
-    /// a blast looks like and nothing whatsoever about what it does.
-    /// </summary>
+    public static bool BuildBreachRockets()
+    {
+        var m = new Builder();
+        void Shell(int slot, params Vector2[] rings)
+        {
+            m.Submesh = slot;
+            m.AddLathe(rings, Vector3.forward, Vector3.right, Vector3.up, 12, true, true);
+        }
+
+        Shell(0, new(-0.78f, 0.21f), new(-0.58f, 0.29f), new(0.34f, 0.29f));
+        Shell(1, new(0.34f, 0.29f), new(0.4f, 0.34f), new(0.5f, 0.34f));
+        Shell(2, new(0.5f, 0.34f), new(0.69f, 0.32f), new(0.96f, 0.2f));
+        Shell(0, new(0.96f, 0.2f), new(1.16f, 0.06f), new(1.18f, 0f));
+        Shell(1, new(-1f, 0.29f), new(-0.8f, 0.24f), new(-0.72f, 0.25f));
+        Shell(3, new(-1.68f, 0f), new(-1.17f, 0.19f), new(-1f, 0.17f));
+
+        m.Submesh = 1;
+        for (int i = 0; i < 4; i++)
+        {
+            Quaternion spin = Quaternion.AngleAxis(45f + 90f * i, Vector3.forward);
+            Vector3 a = spin * new Vector3(0.2f, -0.045f, -0.91f);
+            Vector3 b = spin * new Vector3(0.58f, -0.045f, -1.04f);
+            Vector3 c = spin * new Vector3(0.58f, -0.045f, -0.76f);
+            Vector3 d = spin * new Vector3(0.22f, -0.045f, -0.18f);
+            Vector3 thickness = spin * Vector3.up * 0.09f;
+            m.AddQuad(a, b, c, d, -thickness);
+            m.AddQuad(a + thickness, b + thickness, c + thickness, d + thickness, thickness);
+            m.AddQuad(a, b, b + thickness, a + thickness, Vector3.back);
+            m.AddQuad(b, c, c + thickness, b + thickness, spin * Vector3.right);
+            m.AddQuad(c, d, d + thickness, c + thickness, Vector3.forward);
+        }
+
+        Mesh mesh = WriteMesh(m.Build("BreachRocket"), MeshFolder + "BreachRocket.asset");
+        const string blue = "Assets/Prefabs/Projectiles/BreachRocketBlue.prefab";
+        const string red = "Assets/Prefabs/Projectiles/BreachRocketRed.prefab";
+        Material[] details =
+        {
+            EnsureFittingsMaterial(),
+            AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Characters/Char_White.mat"),
+            AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Placeholder/RocketFlame.mat"),
+        };
+        if (!WriteRoundVariant(RoundPrefabPath, blue, "BreachRocketBlue", mesh, details)
+            || !WriteRoundVariant(RoundRedPrefabPath, red, "BreachRocketRed", mesh, details))
+            return false;
+
+        var data = AssetDatabase.LoadAssetAtPath<UnitData>("Assets/UnitStats/Breach.asset");
+        data.blueBulletPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(blue);
+        data.redBulletPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(red);
+        EditorUtility.SetDirty(data);
+        AssetDatabase.SaveAssetIfDirty(mesh);
+        AssetDatabase.SaveAssetIfDirty(data);
+        return true;
+    }
+
+    // Pellets are variants of the two rounds so Bullet, the rigidbody, team materials and the SphereCollider stay inherited.
     private static bool ApplyPellets(Mesh mesh)
     {
-        bool blue = WritePelletVariant(RoundPrefabPath, PelletBluePrefabPath, "PelletBlue", mesh);
-        bool red = WritePelletVariant(RoundRedPrefabPath, PelletRedPrefabPath, "PelletRed", mesh);
+        bool blue = WriteRoundVariant(RoundPrefabPath, PelletBluePrefabPath, "PelletBlue", mesh);
+        bool red = WriteRoundVariant(RoundRedPrefabPath, PelletRedPrefabPath, "PelletRed", mesh);
         if (!blue || !red)
             return false;
 
@@ -270,11 +248,12 @@ public static class ProjectileBuilder
         return true;
     }
 
-    private static bool WritePelletVariant(
+    private static bool WriteRoundVariant(
         string basePath,
         string variantPath,
         string variantName,
-        Mesh mesh
+        Mesh mesh,
+        params Material[] details
     )
     {
         var baseAsset = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
@@ -284,8 +263,7 @@ public static class ProjectileBuilder
             return false;
         }
 
-        // Staged in a preview scene: building art must not dirty whichever scene happens to be
-        // open when someone runs the menu item.
+        // Staged in a preview scene so building does not dirty whichever scene is open.
         Scene staging = EditorSceneManager.NewPreviewScene();
         try
         {
@@ -300,6 +278,13 @@ public static class ProjectileBuilder
             }
 
             filter.sharedMesh = mesh;
+            if (details.Length > 0)
+            {
+                var renderer = instance.GetComponent<MeshRenderer>();
+                var materials = new List<Material> { renderer.sharedMaterial };
+                materials.AddRange(details);
+                renderer.sharedMaterials = materials.ToArray();
+            }
             PrefabUtility.SaveAsPrefabAsset(instance, variantPath);
             return true;
         }
@@ -344,10 +329,6 @@ public static class ProjectileBuilder
         }
     }
 
-    /// <summary>
-    /// The dark the housing and lever are painted. Made here rather than by hand so the shape and
-    /// the second slot it needs arrive in the same commit.
-    /// </summary>
     private static Material EnsureFittingsMaterial()
     {
         var existing = AssetDatabase.LoadAssetAtPath<Material>(FittingsMaterialPath);
@@ -364,9 +345,6 @@ public static class ProjectileBuilder
         }
 
         var material = new Material(shader) { name = "GrenadeFittings" };
-        // Darker than anything on the deck, which runs 181-184: the fittings have to read as a
-        // hole in the body's green from directly above, and a mid grey up there is just a lighter
-        // green.
         var ink = new Color(0.105f, 0.115f, 0.125f, 1f);
         if (material.HasProperty("_BaseColor"))
             material.SetColor("_BaseColor", ink);
@@ -383,8 +361,7 @@ public static class ProjectileBuilder
 
     // ================================================================= asset plumbing
 
-    /// <summary>Same contract as <c>ArenaBuilder.WriteMesh</c>: rewrite in place so every prefab
-    /// already pointing at the asset keeps pointing at it.</summary>
+    // Rewrites in place so every prefab already pointing at the asset keeps pointing at it.
     private static Mesh WriteMesh(Mesh mesh, string path)
     {
         var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
@@ -421,11 +398,7 @@ public static class ProjectileBuilder
 
     // ================================================================= geometry
 
-    /// <summary>
-    /// Accumulates flat-shaded triangles across submeshes. Winding comes from a normal hint, as in
-    /// <c>ArenaBuilder.MeshBuilder</c>, so a reversed ring can never ship inside out. The extra
-    /// primitive here is the lathe: the board is made of boxes and both of these are turned.
-    /// </summary>
+    // Winding comes from a normal hint, as in ArenaBuilder.MeshBuilder.
     private class Builder
     {
         private readonly List<Vector3> vertices = new();
@@ -503,11 +476,7 @@ public static class ProjectileBuilder
             Triangles.Add(at + 3);
         }
 
-        /// <summary>
-        /// Revolves a profile of (distance along <paramref name="axis"/>, radius) pairs. A ring of
-        /// zero radius closes itself with a fan, so a nose needs no special case; the flat ends the
-        /// caller does want closed are asked for explicitly.
-        /// </summary>
+        // Profile is (distance along axis, radius) pairs; a zero-radius ring closes itself with a fan.
         public void AddLathe(
             IReadOnlyList<Vector2> profile,
             Vector3 axis,

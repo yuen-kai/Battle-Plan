@@ -4,7 +4,6 @@ using UnityEngine;
 
 public class CameraEffects : NetworkBehaviour
 {
-    // The legacy intensity that now means "a standard grenade". Callers all pass the default.
     private const float StandardShakeIntensity = 0.1f;
     private const float MaxShakeStrength = 3f;
 
@@ -33,31 +32,27 @@ public class CameraEffects : NetworkBehaviour
     [ClientRpc]
     public void CameraShakeClientRpc(float shakeDuration = 0.5f, float shakeIntensity = 0.1f)
     {
+        // The host runs this as a client too; every shake on the board goes through this RPC.
+        if (IsServer)
+            GameLoop.Instance?.RecordReplayFx(
+                ReplayFxCue.CameraShake,
+                null,
+                Vector3.zero,
+                Vector3.zero,
+                shakeIntensity
+            );
         StartCoroutine(CameraShake(shakeDuration, shakeIntensity));
     }
 
-    /// <summary>
-    /// Shakes the camera for the local client's team.
-    /// </summary>
-    /// <param name="shakeDuration">
-    /// How long a caller expects to wait on this coroutine. The shake itself is an impulse owned by
-    /// <see cref="ImpactCamera"/> and lasts as long as its strength earns, not as long as this.
-    /// </param>
-    /// <param name="shakeIntensity">Intensity of the shake; 0.1 is a standard hit.</param>
+    // shakeDuration is how long callers wait on the coroutine; ImpactCamera owns the actual shake length.
     public IEnumerator CameraShake(float shakeDuration = 0.5f, float shakeIntensity = 0.1f)
     {
         PunchAtViewCentre(shakeIntensity);
         yield return new WaitForSecondsRealtime(Mathf.Clamp(shakeDuration, 0f, 1f));
     }
 
-    /// <summary>
-    /// The legacy call carries no impact position, so the hit is treated as happening where the
-    /// camera is already looking. The punch still rolls and zooms at full force — those axes do not
-    /// need a direction — but it can only shove the board straight down the screen, and every hit
-    /// routed through here leans the same way. Callers that know where the impact landed should
-    /// reach <see cref="ImpactCamera.Punch"/> directly and pass it.
-    /// </summary>
-    private static void PunchAtViewCentre(float shakeIntensity)
+    // No impact position: callers that know where the hit landed should call ImpactCamera.Punch directly.
+    public static void PunchAtViewCentre(float shakeIntensity)
     {
         Camera teamCamera = GameLoop.Instance != null ? GameLoop.Instance.TeamCamera : null;
         if (teamCamera == null)
@@ -75,32 +70,6 @@ public class CameraEffects : NetworkBehaviour
             Mathf.Clamp(shakeIntensity / StandardShakeIntensity, 0f, MaxShakeStrength)
         );
     }
-
-    // [ClientRpc]
-    // public void FlashClientRpc(string team = "neutral", float flashDuration = 0.2f)
-    // {
-    //     Color color = Color.white;
-    //     if (team == "neutral")
-    //     {
-    //         color = (Color)(GameLoop.Instance?.executingMoves ?? Color.white);
-    //     }
-    //     else
-    //     {
-    //         // Determine if this message is about the client's own team or enemy team
-    //         ulong localClientId = NetworkManager.Singleton.LocalClientId;
-    //         string localTeam = GameLoop.Instance?.GetLocalClientTeam(localClientId) ?? "neutral";
-    //         if (localTeam == team)
-    //         {
-    //             color = (Color)(GameLoop.Instance?.teamColors[0] ?? Color.white);
-    //         }
-    //         else
-    //         {
-    //             color = (Color)(GameLoop.Instance?.teamColors[1] ?? Color.white);
-    //         }
-    //     }
-
-    //     StartCoroutine(Flash(color, flashDuration));
-    // }
 
     [ClientRpc]
     public void FlashClientRpc(MessagePerspective perspective, float flashDuration = 0.2f)

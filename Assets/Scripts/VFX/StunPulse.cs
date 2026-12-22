@@ -2,39 +2,21 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// Local-only stun presentation: the unit's whole body pulses for as long as ApplyStun holds it.
-/// Mirrors DiveRecoveryPulse's body tint, but for the shorter, externally-applied interrupt a
-/// knockback (or any future hard-CC) leaves behind rather than a unit picking itself back up.
-/// Driven from the replicated StunState, so a peer that fog reveals mid-stun still joins the pulse
-/// at the right point instead of a half-beat late.
-///
-/// Drawn on the character's own renderers through MaterialPropertyBlocks — the route
-/// DiveRecoveryPulse and HitFlash already take — rather than on the floor, because the floor under
-/// a unit is the one place it cannot be read: a unit stands on its own base plate, which covers it.
-/// </summary>
+// Driven from the replicated StunState so a peer that fog reveals mid-stun joins at the right point. Drawn on
+// the body renderers because the floor under a unit is covered by its base plate.
 public sealed class StunPulse : MonoBehaviour
 {
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
-    // Electric violet: distinct from dive recovery's amber, hit flash's white and the speed boost's
-    // teal, so a stunned unit never reads as any of the other three.
     private static readonly Color StunColor = new(0.62f, 0.22f, 1f, 1f);
 
-    // A quick beat throughout, tightening slightly as the window closes — the same shape
-    // DiveRecoveryPulse uses, scaled up because this whole effect is over inside a second.
     private const float StartPulsesPerSecond = 4f;
     private const float EndPulsesPerSecond = 9f;
 
-    // How far toward the stun colour the body travels at the top of a pulse. Short of a full
-    // replacement so the character stays recognisable underneath its own colour.
     private const float PeakTint = 0.72f;
 
-    /// <summary>
-    /// One material slot of the character. Renderers here are not one-material-each — the body
-    /// mesh carries three — and a block set on the whole renderer would flatten every submesh to
-    /// the first material's colour, so each slot is tinted from and restored to its own.
-    /// </summary>
+    // The body mesh carries several materials and a renderer-wide block would flatten every submesh, so each
+    // slot is tinted from and restored to its own.
     private readonly struct BodySlot
     {
         public readonly Renderer Renderer;
@@ -59,7 +41,6 @@ public sealed class StunPulse : MonoBehaviour
 
     public bool IsPulsing => stun.Active;
 
-    /// <summary>Convenience for units that have never been stunned before, mirroring HitFlash.FlashTarget.</summary>
     public static StunPulse Attach(GameObject unit)
     {
         if (unit == null)
@@ -83,8 +64,6 @@ public sealed class StunPulse : MonoBehaviour
 
         if (!wasPulsing)
         {
-            // Open at the top of the pulse rather than the bottom: the unit has to light up on the
-            // frame it is stunned, not a half-beat later.
             phase = 0.5f;
         }
 

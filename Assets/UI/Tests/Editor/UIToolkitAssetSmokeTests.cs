@@ -302,7 +302,7 @@ public class UIToolkitAssetSmokeTests
         TemplateContainer tree = asset.Instantiate();
         Label caption = tree.Q<Label>(className: "map-caption");
         Assert.That(caption, Is.Not.Null);
-        Assert.That(caption.text, Does.Contain("15 × 10"));
+        Assert.That(caption.text, Does.Contain("11 × 8"));
         Assert.That(caption.text, Does.Not.Contain("9 × 10"));
         Assert.That(preview.width, Is.EqualTo(1080));
         Assert.That(preview.height, Is.EqualTo(720));
@@ -333,11 +333,7 @@ public class UIToolkitAssetSmokeTests
         );
     }
 
-    /// <summary>
-    /// Both families ship as dynamic SDF font assets and are referenced as assets, never as the
-    /// raw TrueType file: a .ttf reference renders through a second, non-SDF path that ignores
-    /// every size and weight the interface is tuned at.
-    /// </summary>
+    // A .ttf reference renders through a non-SDF path, so both families must be referenced as SDF font assets.
     [Test]
     public void SharedStylesUseSdfFontAssets()
     {
@@ -380,12 +376,7 @@ public class UIToolkitAssetSmokeTests
         }
     }
 
-    /// <summary>
-    /// Two families, split by job. Prose reads in Jost; chrome — titles, controls, labels, figures
-    /// — is set in the condensed caps face. The default has to be the prose one: the gameplay unit
-    /// cards sit outside .toybox-ui scope on purpose and inherit from :root, so a display default
-    /// here would set the whole in-match HUD, including its sentences, in condensed capitals.
-    /// </summary>
+    // The default must be the prose face: unit cards sit outside .toybox-ui and inherit from :root.
     [Test]
     public void InterfaceTypeDefaultsToProseAndReservesTheDisplayFaceForFigures()
     {
@@ -414,21 +405,14 @@ public class UIToolkitAssetSmokeTests
         );
     }
 
-    /// <summary>
-    /// The display face is an all-caps cut: its lowercase codepoints are remapped to the uppercase
-    /// glyphs. That is what lets every heading, button and label in the game render in capitals
-    /// without a ToUpper() in the controllers or a shouted string in a UXML — and it is invisible
-    /// from the USS, so swapping in a stock Oswald would quietly un-capitalise the whole interface
-    /// with nothing else failing.
-    /// </summary>
+    // The display face remaps lowercase to caps; a stock Oswald would un-capitalise the UI with nothing else failing.
     [Test]
     public void DisplayFaceMapsLowercaseOntoCapitals()
     {
         Font source = AssetDatabase.LoadAssetAtPath<Font>(DisplayFontSourcePath);
         Assert.That(source, Is.Not.Null, $"Could not import {DisplayFontSourcePath}.");
 
-        // Probed on a throwaway clone rather than the shipped asset: the project asset populates
-        // its atlas dynamically, and asking it for glyphs would dirty it from a test run.
+        // Probed on a clone: the shipped asset populates its atlas dynamically and would be dirtied.
         UnityEngine.TextCore.Text.FontAsset probe =
             UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(
                 source,
@@ -536,8 +520,7 @@ public class UIToolkitAssetSmokeTests
             Is.Not.Null,
             "The Toybox token source must import as a stylesheet."
         );
-        // Tokens are named for the role they fill, not the colour they hold. Colour-literal names
-        // (ink, cream, teal, sky) survive exactly one repaint before they start lying.
+        // Tokens are named for their role, not their colour.
         foreach (
             string role in new[]
             {
@@ -965,12 +948,7 @@ public class UIToolkitAssetSmokeTests
         );
     }
 
-    /// <summary>
-    /// The reveal is built and tested but deliberately not shown to players: a static per-round
-    /// summary was judged the weaker half of the idea, and the replay that would replace it is
-    /// blocked on determinism work. This pins "present but dormant" so it cannot switch itself back
-    /// on, and so the markup is not quietly deleted while the recording pipeline still feeds it.
-    /// </summary>
+    // Pins the reveal as present but hidden.
     [Test]
     public void GameHudBattleReportRevealIsBuiltButNotShownToPlayers()
     {
@@ -982,8 +960,7 @@ public class UIToolkitAssetSmokeTests
         ScrollView resultsScroll = tree.Q<ScrollView>("results-scroll");
         Assert.That(resultsScroll, Is.Not.Null);
 
-        // Querying from the scroll view rather than the tree proves containment, so re-enabling is
-        // one class away rather than a re-layout.
+        // Queried from the scroll view to prove containment.
         VisualElement reveal = resultsScroll.Q<VisualElement>("report-reveal");
         Label empty = resultsScroll.Q<Label>("report-empty");
 
@@ -1165,11 +1142,6 @@ public class UIToolkitAssetSmokeTests
         );
     }
 
-    /// <summary>
-    /// The dock and the contact strip share one template, so the only thing keeping them from
-    /// reading as the same component at two sizes is that each fully styles itself from its own
-    /// modifier. An ability card leads with the ability; a contact card leads with the unit.
-    /// </summary>
     [Test]
     public void AbilityCardLeadsWithTheAbilityAndContactCardLeadsWithTheUnit()
     {
@@ -1186,8 +1158,7 @@ public class UIToolkitAssetSmokeTests
         Assert.That(styles, Does.Contain(".unit-card--enemy .unit-card__ability"));
         Assert.That(styles, Does.Contain(".unit-card--enemy .unit-card__name"));
 
-        // Selection and "ability ordered" are separate facts and must not both be the accent, or
-        // the loudest colour on the screen stops answering which orders have been given.
+        // Selection and "ability ordered" must not share the accent colour.
         int selectedRule = styles.IndexOf(".unit-card--selected {", StringComparison.Ordinal);
         Assert.That(selectedRule, Is.GreaterThan(-1), "The selected card must still be styled.");
         string selectedBody = styles.Substring(
@@ -1216,8 +1187,6 @@ public class UIToolkitAssetSmokeTests
         Assert.That(planner, Does.Contain("public bool TryActivateUnitCard(int unitIndex)"));
         Assert.That(planner, Does.Contain("plans.TryGetValue(unit"));
 
-        // One press orders the ability. It used to take two, the first spent only on selecting the
-        // unit, so reaching an ability from the dock meant already knowing the card had a back.
         Assert.That(planner, Does.Contain("TrySetSelectionMode(unit, true)"));
         Assert.That(card, Does.Contain("Order "));
         Assert.That(

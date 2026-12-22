@@ -1,11 +1,4 @@
-// Battle Plan — the burning ground at the centre of a debris burst.
-// The board floor renders at luminance 181-184, so the hot part of an impact is built as opaque
-// material rather than as additive light: a deep ember orange dark enough to occlude the floor and
-// saturated far enough past 0.6 to survive the tonemapper, with a small white core clipped into it.
-// That makes the flash and the mass the same object, so they cannot peak on different frames.
-// The core erodes with _CoreCut instead of dimming, because a dimming white passes through cream
-// and cream is what drains hue out of the frame. Tones are Vector properties so no gamma conversion
-// sits between the value authored in DebrisBurst.cs and the value that reaches the frame.
+// Tones are Vector properties so no gamma conversion sits between the values authored in DebrisBurst.cs and the frame.
 Shader "BattlePlan/DebrisFire"
 {
     Properties
@@ -98,7 +91,7 @@ Shader "BattlePlan/DebrisFire"
                 half4 fire = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
                 clip(fire.a * IN.color.a * BlastShadow(IN.positionWS) - _Cut);
 
-                // Green is the body's own hot-to-cool structure; a flat interior reads as a decal.
+                // Green is the body's hot-to-cool structure.
                 float3 body = _Tone.xyz * (_ToneFloor + fire.g * _ToneSpread);
                 float core = saturate((fire.r - _CoreCut) * 22.0);
                 return half4(body + _CoreTone.xyz * core, 1);
@@ -106,8 +99,7 @@ Shader "BattlePlan/DebrisFire"
             ENDHLSL
         }
 
-        // Present so the card still draws when the renderer primes depth and tests the opaque pass
-        // against it; without it the forward pass fails ZTest Equal and the card vanishes.
+        // Needed when the renderer primes depth: without it the forward pass fails ZTest Equal and the card vanishes.
         Pass
         {
             Name "DepthOnly"

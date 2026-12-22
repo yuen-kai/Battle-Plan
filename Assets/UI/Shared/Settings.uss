@@ -1,7 +1,4 @@
-/* Settings rows, shared by the title screen panel and the in-match overlay so one set of columns
-   serves both. Loaded after TacticalToybox.uss and before each screen sheet: the panel width relies
-   on that order to outrank the shared modal width, and a screen keeps the last word on its own
-   composition. */
+/* Loaded after TacticalToybox.uss and before each screen sheet; the panel width relies on that order. */
 
 .toybox-ui .settings-panel {
     width: 620px;
@@ -15,7 +12,6 @@
     margin-top: var(--toy-space-lg);
 }
 
-/* The divider above already spaces the first group. */
 .settings-section-label--first {
     margin-top: 0;
 }
@@ -43,9 +39,6 @@
     min-width: 0;
 }
 
-/* The readout takes the accent: a number the player is actively moving is the
-   one thing on this panel that is changing, and orange is where the eye goes.
-   Its face comes from .mono, so nothing here restates it. */
 .setting-row__value {
     width: 62px;
     min-width: 62px;
@@ -104,9 +97,7 @@
     border-color: var(--toy-disabled-border);
 }
 
-/* The built-in arrow is a dark chevron sprite authored for a light editor
-   theme; on a near-black well it is invisible, and the field reads as a plain
-   box the player has no reason to click. */
+/* The built-in arrow sprite is dark and invisible on this background. */
 .quality-dropdown .unity-base-popup-field__arrow {
     -unity-background-image-tint-color: var(--toy-primary);
 }
@@ -115,12 +106,28 @@
     -unity-background-image-tint-color: var(--toy-primary-hover);
 }
 
+/* Only phones show the credits link here. */
+.setting-row--handheld {
+    display: none;
+}
+
+.handheld .setting-row--handheld {
+    display: flex;
+}
+
+.toybox-ui .setting-link {
+    margin: var(--toy-space-md) 0 0 0;
+}
+
+.setting-link__label {
+    font-size: var(--toy-type-body-lg);
+    letter-spacing: var(--toy-track-label);
+}
+
 .phone .setting-row {
     min-height: var(--toy-target-phone);
 }
 
-/* The label, the slider, and the readout stay on one line; the two text columns give up their
-   width so the control the player is aiming at keeps most of it. */
 .phone .setting-row__label {
     width: 96px;
     min-width: 96px;

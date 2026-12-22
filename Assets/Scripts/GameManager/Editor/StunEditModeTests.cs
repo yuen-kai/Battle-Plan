@@ -3,12 +3,7 @@ using NUnit.Framework;
 using Unity.Netcode;
 using UnityEngine;
 
-// Pure coverage for the short, wall-clock stun window: StunState's progress math needs no scene or
-// NetworkManager at all, and ApplyStun's server-authoritative interrupt is exercised against a real
-// (but unspawned) NetworkManager singleton plus a reflected IsServer, the same way
-// GameplayNetworkEditModeTests reflects into other NetworkBehaviour-adjacent private state. The
-// coroutine that hands the unit back after the window closes is runtime acceptance and is
-// intentionally not exercised here.
+// The coroutine that hands the unit back after the window closes is runtime acceptance and is not exercised here.
 [TestFixture]
 [Category("Stun")]
 public class StunEditModeTests
@@ -18,11 +13,7 @@ public class StunEditModeTests
     [SetUp]
     public void SetUp()
     {
-        // Gives NetworkManager.Singleton a safe, never-started instance so NetworkManager.ServerTime
-        // (read inside ApplyStun and Unit.IsStunned, via NetworkBehaviour.NetworkManager's fallback to
-        // NetworkManager.Singleton) resolves to a default NetworkTime instead of throwing. AddComponent
-        // never runs Awake() outside Play mode, and Awake() is what normally assigns Singleton, so it's
-        // set by hand here.
+        // AddComponent never runs Awake() outside Play mode, so Singleton is assigned by hand; NetworkManager.ServerTime then resolves instead of throwing.
         networkManagerHost = new GameObject("StunEditModeTestsNetworkManager");
         NetworkManager manager = networkManagerHost.AddComponent<NetworkManager>();
         SetSingleton(manager);

@@ -1,19 +1,6 @@
-// Battle Plan — one dark, occluding clod of settled dust, on a default Unity Quad laid flat.
-// What a blast leaves on the deck once the front has gone: a lumpy opaque mass darker than the
-// floor, with a hard alpha step for an edge and a real surface inside it, so it reads as a mound
-// rather than a decal. Textureless, so a burst can stamp a dozen of them without a new .asset.
-//   The relief is the same five-octave field BP_ShockwaveDust shades its wall with, carrying an
-//   exact gradient, so a clod is lit by a grazing lamp back at the impact point and every lump on
-//   it has a face toward the blast and a face away from it. The palette is wide enough for that
-//   split to be worth seventy levels; a narrow one turns the same lighting into a flat fill.
-//   As on the dust, the mound's own curvature is applied as a value rather than through the normal,
-//   and the lamp is wrapped: curvature steep enough to turn the surface away at the rim otherwise
-//   drives a hard ring of terminator round every clod, and a clod of dust has no terminator.
-//   _Seed decorrelates outline, lumps and holes between clods in the same burst; _BlastDir and
-//   _ErodeDir are fed pre-rotated per clod so every mass in the burst is lit from the same
-//   apparent direction and gives way from the same upwind flank, which walks a settling mass off
-//   its own centroid instead of letting it thin in place.
-//   Colours arrive as LINEAR rgb through SetVector so the composited value in frame is predictable.
+// Battle Plan: settled dust clod, on a default Unity Quad laid flat.
+// _Seed decorrelates outline, lumps and holes between clods; _BlastDir and _ErodeDir arrive pre-rotated per clod.
+// Colours arrive as LINEAR rgb through SetVector.
 Shader "BattlePlan/ShockwavePuff"
 {
     Properties
@@ -134,14 +121,10 @@ Shader "BattlePlan/ShockwavePuff"
             static const float kReliefFreq[5] = { 1.00, 1.71, 2.63, 4.11, 6.37 };
             static const float kReliefAmp[5] = { 0.50, 0.31, 0.13, 0.05, 0.02 };
 
-            // Slope weights of their own: amplitude times frequency is near-constant across this
-            // spectrum, so left alone the finest octave swings the shading as hard as the coarsest
-            // over two or three pixels. Rolling it off keeps the mottling and loses the steepness.
+            // Rolled off so the finest octave does not swing the shading as hard as the coarsest.
             static const float kSlopeAmp[5] = { 0.879, 0.283, 0.0836, 0.0214, 0.0055 };
 
-            // Lumped relief with an exact gradient, so the surface normal costs no extra taps. The
-            // directions are deliberately off-axis and the frequencies incommensurate: a product of
-            // two axis-aligned sines resolves into corduroy the moment it is lit from one side.
+            // Exact gradient, so the normal costs no extra taps. Off-axis, incommensurate frequencies avoid corduroy.
             void Relief(float2 p, float scale, float seed, out float height, out float2 slope)
             {
                 height = 0.0;
@@ -187,11 +170,7 @@ Shader "BattlePlan/ShockwavePuff"
                 float2 facing = offset / max(length(offset), 1e-5);
                 float2 survives = normalize(_ErodeDir.xy + float2(1e-5, 1e-5));
 
-                // Clods thin out by losing pieces, so the survivors keep a hard edge to the end
-                // instead of turning into a stain on an opacity ramp — and they give way from one
-                // flank first, so what is left of a mass is somewhere else from where it started.
-                // Deliberately a different field from the relief: how a clod breaks up is settled
-                // and must not move when how it is lit changes.
+                // A separate field from the relief so erosion does not move when lighting changes.
                 float crumble =
                     sin(offset.x * _ErodeScale + _Seed * 3.1) *
                     sin(offset.y * _ErodeScale * 1.3 - _Seed * 2.2) +
@@ -200,13 +179,11 @@ Shader "BattlePlan/ShockwavePuff"
                 mask *= saturate(
                     (intactField - _Erode) / max(fwidth(intactField) * _EdgePixels, 1e-5)
                 );
-                // Thrown ground, so it answers to the slab twice over: none of it lands behind one
-                // and none of it draws through one.
+                // Masked by the slab twice: nothing lands behind it and nothing draws through it.
                 mask *= BlastShadow(IN.positionWS);
                 clip(mask - 0.004);
 
-                // Only the lumps bend the surface. The mound's own curvature is applied below as a
-                // value, where it shades the mass without cutting a hard ring round its rim.
+                // Only the lumps bend the normal; the mound's curvature is applied as a value to avoid a hard rim ring.
                 float dome = saturate(1.0 - radius / max(edge, 1e-4));
                 float2 slope = lumpSlope * _LumpRelief;
                 float invLen = rsqrt(dot(slope, slope) + 1.0);
@@ -216,8 +193,6 @@ Shader "BattlePlan/ShockwavePuff"
                 float3 keyDir = float3(toBlast * cos(_KeyElev), sin(_KeyElev));
                 half lumpKey = pow(saturate(0.5 + 0.5 * dot(normal, keyDir)), _KeyGamma);
 
-                // A mound: the flank turned toward the blast is lit, the far flank is not, and the
-                // whole thing falls off toward its own rim where the surface curves away.
                 half away = 1.0 - saturate(0.5 + 0.5 * dot(facing, toBlast));
                 half form = (1.0 - smoothstep(_FormIn, max(_FormOut, _FormIn + 0.02), away))
                     * lerp(1.0, sqrt(dome), _DomeRelief);
@@ -225,8 +200,6 @@ Shader "BattlePlan/ShockwavePuff"
                 half sky = saturate(dot(normal, float3(0.341, 0.521, 0.790)));
 
                 half shade = saturate(_Ambient + key + _Sky * sky + _Micro * height);
-                // Only what the blast lights takes the blast's colour; the rest keeps the dust's
-                // own albedo, so the mass runs warm in shadow and cool where it is lit.
                 half keyShare = saturate(key / max(shade, 1e-4) * _TintReach);
                 half3 litColor = lerp(_DustLit.rgb, _DustKeyLit.rgb, keyShare);
                 half3 color = lerp(_DustDark.rgb, litColor, shade);

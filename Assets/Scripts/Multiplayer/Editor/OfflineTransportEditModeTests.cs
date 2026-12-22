@@ -30,8 +30,7 @@ public class OfflineTransportEditModeTests
     private OfflineTransport Transport =>
         networkManager.NetworkConfig.NetworkTransport as OfflineTransport;
 
-    /// The whole fix rests on this: a browser cannot listen, but a solo match only needs
-    /// StartServer() to succeed so the rest of GameLoop's IsServer logic can run.
+    // A browser cannot listen, but a solo match only needs StartServer() to succeed.
     [Test]
     public void StartServer_SucceedsWithoutBindingASocket()
     {
@@ -49,8 +48,7 @@ public class OfflineTransportEditModeTests
         Assert.That(Transport.StartClient(), Is.False);
     }
 
-    /// A solo session never queues anything for the wire, so polling must stay quiet
-    /// rather than synthesising connect events NGO already handles in-process.
+    // NGO handles solo connect events in-process, so polling must report nothing.
     [Test]
     public void PollEvent_ReportsNothing()
     {
@@ -104,8 +102,6 @@ public class OfflineTransportEditModeTests
         Assert.DoesNotThrow(() => OfflineTransport.Restore(null));
     }
 
-    /// The tutorial reaches the same host path as "play against AI", which is why both
-    /// broke together on web.
     [Test]
     public void TutorialAndAiMatches_BothRequestTheSoloPath()
     {

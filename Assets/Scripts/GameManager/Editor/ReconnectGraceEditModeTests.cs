@@ -23,6 +23,7 @@ public class ReconnectGraceEditModeTests
     {
         ReconnectGrace.ResetServer();
         MatchOptions.Reset();
+        MapCatalog.SetActive(TestBoards.Concourse);
         GameLoop.ResetMatchState();
     }
 

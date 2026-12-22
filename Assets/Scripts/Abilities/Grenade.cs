@@ -7,12 +7,8 @@ public partial class Grenade : Ability
 {
     float abilityTime = 1;
 
-    // How high the throw rises over the midpoint of its flight.
     private const float ArcApexHeight = 2.5f;
 
-    // Just under a turn and a half across the one-second flight. Enough that the lever comes round
-    // more than once so the tumble is unmistakable, slow enough that the silhouette is still
-    // readable on any frame the player happens to look at.
     private const float TumbleDegrees = 520f;
 
     [SerializeField]
@@ -36,7 +32,6 @@ public partial class Grenade : Ability
             : AbilityPathKind.None;
     }
 
-    /// <summary>Where the grenade comes to rest: the target square at the thrower's own height.</summary>
     private Vector3 GetThrowTarget(Vector3 abilitySquare)
     {
         return abilitySquare + Helper.heightOffset(transform);
@@ -44,7 +39,6 @@ public partial class Grenade : Ability
 
     public override IEnumerator ExecuteAbility(Vector3 abilitySquare, float AreaRadius = 3)
     {
-        // Instantiate the grenade at the current position
         GameObject grenade = NetworkHelper.Spawn(
             grenadePrefab,
             transform.position,
@@ -53,10 +47,6 @@ public partial class Grenade : Ability
         Vector3 startPosition = grenade.transform.position;
         Vector3 targetPosition = GetThrowTarget(abilitySquare);
 
-        // Thrown, not carried. The model has a lever and a top now, and something holding one
-        // attitude the whole way across the board reads as a prop sliding along a curve rather
-        // than an object that left a hand. It turns end over end about the axis across its own
-        // flight, which is the one tumble a thrown thing gets for free.
         Vector3 flight = targetPosition - startPosition;
         flight.y = 0f;
         Vector3 tumbleAxis =
@@ -81,7 +71,7 @@ public partial class Grenade : Ability
             grenade.transform.rotation =
                 Quaternion.AngleAxis(progress * TumbleDegrees, tumbleAxis) * thrownFrom;
 
-            yield return null; // Wait for next frame
+            yield return null;
         }
         grenade.transform.position = targetPosition;
 
@@ -95,6 +85,13 @@ public partial class Grenade : Ability
             {
                 CameraEffects.Instance.CameraShakeClientRpc();
                 ExplosionFxClientRpc(targetPosition, AreaRadius);
+                GameLoop.Instance?.RecordReplayFx(
+                    ReplayFxCue.GrenadeExplosion,
+                    gameObject,
+                    targetPosition,
+                    targetPosition,
+                    AreaRadius
+                );
                 GameObject explosionEffect = NetworkHelper.Spawn(
                     grenadeExplosionPrefab,
                     targetPosition,
@@ -110,22 +107,16 @@ public partial class Grenade : Ability
     }
 
     [ClientRpc]
-    private void ExplosionFxClientRpc(Vector3 explosionPosition, float areaRadius)
+    private void ExplosionFxClientRpc(Vector3 explosionPosition, float areaRadius) =>
+        PlayExplosionFx(explosionPosition, areaRadius);
+
+    public static void PlayExplosionFx(Vector3 explosionPosition, float areaRadius)
     {
         float blast = areaRadius * GameLoop.cellSize;
         Color alarm = new(1f, 0.77f, 0f);
 
-        // Alarm-yellow shockwave matching the damage radius; runs on host too (host is a client).
         ImpactShockwave.Spawn(explosionPosition, alarm, blast, 0.55f);
 
-        // The displaced ground, which the loudest event in the game did not have. The burst brings
-        // charred chunks, a scorch multiplied into the deck and coals cooling in it — all of which
-        // a Pogo landing used to own, and none of which a jump that takes nobody's health had any
-        // business leaving on the floor.
-        //
-        // Thrown a fraction of the blast rather than the whole of it. The shockwave already states
-        // the damage radius, and pieces travelling that far stop reading as ground coming out of a
-        // hole and start reading as a second, wider event.
         DebrisBurst.Spawn(explosionPosition, alarm, blast * 0.55f, 24);
     }
 }

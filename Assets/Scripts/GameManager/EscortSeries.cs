@@ -74,10 +74,8 @@ public static class EscortSeries
 {
     public const int PresidentRosterSlot = RosterRules.UnitsPerPlayer / 2;
 
-    /// <summary>Upper bound on a leg so it cannot run forever.</summary>
     public const int RoundsPerLeg = 12;
 
-    /// <summary>Rounds left when the leg clock announces itself across the screen.</summary>
     public const int FinalWarningRounds = 3;
 
     public const int LegsToWin = 2;
@@ -91,12 +89,7 @@ public static class EscortSeries
     public static int LegNumber { get; private set; } = 1;
     public static int CompletedLegs => Mathf.Max(0, LegNumber - 1);
 
-    /// <summary>
-    /// Which crew walks a president on leg 1. Drawn at random when the series opens, because the
-    /// crew that protects first also chooses the ground the second leg is fought over, and handing
-    /// that to whoever happened to host the lobby is an advantage nobody agreed to. Outside a live
-    /// series it reads as the host, which is the leg the lobby preview draws.
-    /// </summary>
+    // Outside a live series this reads as the host.
     public static int FirstEscortTeamIndex { get; private set; } = GameLoop.HostTeamIndex;
 
     public static int GetLegWins(int teamIndex) =>
@@ -172,14 +165,11 @@ public static class EscortSeries
             : EscortRole.Protect;
     }
 
-    /// <summary>
-    /// Where the series has got to, in the words the briefing's eyebrow and the phase banner both
-    /// use. One source, because a leg boundary now shows them within a second of each other.
-    /// </summary>
+    // Shared by the briefing eyebrow and the phase banner.
     public static string DescribeLeg(int legNumber) =>
         IsDecider(legNumber) ? "Decider leg" : $"Leg {Mathf.Max(1, legNumber)} of {DeciderLeg}";
 
-    /// <summary>The one word the briefing puts across the screen. The font capitalises.</summary>
+    // The font capitalises.
     public static string RoleHeadline(EscortRole role) =>
         role switch
         {
@@ -188,7 +178,6 @@ public static class EscortSeries
             _ => "Both",
         };
 
-    /// <summary>The line under it, which says what winning the leg means for that role.</summary>
     public static string RoleBrief(EscortRole role) =>
         role switch
         {
@@ -200,7 +189,6 @@ public static class EscortSeries
                 "Both crews escort. Whichever president covers more ground takes the series.",
         };
 
-    /// <summary>The role the other crew is handed while this one takes <paramref name="role"/>.</summary>
     public static EscortRole OpposingRole(EscortRole role) =>
         role switch
         {

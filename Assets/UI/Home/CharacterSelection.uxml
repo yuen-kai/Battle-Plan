@@ -10,8 +10,7 @@
         <ui:VisualElement class="toy-scrim-bottom" picking-mode="Ignore" />
         <ui:ScrollView mode="Vertical" class="screen-frame roster-frame" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
             <ui:VisualElement class="roster-header" picking-mode="Ignore">
-                <ui:Label text="Crew select" class="section-label" picking-mode="Ignore" />
-                <ui:Label text="Assemble your crew" class="title-xl roster-title" picking-mode="Ignore" />
+                <ui:Label text="Choose your crew" class="title-xl roster-title" picking-mode="Ignore" />
             </ui:VisualElement>
 
             <ui:VisualElement class="roster-model-stage" picking-mode="Ignore" />
@@ -20,15 +19,13 @@
                 <ui:VisualElement class="roster-body">
                     <ui:VisualElement class="unit-library">
                         <ui:VisualElement class="library-head">
-                            <ui:Label text="Units" class="section-label library-head__label" picking-mode="Ignore" />
                             <ui:VisualElement name="class-filters" class="class-chips" />
                         </ui:VisualElement>
                         <ui:ScrollView name="roster-options" mode="Vertical" class="roster-options" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
                     </ui:VisualElement>
                     <ui:VisualElement class="match-rail">
-                        <ui:Label text="The match" class="section-label match-rail__label" picking-mode="Ignore" />
                         <ui:VisualElement name="map-preview" class="map-preview" picking-mode="Ignore" />
-                        <ui:Label name="map-caption" text="Concourse · 15 × 10" class="map-caption" picking-mode="Ignore" />
+                        <ui:Label name="map-caption" text="Concourse Compact · 11 × 8" class="map-caption" picking-mode="Ignore" />
                         <ui:VisualElement class="match-summary" picking-mode="Ignore">
                             <ui:VisualElement class="summary-row" picking-mode="Ignore">
                                 <ui:Label text="Mode" class="summary-row__key" picking-mode="Ignore" />
@@ -64,8 +61,7 @@
             </ui:VisualElement>
         </ui:ScrollView>
 
-        <!-- Raised once both crews are in, so this screen is already gone before the match scene
-             replaces it. Last in the tree because it has to cover every band and panel above. -->
+        <!-- Last in the tree so it covers every band and panel above. -->
         <ui:VisualElement name="deploy-curtain" class="deploy-curtain" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>

@@ -5,12 +5,6 @@ using NUnit.Framework;
 using Unity.Netcode;
 using UnityEngine;
 
-// Pure/serialized coverage for the Commander's radial Smoke Screen. Everything here compiles
-// against current production and runs without a scene, NetworkManager, or Play mode: the footprint
-// and segment math are static (GridSystem), and the Commander contract is read from serialized
-// assets. The server-authoritative lifecycle (IsServer + "executing" phase + accepting-registration
-// window + client telegraph) lives on a spawned GameLoop instance and is intentionally NOT
-// exercised here; its behavioral gating is a runtime acceptance gap for a leased Play session.
 [TestFixture]
 [Category("SmokeScreen")]
 public class SmokeScreenEditModeTests
@@ -22,13 +16,24 @@ public class SmokeScreenEditModeTests
 
     // === Footprint: exact deterministic interior 3x3 ===
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
+    [TearDown]
+    public void RestoreTheShippedBoard()
+    {
+        MatchOptions.Reset();
+    }
+
     [Test]
     public void SmokeFootprint_RadiusEncodesTheNineCellContract()
     {
-        // The design fixes smoke at a 3x3, nine-cell block; radius 1 is that contract in code.
         Assert.That(Smoke.FootprintRadius, Is.EqualTo(1));
         Assert.That(
-            GridSystem.GetSquareFootprint(new Vector2Int(4, 4), Smoke.FootprintRadius).Count,
+            GridSystem.GetBoardSquareFootprint(new Vector2Int(4, 4), Smoke.FootprintRadius).Count,
             Is.EqualTo(9)
         );
     }
@@ -50,7 +55,7 @@ public class SmokeScreenEditModeTests
             new(5, 5),
         };
 
-        List<Vector2Int> footprint = GridSystem.GetSquareFootprint(center, Smoke.FootprintRadius);
+        List<Vector2Int> footprint = GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius);
 
         CollectionAssert.AreEqual(
             expected,
@@ -62,103 +67,36 @@ public class SmokeScreenEditModeTests
         Assert.That(footprint.All(GridSystem.IsCellInBounds), Is.True);
         Assert.That(GridSystem.IsSquareFootprintInBounds(center, Smoke.FootprintRadius), Is.True);
 
-        // Deterministic across calls (bots, server, and client overlays share this ordering).
+        // Bots, server and client overlays rely on this ordering.
         CollectionAssert.AreEqual(
             footprint,
-            GridSystem.GetSquareFootprint(center, Smoke.FootprintRadius)
+            GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius)
         );
     }
 
-    // === Footprint: edge invalidity with no clipping ===
-
     [Test]
-    public void SmokeFootprint_ValidTargetBandIsTheBoardInsetByOneCell()
+    public void SmokeFootprint_ClipsEveryEdgeAndCornerWithoutMovingTheTarget()
     {
-        // A center is legal only when the whole 3x3 stays on the board: an inset-by-one band.
+        for (int y = 0; y < GridSystem.RowCount; y++)
         for (int x = 0; x < GridSystem.ColumnCount; x++)
         {
-            for (int y = 0; y < GridSystem.RowCount; y++)
-            {
-                bool expected =
-                    x >= 1
-                    && x <= GridSystem.ColumnCount - 2
-                    && y >= 1
-                    && y <= GridSystem.RowCount - 2;
-                Assert.That(
-                    GridSystem.IsSquareFootprintInBounds(
-                        new Vector2Int(x, y),
-                        Smoke.FootprintRadius
-                    ),
-                    Is.EqualTo(expected),
-                    $"Footprint validity mismatch at center ({x},{y})."
-                );
-            }
+            Vector2Int center = new(x, y);
+            var cells = GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius);
+            int width = x == 0 || x == GridSystem.ColumnCount - 1 ? 2 : 3;
+            int height = y == 0 || y == GridSystem.RowCount - 1 ? 2 : 3;
+            Assert.That(cells.Distinct().Count(), Is.EqualTo(width * height), center.ToString());
+            Assert.That(cells, Does.Contain(center));
+            Assert.That(cells.All(GridSystem.IsCellInBounds), Is.True);
+            Assert.That(cells.All(cell => (cell - center).sqrMagnitude <= 2), Is.True);
         }
     }
 
     [Test]
-    public void SmokeFootprint_EdgeCenterIsRejectedWholesaleAndNeverClipped()
+    public void SmokeFootprint_RejectsOffBoardCentersEvenWhenTheCloudWouldOverlap()
     {
-        Vector2Int edgeCenter = new(0, 5);
-
         Assert.That(
-            GridSystem.IsSquareFootprintInBounds(edgeCenter, Smoke.FootprintRadius),
-            Is.False,
-            "An off-board footprint must be rejected, not partially placed."
-        );
-
-        List<Vector2Int> footprint = GridSystem.GetSquareFootprint(
-            edgeCenter,
-            Smoke.FootprintRadius
-        );
-        Assert.That(
-            footprint.Count,
-            Is.EqualTo(9),
-            "The 3x3 shape is fixed regardless of position."
-        );
-        Assert.That(
-            footprint.Any(cell => !GridSystem.IsCellInBounds(cell)),
-            Is.True,
-            "An edge center genuinely overhangs the board."
-        );
-        Assert.That(
-            footprint.Count(GridSystem.IsCellInBounds),
-            Is.EqualTo(6),
-            "GetSquareFootprint returns the full 3x3; it is never trimmed to the in-bounds subset."
-        );
-
-        // Corners and every board edge fail the same way.
-        Vector2Int[] invalidCenters =
-        {
-            new(0, 0),
-            new(GridSystem.ColumnCount - 1, 0),
-            new(0, GridSystem.RowCount - 1),
-            new(GridSystem.ColumnCount - 1, GridSystem.RowCount - 1),
-            new(4, 0),
-            new(4, GridSystem.RowCount - 1),
-            new(0, 4),
-            new(GridSystem.ColumnCount - 1, 4),
-        };
-        foreach (Vector2Int center in invalidCenters)
-        {
-            Assert.That(
-                GridSystem.IsSquareFootprintInBounds(center, Smoke.FootprintRadius),
-                Is.False,
-                $"Edge/corner center {center} must be invalid."
-            );
-        }
-
-        // The innermost legal corners still fit exactly.
-        Assert.That(
-            GridSystem.IsSquareFootprintInBounds(new Vector2Int(1, 1), Smoke.FootprintRadius),
-            Is.True
-        );
-        Assert.That(
-            GridSystem.IsSquareFootprintInBounds(
-                new Vector2Int(GridSystem.ColumnCount - 2, GridSystem.RowCount - 2),
-                Smoke.FootprintRadius
-            ),
-            Is.True
+            GridSystem.GetBoardSquareFootprint(new Vector2Int(-1, 0), Smoke.FootprintRadius),
+            Is.Empty
         );
     }
 
@@ -177,7 +115,6 @@ public class SmokeScreenEditModeTests
             "A shot through the cloud interior is blocked."
         );
 
-        // The integer overload must agree with the continuous one.
         Assert.That(
             GridSystem.DoesCellSegmentCrossCells(new Vector2Int(0, 0), new Vector2Int(4, 0), cloud),
             Is.True
@@ -248,7 +185,6 @@ public class SmokeScreenEditModeTests
             "Edge graze misses row 1."
         );
 
-        // Nudging the same shot into the cell interior is unambiguously a crossing.
         AssertCellSegment(
             new Vector2(0f, 0.2f),
             new Vector2(4f, 0.2f),
@@ -279,7 +215,6 @@ public class SmokeScreenEditModeTests
             "Touching the (1.5,1.5) corner is not a crossing of (2,2)."
         );
 
-        // The cells whose interiors the same diagonal truly passes through are blocked.
         HashSet<Vector2Int> onDiagonal = new() { new Vector2Int(2, 1) };
         Assert.That(
             GridSystem.DoesCellSegmentCrossCells(
@@ -350,8 +285,7 @@ public class SmokeScreenEditModeTests
     [Test]
     public void SmokeVisibility_IntermediateCloudHidesCellsBehindButNotItsOwnCell()
     {
-        // Viewer at a board corner looking straight down row 0. Row 0 carries no walls, so grid LoS
-        // is clear across it and only the transient smoke term can remove cells from view.
+        // Row 0 has no walls, so only the smoke term can remove cells from view.
         Vector2Int viewer = new(0, 0);
         HashSet<Vector2Int> cloud = new() { new Vector2Int(2, 0) };
 
@@ -364,13 +298,11 @@ public class SmokeScreenEditModeTests
             Does.Contain(new Vector2Int(2, 0)),
             "The smoke cell is still visible: it is an endpoint of its own line."
         );
-        // A cell in front of the cloud is untouched.
         Assert.That(
             withSmoke,
             Does.Contain(new Vector2Int(1, 0)),
             "A cell nearer than the cloud stays visible."
         );
-        // Every cell strictly behind the cloud on that ray is hidden.
         Assert.That(
             withSmoke.Contains(new Vector2Int(3, 0)),
             Is.False,
@@ -382,7 +314,6 @@ public class SmokeScreenEditModeTests
             "A farther cell behind the cloud is hidden."
         );
 
-        // Those behind-cells are hidden only because of the smoke: the legacy pass sees them.
         Assert.That(withoutSmoke, Does.Contain(new Vector2Int(3, 0)));
         Assert.That(withoutSmoke, Does.Contain(new Vector2Int(4, 0)));
 
@@ -400,8 +331,7 @@ public class SmokeScreenEditModeTests
         Vector2Int viewer = new(0, 0);
         Vector2Int endpointTarget = new(4, 0);
 
-        // Smoke on the viewer's own cell is an endpoint for every ray it casts, so the whole legacy
-        // visible set is preserved (a unit can always see out of the cloud it stands in).
+        // Smoke on the viewer's own cell is an endpoint of every ray, so the legacy visible set is preserved.
         HashSet<Vector2Int> smokeOnViewer = new() { viewer };
         CollectionAssert.AreEquivalent(
             Visible(null, (viewer, 5)),
@@ -409,8 +339,7 @@ public class SmokeScreenEditModeTests
             "Smoke on the viewer cell blocks nothing: the viewer is always an endpoint."
         );
 
-        // Smoke on the far target is the other endpoint of that ray, so the target itself stays
-        // visible even though its cell is full of smoke.
+        // Smoke on the target is the other endpoint of its ray, so the target stays visible.
         HashSet<Vector2Int> smokeOnEndpoints = new() { viewer, endpointTarget };
         Assert.That(
             Visible(smokeOnEndpoints, (viewer, 5)),
@@ -418,8 +347,7 @@ public class SmokeScreenEditModeTests
             "An endpoint cloud does not hide the endpoint cell."
         );
 
-        // Move that same single cloud one step inward and it becomes an interior blocker that does
-        // hide the target, confirming the endpoint carve-out is specific to the endpoints.
+        // One step inward the same cloud is an interior blocker and hides the target.
         HashSet<Vector2Int> interiorCloud = new() { new Vector2Int(3, 0) };
         Assert.That(
             Visible(interiorCloud, (viewer, 5)).Contains(endpointTarget),
@@ -431,8 +359,6 @@ public class SmokeScreenEditModeTests
     [Test]
     public void SmokeVisibility_NullAndEmptyBlockersPreserveLegacyOutput()
     {
-        // Two viewers placed among the default walls so grid LoS actually shapes the set, making the
-        // equality with the legacy oracle non-trivial.
         (Vector2Int cell, int range)[] viewers =
         {
             (new Vector2Int(5, 2), 4),
@@ -486,15 +412,13 @@ public class SmokeScreenEditModeTests
             Does.Contain(target),
             "Grazing the high-side corner cell does not block."
         );
-        // A cloud whose interior the same ray truly enters does block, proving the graze is specific.
         Assert.That(
             Visible(new HashSet<Vector2Int> { new Vector2Int(2, 1) }, (viewer, 6)).Contains(target),
             Is.False,
             "A cloud the diagonal genuinely passes through blocks the target."
         );
 
-        // Edge clearance: a straight row sightline never enters the neighbouring row's interior, so a
-        // cloud one row off the line leaves the target visible while a cloud on the line hides it.
+        // A row sightline never enters the neighbouring row's interior.
         Vector2Int rowViewer = new(0, 0);
         Vector2Int rowTarget = new(4, 0);
         Assert.That(
@@ -513,7 +437,6 @@ public class SmokeScreenEditModeTests
     [Test]
     public void SmokeVisibility_MultipleViewersUnionAroundSmoke()
     {
-        // Two viewers on the open bottom row look toward a contested central cell from opposite ends.
         Vector2Int left = new(0, 0);
         Vector2Int right = new(GridSystem.ColumnCount - 1, 0);
         Vector2Int contested = new(GridSystem.ColumnCount / 2, 0);
@@ -523,8 +446,6 @@ public class SmokeScreenEditModeTests
         HashSet<Vector2Int> rightOnly = Visible(cloudNearLeft, (right, 8));
         HashSet<Vector2Int> both = Visible(cloudNearLeft, (left, 8), (right, 8));
 
-        // The cloud blocks the left viewer but not the clean line from the right, and the union
-        // restores the contested cell.
         Assert.That(
             leftOnly.Contains(contested),
             Is.False,
@@ -533,7 +454,6 @@ public class SmokeScreenEditModeTests
         Assert.That(rightOnly, Does.Contain(contested), "The right viewer sees around the cloud.");
         Assert.That(both, Does.Contain(contested), "The union reveals what either viewer can see.");
 
-        // The multi-viewer result is exactly the set-union of the per-viewer results under the same smoke.
         HashSet<Vector2Int> manualUnion = new(leftOnly);
         manualUnion.UnionWith(rightOnly);
         CollectionAssert.AreEquivalent(
@@ -542,7 +462,6 @@ public class SmokeScreenEditModeTests
             "Multi-viewer visibility is the union of each viewer's visibility."
         );
 
-        // A cloud that blocks the contested cell from BOTH viewers keeps it hidden even in the union.
         HashSet<Vector2Int> cloudBothSides = new() { new Vector2Int(3, 0), new Vector2Int(11, 0) };
         Assert.That(
             Visible(cloudBothSides, (left, 8), (right, 8)).Contains(contested),
@@ -556,7 +475,6 @@ public class SmokeScreenEditModeTests
     [Test]
     public void SmokeApiSurface_ExposesServerRegistrationAndQuerySeams()
     {
-        // Smoke is a server-authoritative ability; these types anchor that contract.
         Assert.That(typeof(Smoke).IsSubclassOf(typeof(Ability)), Is.True);
         Assert.That(typeof(Ability).IsSubclassOf(typeof(NetworkBehaviour)), Is.True);
 
@@ -632,15 +550,13 @@ public class SmokeScreenEditModeTests
             "The catalog's first unit must be the Commander asset."
         );
 
-        // Smoke Screen ability card contract: cell-square targeting, no direction, two-round cooldown.
         Assert.That(commander.abilityName, Is.EqualTo("Smoke Screen"));
         Assert.That(commander.selectAbilitySquare, Is.True);
         Assert.That(commander.selectAbilityDirection, Is.False);
         Assert.That(commander.abilitySquareRange, Is.EqualTo(4));
         Assert.That(commander.abilityFixedDistance, Is.EqualTo(0));
         Assert.That(commander.abilityCooldownRounds, Is.EqualTo(2));
-        // abilityRadius drives the visual/target preview; the placed cloud is cell-quantized by
-        // Smoke.FootprintRadius, so both values are part of the contract.
+        // abilityRadius drives the preview; the placed cloud is quantized by Smoke.FootprintRadius.
         Assert.That(commander.abilityRadius, Is.EqualTo(1.5f).Within(0.0001f));
 
         Assert.That(
@@ -679,12 +595,7 @@ public class SmokeScreenEditModeTests
         Assert.That(abilityComponents[0], Is.InstanceOf<Smoke>());
     }
 
-    /// <summary>
-    /// The screen is now thrown, so the canister is part of the Commander's contract. An unassigned
-    /// prefab silently degrades to an invisible throw, and one that is not registered as a network
-    /// prefab spawns for the server alone — a fault that would otherwise only surface in a live
-    /// two-client match.
-    /// </summary>
+    // An unassigned prefab silently degrades to an invisible throw; an unregistered one spawns on the server only.
     [Test]
     public void CommanderPrefab_ThrowsARegisteredNetworkCanister()
     {
@@ -718,10 +629,6 @@ public class SmokeScreenEditModeTests
         );
     }
 
-    /// <summary>
-    /// The flight has to stay brief. It is the window in which the committed screen is telegraphed
-    /// but not yet blocking, so a long throw would hand the opponent real shooting time.
-    /// </summary>
     [Test]
     public void SmokeThrow_IsShortEnoughToLandInsideTheCombatWindow()
     {
@@ -810,10 +717,7 @@ public class SmokeScreenEditModeTests
         params (Vector2Int cell, int range)[] viewers
     )
     {
-        // The pre-smoke definition of fog: a Manhattan diamond intersected with grid line of sight and
-        // clamped to the board. Built only from IsCellInBounds + HasGridLineOfSight so it is an
-        // independent oracle -- it does not touch DoesCellSegmentCrossCells -- letting the null/empty
-        // blocker tests prove ComputeVisibleCells collapses to exactly the legacy visibility.
+        // Pre-smoke fog oracle built only from IsCellInBounds + HasGridLineOfSight, independent of DoesCellSegmentCrossCells.
         HashSet<Vector2Int> visible = new();
         foreach ((Vector2Int viewerCell, int configuredRange) in viewers)
         {

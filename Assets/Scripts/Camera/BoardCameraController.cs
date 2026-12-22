@@ -1,10 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Local board-camera navigation. A mouse can wheel to zoom, drag with the middle or right button
-/// to pan, and use WASD/arrows. Touch keeps one finger for the game's existing tap/route controls;
-/// two fingers pan and pinch, claiming the gesture until both fingers have lifted.
-/// </summary>
+// One touch stays with gameplay; two fingers pan and pinch, claiming input until both have lifted.
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Camera))]
 [DefaultExecutionOrder(-200)]
@@ -71,10 +67,7 @@ public sealed class BoardCameraController : MonoBehaviour
         UpdateKeyboardPan();
     }
 
-    /// <summary>
-    /// Called after the match assigns the local team's camera pose. It ends any gesture without
-    /// changing that authored pose.
-    /// </summary>
+    // Call after the match assigns the local team's camera pose; it does not move the camera.
     public void ResetInputState()
     {
         mousePanActive = false;
@@ -96,9 +89,8 @@ public sealed class BoardCameraController : MonoBehaviour
             {
                 touchGestureClaimed = false;
                 touchCameraMotionAllowed = false;
-                // Hold the claim through this frame. Legacy touch-to-mouse simulation can report a
-                // mouse-up as the last finger vanishes; releasing next frame keeps that synthetic
-                // event from settling or submitting a gameplay drag.
+                // Hold the claim through this frame: legacy touch-to-mouse simulation can report a mouse-up
+                // as the last finger lifts, which would otherwise submit a gameplay drag.
                 releaseCameraGestureNextFrame = true;
                 return;
             }
@@ -139,9 +131,8 @@ public sealed class BoardCameraController : MonoBehaviour
         Touch first = Input.GetTouch(0);
         Touch second = Input.GetTouch(1);
 
-        // Two touches always claim gameplay, even when one is over the HUD. Whether the camera is
-        // allowed to move is a separate decision: gestures must begin fully on the board so a
-        // two-finger card/scroll interaction cannot drag the battlefield behind the UI.
+        // Two touches always claim input, but the camera only moves if the gesture began fully on the
+        // board, so two-finger HUD scrolling cannot drag it.
         if (!singleTouchTracked)
             PlanMovement.Instance?.BeginPotentialCameraGesture();
         PlanMovement.Instance?.RestorePotentialCameraGesture();
@@ -328,6 +319,53 @@ public sealed class BoardCameraController : MonoBehaviour
         float desiredHeight = currentHeight + forwardY * requestedDistance;
         float clampedHeight = Mathf.Clamp(desiredHeight, minHeight, maxHeight);
         return (clampedHeight - currentHeight) / forwardY;
+    }
+
+    // Camera position that fits the board, plus content up to contentHeight inset by contentInset, inside the view with margin on every side.
+    public static Vector3 FrameBoard(
+        Rect footprint,
+        Quaternion rotation,
+        float verticalFovDegrees,
+        float aspect,
+        float margin,
+        float contentHeight = 0f,
+        float contentInset = 0f
+    )
+    {
+        Vector3 forward = rotation * Vector3.forward;
+        Vector3 up = rotation * Vector3.up;
+        Vector3 right = rotation * Vector3.right;
+        Vector3 centre = new(footprint.center.x, BoardPlaneHeight, footprint.center.y);
+        float halfTanVertical =
+            Mathf.Tan(verticalFovDegrees * 0.5f * Mathf.Deg2Rad) * (1f - Mathf.Clamp01(margin));
+        float halfTanHorizontal = halfTanVertical * Mathf.Max(aspect, 0.01f);
+
+        float above = float.MinValue;
+        float below = float.MinValue;
+        float across = float.MinValue;
+        foreach (float y in new[] { BoardPlaneHeight, BoardPlaneHeight + contentHeight })
+        {
+            float inset = y > BoardPlaneHeight ? contentInset : 0f;
+            foreach (float x in new[] { footprint.xMin + inset, footprint.xMax - inset })
+            {
+                foreach (float z in new[] { footprint.yMin + inset, footprint.yMax - inset })
+                {
+                    Vector3 offset = new Vector3(x, y, z) - centre;
+                    float depth = Vector3.Dot(offset, forward);
+                    float rise = Vector3.Dot(offset, up);
+                    above = Mathf.Max(above, rise / halfTanVertical - depth);
+                    below = Mathf.Max(below, -rise / halfTanVertical - depth);
+                    across = Mathf.Max(
+                        across,
+                        Mathf.Abs(Vector3.Dot(offset, right)) / halfTanHorizontal - depth
+                    );
+                }
+            }
+        }
+
+        float distance = Mathf.Max((above + below) * 0.5f, across);
+        float lift = halfTanVertical * (above - below) * 0.5f;
+        return centre - forward * distance + up * lift;
     }
 
     public static Vector2 ClampFocusToBoard(Vector2 focus, Rect boardBounds, float padding)

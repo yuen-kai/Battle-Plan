@@ -1,14 +1,7 @@
 // Battle Plan — the flat, opaque half of a debris burst: kicked dust, contact shadows and the
 // dark slivers thrown past the chunks.
-// Everything here is alpha-cut rather than blended. Material only reads on this board if it
-// occludes the floor, and an edge only reads if it is a step rather than a ramp, so the silhouette
-// comes from clip() and the effect leaves by eroding into hard islands instead of fading to a
-// ghost. Tones are Vector properties so no gamma conversion sits between the authored linear value
-// and the frame.
-// The ember is a *replacement* tone rather than an additive one: hot matter is the same material
-// with a different hue, so tinting a lobe's interior costs no extra light and cannot bleach. It
-// carries its own floor and spread because the hue's readable value window is much narrower than
-// the grey's. See DebrisBurst.cs.
+// Alpha-cut with clip(), not blended. Tones are Vector properties so no gamma conversion touches the linear values.
+// The ember is a replacement tone, not an additive one. See DebrisBurst.cs.
 Shader "BattlePlan/DebrisMatter"
 {
     Properties
@@ -109,7 +102,7 @@ Shader "BattlePlan/DebrisMatter"
                 half4 matter = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
                 clip(matter.a * IN.color.a * BlastShadow(IN.positionWS) - _Cut);
 
-                // Green is a baked value break-up: a lobe with a flat interior reads as a decal.
+                // Green is a baked value break-up.
                 float3 grey = _Tone.xyz * (_ToneFloor + matter.g * _ToneSpread);
                 float3 ember = _EmberTone.xyz * (_EmberFloor + matter.g * _EmberSpread);
                 float fill =
@@ -119,8 +112,7 @@ Shader "BattlePlan/DebrisMatter"
             ENDHLSL
         }
 
-        // Present so the card still draws when the renderer primes depth and tests the opaque pass
-        // against it; without it the forward pass fails ZTest Equal and the card vanishes.
+        // Needed when the renderer primes depth: without it the forward pass fails ZTest Equal and the card vanishes.
         Pass
         {
             Name "DepthOnly"

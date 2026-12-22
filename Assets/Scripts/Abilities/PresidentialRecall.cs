@@ -11,7 +11,6 @@ public class PresidentialRecall : Ability
     public const float BeckonSeconds = 0.25f;
     public const float LeapStaggerSeconds = 0.12f;
 
-    /// <summary>Travel speed rather than a fixed duration, so a far ally does not blur across.</summary>
     public const float LeapCellsPerSecond = 5f;
     public const float MinLeapSeconds = 0.45f;
     public const float MaxLeapSeconds = 1.3f;

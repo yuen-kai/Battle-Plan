@@ -12,14 +12,14 @@ using UnityEngine.UIElements;
 [Category("GameplayNetwork")]
 public class GameplayNetworkEditModeTests
 {
-    // Id 2 was Capture the Flag before it was dropped. A peer on an older build can still put it
-    // on the wire, so sanitization must keep folding unknown ids back to Elimination.
+    // Id 2 is a retired mode older peers can still send, so sanitization must fold unknown ids back to Elimination.
     private const GameMode RetiredGameModeId = (GameMode)2;
 
     [SetUp]
     public void SetUp()
     {
         MatchOptions.Reset();
+        MapCatalog.SetActive(TestBoards.Concourse);
         GameLoop.ResetMatchState();
     }
 
@@ -207,11 +207,6 @@ public class GameplayNetworkEditModeTests
         }
     }
 
-    /// <summary>
-    /// The dial counts up while the cooldown counts down, so the two are complements. Getting this
-    /// backwards is invisible in a screenshot — a full dial and an empty one are both plausible
-    /// pictures — and would tell the player an ability is ready on the exact round it is not.
-    /// </summary>
     [Test]
     public void AbilityChargeDial_CountsUpAsTheCooldownCountsDown()
     {
@@ -235,10 +230,10 @@ public class GameplayNetworkEditModeTests
         );
     }
 
-    [TestCase(5, 30f)]
-    [TestCase(4, 24f)]
-    [TestCase(3, 18f)]
-    [TestCase(2, 12f)]
+    [TestCase(5, 45f)]
+    [TestCase(4, 36f)]
+    [TestCase(3, 27f)]
+    [TestCase(2, 18f)]
     [TestCase(1, 12f)]
     [TestCase(0, 12f)]
     public void PlanningDuration_ScalesDownWithLivingCrew(int livingUnits, float expectedSeconds)
@@ -527,8 +522,7 @@ public class GameplayNetworkEditModeTests
     [Test]
     public void ConfigureTeam_AcceptsRosterWithRepeatedUnitIndices()
     {
-        // A crew may field the same unit in more than one slot; ConfigureTeam only rejects
-        // wrong-length rosters and negative indices, not repeats.
+        // ConfigureTeam allows repeated units; it only rejects wrong lengths and negative indices.
         const ulong hostClientId = 23;
         int[] repeatedRoster = Enumerable.Repeat(0, RosterRules.UnitsPerPlayer).ToArray();
 
@@ -847,8 +841,7 @@ public class GameplayNetworkEditModeTests
         Assert.That(blueBullet, Is.Not.Null);
         Assert.That(redBullet, Is.Not.Null);
 
-        // Which prefab a shot spawns from stays absolute — it carries the shield layers the round
-        // passes through — so each prefab is also what says who fired it, on every peer.
+        // Bullet prefab choice is absolute (it carries the shield layers), so it also identifies the shooter on every peer.
         Assert.That(
             Bullet.GetShooterTeamIndex(blueBullet.enemyTeam),
             Is.EqualTo(GameLoop.HostTeamIndex),
@@ -880,8 +873,7 @@ public class GameplayNetworkEditModeTests
             "Both prefabs answer to the same pair, so the variant inherits rather than diverges."
         );
 
-        // The look each prefab is authored in is the host's view of it; the client resolves the
-        // other way round at spawn.
+        // Prefabs are authored in the host's view; clients resolve the other way round at spawn.
         Assert.That(
             blue.GetComponentInChildren<Renderer>(true).sharedMaterial,
             Is.EqualTo(blueBullet.teamMaterials[0])
@@ -1092,16 +1084,10 @@ public class GameplayNetworkEditModeTests
         }
     }
 
-    /// <summary>
-    /// The dial is engraved into the base plate with a multiply, so a dial that only clears the
-    /// board plane is depth-buried by the very puck it is supposed to be cut into.
-    /// </summary>
     [Test]
     public void AbilityChargeDial_TakesTheHigherOfItsPlateAndTheRangeOverlay()
     {
-        // A plate the depth of the ones the units actually carry. The dial would sit inside it
-        // without the lift, and on top of it the range overlay would still bury the pair, so the
-        // overlay's floor is what decides the height here.
+        // Realistic plate depth; the range overlay's floor decides the height here.
         GameObject unit = BuildPlatedUnit("Ability charge dial plate test unit", 0.12f);
         Collider unitCollider = unit.GetComponent<Collider>();
         float boardPlane = unitCollider.bounds.min.y;
@@ -1126,10 +1112,7 @@ public class GameplayNetworkEditModeTests
                 "The dial lies flat on the plate."
             );
 
-            // The dial is built the instant a unit spawns, on the same frame the unit is placed,
-            // and a collider's bounds lag a transform that moved this frame where a renderer's do
-            // not. Consulting the plate alone is what keeps the two from disagreeing, so the dial
-            // has to land in the same place with the collider gone entirely.
+            // Collider bounds lag a transform moved this frame, so the dial must place from the plate alone.
             Object.DestroyImmediate(unitCollider);
             Object.DestroyImmediate(dial.gameObject);
             Transform plateOnly = AbilityStatusRing.Create(unit.transform).transform;
@@ -1144,8 +1127,7 @@ public class GameplayNetworkEditModeTests
             Object.DestroyImmediate(unit);
         }
 
-        // Give a unit a plate tall enough to stand above the overlay and the plate wins again, so
-        // the lift is a floor rather than a fixed height every dial is pinned to.
+        // A taller plate wins: the lift is a floor, not a fixed height.
         GameObject stilted = BuildPlatedUnit("Ability charge dial tall plate unit", 0.4f);
         float stiltedBoard = stilted.GetComponent<Collider>().bounds.min.y;
         try
@@ -1162,10 +1144,6 @@ public class GameplayNetworkEditModeTests
         }
     }
 
-    /// <summary>
-    /// A unit carrying a base plate of the given thickness, resting on the board plane its collider
-    /// defines.
-    /// </summary>
     private static GameObject BuildPlatedUnit(string name, float plateThickness)
     {
         GameObject unit = new(name);
@@ -1267,11 +1245,6 @@ public class GameplayNetworkEditModeTests
         );
     }
 
-    /// <summary>
-    /// The speed boost ring was being drawn inside the base plate the unit stands on, where depth
-    /// testing hid it and every one of its streaks. Every unit prefab carries such a plate, so a
-    /// ground effect that only clears the board plane is invisible in every real match.
-    /// </summary>
     [Test]
     public void GroundVisuals_ClearTheBasePlateTheUnitStandsOn()
     {
@@ -1314,20 +1287,12 @@ public class GameplayNetworkEditModeTests
         }
     }
 
-    /// <summary>
-    /// The ability dial has to survive a shown range. Every unit's base plate tops out below the
-    /// range overlay, whose tile is opaque and writes depth, so a dial that only cleared its own
-    /// plate vanished outright the moment a player asked where a unit could go — the one moment
-    /// the cooldown is being read. Measured against the overlay prefab rather than a copied
-    /// number, so moving the tile fails here instead of in a match.
-    /// </summary>
     [Test]
     public void AbilityDial_ClearsTheRangeOverlayThatPavesTheCellUnderIt()
     {
         float overlayTop = RangeOverlayTop();
 
-        // The deepest plate any unit prefab carries, so the test binds the clearance to the worst
-        // real case rather than to a plate invented to pass it.
+        // Deepest plate any unit prefab carries.
         GameObject unit = BuildPlatedUnit("Ability dial clearance test unit", 0.125f);
         float boardPlane = unit.GetComponent<Collider>().bounds.min.y;
 
@@ -1363,19 +1328,14 @@ public class GameplayNetworkEditModeTests
         }
     }
 
-    /// <summary>
-    /// Top of the range overlay's stack in the prefab's own frame, plus the height GridSystem lays
-    /// it at: the tile plane and the highlight quad riding above it.
-    /// </summary>
+    // Range overlay top in world space: tile plane plus highlight quad, at GridSystem's lay height.
     private static float RangeOverlayTop()
     {
         const string overlayPath = "Assets/Prefabs/Visuals/MoveOverlayCell.prefab";
         GameObject prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(overlayPath);
         Assert.That(prefab, Is.Not.Null, $"Could not import {overlayPath}.");
 
-        // Instantiated and measured in world space rather than read off localPosition: the tile's
-        // parts are laid out in the root's own scaled frame, where the highlight's 0.1 is 0.027 of
-        // a world unit.
+        // Measured in world space: the tile's parts sit in the root's scaled frame.
         GameObject tile = Object.Instantiate(prefab);
         try
         {
@@ -1441,8 +1401,7 @@ public class GameplayNetworkEditModeTests
                 "The pulse opens lit, on the frame the dodger hits the floor."
             );
 
-            // Read per material slot, not per renderer: the body mesh carries several materials
-            // and each one is tinted from its own colour rather than the renderer's first.
+            // Per material slot: each material is tinted from its own colour.
             MaterialPropertyBlock lit = new();
             bodyRenderer.GetPropertyBlock(lit, 0);
             Color tinted = lit.GetColor("_BaseColor");
@@ -1479,8 +1438,7 @@ public class GameplayNetworkEditModeTests
         GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         body.transform.SetParent(unit.transform, worldPositionStays: false);
 
-        // Ground rings, the vision cone and the target laser drive their own property blocks on
-        // BattlePlan/* shaders; tinting them would recolour them and clearing would wipe them.
+        // These drive their own property blocks on BattlePlan/* shaders; tinting would recolour them and clearing would wipe them.
         GameObject effect = GameObject.CreatePrimitive(PrimitiveType.Quad);
         effect.transform.SetParent(unit.transform, worldPositionStays: false);
         Renderer effectRenderer = effect.GetComponent<Renderer>();
@@ -1537,16 +1495,17 @@ public class GameplayNetworkEditModeTests
     }
 
     [Test]
-    public void ExpandedBoardLayout_IsSymmetricConnectedAndUsesFullWidth()
+    public void ShippedBoardLayout_IsSymmetricConnectedAndUsesFullWidth()
     {
-        Assert.That(GridSystem.ColumnCount, Is.EqualTo(15));
-        Assert.That(GridSystem.RowCount, Is.EqualTo(10));
-        Assert.That(GameLoop.wallLayout.Count, Is.EqualTo(18));
-        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(14, 9)), Is.True);
-        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(15, 9)), Is.False);
+        MapCatalog.SetActive(MapCatalog.ConcourseCompact);
+        Assert.That(GridSystem.ColumnCount, Is.EqualTo(11));
+        Assert.That(GridSystem.RowCount, Is.EqualTo(8));
+        Assert.That(GameLoop.wallLayout.Count, Is.EqualTo(10));
+        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(10, 7)), Is.True);
+        Assert.That(GridSystem.IsCellInBounds(new Vector2Int(11, 7)), Is.False);
         Assert.That(
             GameLoop.gridBounds.width,
-            Is.EqualTo(14 * GameLoop.cellSize + 0.1f).Within(0.001f)
+            Is.EqualTo(10 * GameLoop.cellSize + 0.1f).Within(0.001f)
         );
 
         foreach (Vector2Int wall in GameLoop.wallLayout)
@@ -1573,30 +1532,31 @@ public class GameplayNetworkEditModeTests
             reachable.Count,
             Is.EqualTo(GridSystem.ColumnCount * GridSystem.RowCount - GameLoop.wallLayout.Count)
         );
-        Assert.That(GridSystem.FindPath(new Vector2Int(2, 0), new Vector2Int(12, 9)), Is.Not.Null);
+        Assert.That(GridSystem.FindPath(new Vector2Int(2, 0), new Vector2Int(8, 7)), Is.Not.Null);
     }
 
     [Test]
     public void KingOfTheHillCells_AreCentralSymmetricAndTraversable()
     {
+        MapCatalog.SetActive(MapCatalog.ConcourseCompact);
         HashSet<Vector2Int> expected = new()
         {
+            new Vector2Int(4, 2),
+            new Vector2Int(5, 2),
+            new Vector2Int(6, 2),
+            new Vector2Int(4, 3),
+            new Vector2Int(5, 3),
             new Vector2Int(6, 3),
-            new Vector2Int(7, 3),
-            new Vector2Int(8, 3),
+            new Vector2Int(4, 4),
+            new Vector2Int(5, 4),
             new Vector2Int(6, 4),
-            new Vector2Int(7, 4),
-            new Vector2Int(8, 4),
+            new Vector2Int(4, 5),
+            new Vector2Int(5, 5),
             new Vector2Int(6, 5),
-            new Vector2Int(7, 5),
-            new Vector2Int(8, 5),
-            new Vector2Int(6, 6),
-            new Vector2Int(7, 6),
-            new Vector2Int(8, 6),
         };
 
-        Assert.That(GridSystem.ColumnCount, Is.EqualTo(15));
-        Assert.That(GridSystem.RowCount, Is.EqualTo(10));
+        Assert.That(GridSystem.ColumnCount, Is.EqualTo(11));
+        Assert.That(GridSystem.RowCount, Is.EqualTo(8));
         Assert.That(GameLoop.gridBounds.xMin, Is.EqualTo(0f));
         Assert.That(
             GameLoop.gridBounds.xMax,
@@ -1908,7 +1868,7 @@ public class GameplayNetworkEditModeTests
         );
     }
 
-    // === Roster validation (Wave 1) ===
+    // === Roster validation ===
 
     [Test]
     public void Roster_Validate_AcceptsConfiguredEligibleRoster()
@@ -1992,8 +1952,7 @@ public class GameplayNetworkEditModeTests
     [Test]
     public void Roster_Validate_AcceptsRosterWithRepeatedUnits()
     {
-        // Repeats are an intentional feature: a crew may field the same unit in more than
-        // one slot, up to and including every slot.
+        // Repeats are allowed, up to every slot.
         int[] earlyRepeat = CreateValidRoster();
         earlyRepeat[1] = earlyRepeat[0];
         int[] tailRepeat = CreateValidRoster();
@@ -2206,65 +2165,69 @@ public class GameplayNetworkEditModeTests
             filledRoster.Take(shortPreference.Length).ToArray()
         );
 
-        int[] supportedTestCounts = new[] { 1, 3, RosterRules.UnitsPerPlayer, 7 }
-            .Distinct()
-            .ToArray();
-        foreach (int unitCount in supportedTestCounts)
+        foreach (MapDefinition board in new[] { MapCatalog.ConcourseCompact, TestBoards.Concourse })
         {
-            foreach (bool useDevLayout in new[] { false, true })
+            MapCatalog.SetActive(board);
+            int[] supportedTestCounts = new[] { 1, 3, RosterRules.UnitsPerPlayer, 7 }
+                .Distinct()
+                .ToArray();
+            foreach (int unitCount in supportedTestCounts)
             {
-                for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
+                foreach (bool useDevLayout in new[] { false, true })
                 {
-                    Vector2Int[] positions = GameLoop.CreateSpawnPositions(
-                        useDevLayout,
-                        teamIndex,
-                        unitCount
-                    );
-
-                    Assert.That(positions.Length, Is.EqualTo(unitCount));
-                    Assert.That(positions.Distinct().Count(), Is.EqualTo(positions.Length));
-                    foreach (Vector2Int cell in positions)
+                    for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
                     {
-                        Assert.That(cell.x, Is.InRange(0, GridSystem.ColumnCount - 1));
-                        Assert.That(cell.y, Is.InRange(0, GridSystem.RowCount - 1));
-                        Assert.That(GameLoop.wallLayout.Contains(cell), Is.False);
+                        Vector2Int[] positions = GameLoop.CreateSpawnPositions(
+                            useDevLayout,
+                            teamIndex,
+                            unitCount
+                        );
+
+                        Assert.That(positions.Length, Is.EqualTo(unitCount));
+                        Assert.That(positions.Distinct().Count(), Is.EqualTo(positions.Length));
+                        foreach (Vector2Int cell in positions)
+                        {
+                            Assert.That(cell.x, Is.InRange(0, GridSystem.ColumnCount - 1));
+                            Assert.That(cell.y, Is.InRange(0, GridSystem.RowCount - 1));
+                            Assert.That(GameLoop.wallLayout.Contains(cell), Is.False);
+                        }
                     }
                 }
-            }
 
-            Vector2Int[] hostProduction = GameLoop.CreateSpawnPositions(
-                false,
-                GameLoop.HostTeamIndex,
-                unitCount
-            );
-            Vector2Int[] opponentProduction = GameLoop.CreateSpawnPositions(
-                false,
-                GameLoop.OpponentTeamIndex,
-                unitCount
-            );
-            for (int slotIndex = 0; slotIndex < unitCount; slotIndex++)
-            {
-                Assert.That(
-                    opponentProduction[slotIndex].x,
-                    Is.EqualTo(GridSystem.ColumnCount - 1 - hostProduction[slotIndex].x)
-                );
-            }
-            Assert.That(
-                hostProduction.Intersect(opponentProduction).Any(),
-                Is.False,
-                "Production deployment rows must keep opposing teams separated."
-            );
-        }
-
-        Assert.That(
-            () =>
-                GameLoop.CreateSpawnPositions(
+                Vector2Int[] hostProduction = GameLoop.CreateSpawnPositions(
                     false,
                     GameLoop.HostTeamIndex,
-                    GridSystem.ColumnCount + 1
-                ),
-            Throws.InvalidOperationException
-        );
+                    unitCount
+                );
+                Vector2Int[] opponentProduction = GameLoop.CreateSpawnPositions(
+                    false,
+                    GameLoop.OpponentTeamIndex,
+                    unitCount
+                );
+                for (int slotIndex = 0; slotIndex < unitCount; slotIndex++)
+                {
+                    Assert.That(
+                        opponentProduction[slotIndex].x,
+                        Is.EqualTo(GridSystem.ColumnCount - 1 - hostProduction[slotIndex].x)
+                    );
+                }
+                Assert.That(
+                    hostProduction.Intersect(opponentProduction).Any(),
+                    Is.False,
+                    "Production deployment rows must keep opposing teams separated."
+                );
+            }
+
+            Assert.That(
+                () =>
+                    GameLoop.CreateSpawnPositions(
+                        false,
+                        GameLoop.HostTeamIndex,
+                        GridSystem.ColumnCount + 1
+                    ),
+                Throws.InvalidOperationException
+            );
+        }
     }
 
     [Test]
@@ -2510,10 +2473,7 @@ public class GameplayNetworkEditModeTests
                 host.Q<Label>("unit-card-health-value").text,
                 Is.EqualTo("75 / 120 HP")
             );
-            Assert.That(
-                host.Q<Label>("unit-card-ability").text,
-                Is.EqualTo("Area Lock · ready")
-            );
+            Assert.That(host.Q<Label>("unit-card-ability").text, Is.EqualTo("Area Lock"));
             Assert.That(host.Q<Label>("unit-card-state").text, Is.EqualTo("ACTIVE"));
             Assert.That(
                 host.Q<VisualElement>("enemy-unit-card-0-root")
@@ -2528,17 +2488,17 @@ public class GameplayNetworkEditModeTests
             Assert.That(
                 host.Q<VisualElement>("unit-card-flip-indicator")
                     .ClassListContains("hidden"),
-                Is.True,
-                "Enemy status cards must not expose the friendly mode indicator."
+                Is.False,
+                "Enemy cards carry the same charge disc as the dock."
             );
+            Assert.That(card.IsFaceDown, Is.False);
 
             card.ConfigureEnemy(data, true, 2, 0f, 120f, false);
 
             Assert.That(host.Q<Label>("unit-card-health-value").text, Is.EqualTo("0 / 120 HP"));
-            Assert.That(
-                host.Q<Label>("unit-card-ability").text,
-                Is.EqualTo("Area Lock · ready in 2 rounds")
-            );
+            Assert.That(host.Q<Label>("unit-card-ability").text, Is.EqualTo("Area Lock"));
+            Assert.That(host.Q<Label>("unit-card-cooldown").text, Is.EqualTo("2"));
+            Assert.That(card.IsFaceDown, Is.True, "An eliminated unit's card lies face down.");
             Assert.That(host.Q<Label>("unit-card-state").text, Is.EqualTo("ELIMINATED"));
             Assert.That(
                 host.Q<VisualElement>("enemy-unit-card-0-root")
@@ -2553,7 +2513,68 @@ public class GameplayNetworkEditModeTests
         }
     }
 
-    // === Match results (Wave 1) ===
+    [Test]
+    public void UnitCardTurnsFaceDownOnDeathAndFollowsReplayUntilCleared()
+    {
+        const string cardPath = "Assets/UI/Shared/Templates/UnitCard.uxml";
+        VisualTreeAsset cardAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(
+            cardPath
+        );
+        Assert.That(cardAsset, Is.Not.Null, $"Could not import {cardPath}.");
+
+        TemplateContainer host = cardAsset.Instantiate();
+        UnitCardElement card = new(host, 0);
+        UnitData data = ScriptableObject.CreateInstance<UnitData>();
+        data.unitName = "Soldier";
+        data.maxHealth = 100f;
+        try
+        {
+            card.Configure(data, false, 0, () => { });
+            Assert.That(
+                host.Q<VisualElement>("unit-card-health-fill").style.width.value.value,
+                Is.EqualTo(100f),
+                "A freshly configured card starts at full health."
+            );
+
+            card.SetHealth(0f, 100f, false, false);
+            Assert.That(card.IsFaceDown, Is.True);
+            Assert.That(
+                host.Q<VisualElement>("unit-card-back").ClassListContains("hidden"),
+                Is.False
+            );
+            Assert.That(host.Q<Label>("unit-card-back-name").text, Is.EqualTo("Soldier"));
+
+            card.SetDisabled(true);
+            VisualElement cardRoot = host.Q<VisualElement>("unit-card-0-root");
+            Assert.That(cardRoot.ClassListContains("unit-card--disabled"), Is.True);
+
+            card.ShowReplayHealth(40f, 100f, true, false);
+            Assert.That(card.IsFaceDown, Is.False, "A replayed moment before the death stands the card up.");
+            Assert.That(
+                cardRoot.ClassListContains("unit-card--disabled"),
+                Is.False,
+                "A replayed card looks as it did then, not as the live board has it."
+            );
+            Assert.That(
+                host.Q<VisualElement>("unit-card-health-fill").style.width.value.value,
+                Is.EqualTo(40f)
+            );
+
+            card.SetHealth(0f, 100f, false, false);
+            Assert.That(card.IsFaceDown, Is.False, "Live updates wait behind a replay.");
+
+            card.ClearReplayHealth();
+            Assert.That(card.IsFaceDown, Is.True, "Leaving the replay hands the card back to the live board.");
+            Assert.That(cardRoot.ClassListContains("unit-card--disabled"), Is.True);
+        }
+        finally
+        {
+            card.Dispose();
+            Object.DestroyImmediate(data);
+        }
+    }
+
+    // === Match results ===
 
     [Test]
     public void MatchResult_SimultaneousWipeIsDrawWithExactCopy()
@@ -2870,10 +2891,7 @@ public class GameplayNetworkEditModeTests
         );
     }
 
-    /// <summary>
-    /// Wires the HUD's report elements without running OnEnable, matching the inactive-GameObject
-    /// pattern the other HUD tests use.
-    /// </summary>
+    // Wires the report elements without running OnEnable.
     private static void BindReportElements(GameHUDController controller, VisualElement root)
     {
         void Bind(string field, VisualElement element)
@@ -3142,7 +3160,7 @@ public class GameplayNetworkEditModeTests
         );
     }
 
-    // === Dodge guidance copy (Wave 1) ===
+    // === Dodge guidance copy ===
 
     [Test]
     public void DodgeGuidance_ExposesExactPerspectiveStringsAndMapping()
@@ -3203,7 +3221,7 @@ public class GameplayNetworkEditModeTests
         );
     }
 
-    // === No-new-mode / no-size-drift guards (Wave 1) ===
+    // === No-new-mode / no-size-drift guards ===
 
     [Test]
     public void SupportedGameModes_AreExactlyTheOnesTheBuildCanPlay()

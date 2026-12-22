@@ -19,6 +19,9 @@ MonoBehaviour:
     into them.
   weaponName: Sniper rifle
   unitSprite: {fileID: 21300000, guid: c9330df5d4ee1469e859196ba17851c7, type: 3}
+  previews:
+  - {fileID: 32900000, guid: eabeb9d5fb3384cfdac563550ae52f2c, type: 3}
+  - {fileID: 32900000, guid: a7ffbfba6b96348ebb7215258f979463, type: 3}
   unavailableForRoster: 0
   abilityName: Area Lock
   abilityDescription: Lock a line across the board. Anything that crosses it is obliterated.

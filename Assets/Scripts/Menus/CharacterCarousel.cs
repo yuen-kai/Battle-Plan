@@ -2,25 +2,24 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// The roster standing on a turntable. Every unit in the current filter is spawned once, spaced
-/// evenly around a ring, and the whole disk spins; whichever unit is nearest the camera is the
-/// focused one. A flick coasts through several units and only snaps once it has slowed down, so
-/// the carousel never feels notched.
-///
-/// The catalog only ships gameplay prefabs, so the model a player recognises is the networked one
-/// — but a menu must not run it. Each instance is therefore built inside a deactivated holder,
-/// which keeps <c>Awake</c> from firing, stripped of its scripts, colliders, and in-world HUD, and
-/// only then switched on.
-/// </summary>
+// Each instance is built inside a deactivated holder so Awake never fires, then stripped of scripts,
+// colliders and in-world HUD before it is switched on.
 public class CharacterCarousel : MonoBehaviour
 {
-    /// <summary>Raised whenever a different unit comes to the front, including while coasting.</summary>
+    // Raised on every front-unit change, including while coasting.
     public event Action FocusChanged;
+
+    private const float FrameFill = 0.86f;
+    private const float FallbackSubjectHeight = 3f;
+    private const float SubjectWidthRatio = 0.9f;
 
     [SerializeField]
     [Tooltip("Spun about Y. Models and the ground disk are parented here.")]
     private Transform turntable;
+
+    [SerializeField]
+    [Tooltip("Camera framed onto the front seat. Falls back to the main camera.")]
+    private Camera stageCamera;
 
     [SerializeField]
     [Tooltip(
@@ -94,6 +93,9 @@ public class CharacterCarousel : MonoBehaviour
     private bool rigHomeCaptured;
     private float frontOffset;
     private float frontTargetOffset;
+    private float tallest;
+    private Rect frame;
+    private bool framed;
 
     public int Count => units.Count;
     public int FocusIndex => focusIndex;
@@ -102,17 +104,10 @@ public class CharacterCarousel : MonoBehaviour
 
     private float Step => units.Count > 0 ? 360f / units.Count : 360f;
     private Transform Table => turntable != null ? turntable : transform;
+    private Camera StageCamera => stageCamera != null ? stageCamera : Camera.main;
 
-    /// <summary>
-    /// Ring size for the current filter. Neighbours stay at least <see cref="neighbourSpacing"/>
-    /// apart, so a larger roster grows the turntable rather than packing tighter.
-    /// </summary>
     private float CurrentRadius => RadiusForCount(units.Count, neighbourSpacing);
 
-    /// <summary>
-    /// Radius that keeps neighbouring seats <paramref name="neighbourSpacing"/> apart. One unit
-    /// sits at the origin; two or more size the circle from the chord.
-    /// </summary>
     public static float RadiusForCount(int count, float neighbourSpacing)
     {
         if (count <= 1)
@@ -120,11 +115,6 @@ public class CharacterCarousel : MonoBehaviour
         return neighbourSpacing / (2f * Mathf.Sin(Mathf.PI / count));
     }
 
-    /// <summary>
-    /// Rebuilds the ring. <paramref name="preferredFocus"/> is brought to the front when it
-    /// survives the new set, so narrowing to the class you were already reading about does not
-    /// throw the carousel back to the first unit.
-    /// </summary>
     public void SetUnits(IReadOnlyList<UnitData> newUnits, UnitData preferredFocus)
     {
         ClearSlots();
@@ -138,8 +128,13 @@ public class CharacterCarousel : MonoBehaviour
             }
         }
 
+        tallest = 0f;
         for (int i = 0; i < units.Count; i++)
-            slots.Add(BuildSlot(units[i], i));
+        {
+            GameObject slot = BuildSlot(units[i], i);
+            slots.Add(slot);
+            tallest = Mathf.Max(tallest, StandingHeight(slot.transform));
+        }
 
         if (!rigHomeCaptured)
         {
@@ -148,9 +143,7 @@ public class CharacterCarousel : MonoBehaviour
         }
 
         diskTargetDiameter = 2f * (CurrentRadius + diskMargin);
-        // A smaller ring puts its front seat further from the camera, which would shrink the
-        // focused unit every time a filter narrowed. Walking the whole rig forward by the
-        // difference keeps the hero at one size and one place on screen for every filter.
+        // Walk the rig forward by the radius change so the front seat stays at one distance from the camera.
         frontTargetOffset = ringRadius - CurrentRadius;
         if (diskDiameter < 0f)
         {
@@ -166,6 +159,127 @@ public class CharacterCarousel : MonoBehaviour
         focusIndex = -1;
         ApplyRotation();
         UpdateFocus();
+        ApplyFrame();
+    }
+
+    // Viewport origin is bottom left.
+    public void FrameIn(Rect viewport)
+    {
+        if (viewport.width <= 0f || viewport.height <= 0f)
+            return;
+        if (framed && SameRect(frame, viewport))
+            return;
+        frame = viewport;
+        framed = true;
+        ApplyFrame();
+    }
+
+    public void ReleaseFrame()
+    {
+        if (!framed)
+            return;
+        framed = false;
+        Camera cam = StageCamera;
+        if (cam != null)
+            cam.ResetProjectionMatrix();
+    }
+
+    public static void FrameCamera(Camera cam, Bounds subject, Rect viewport)
+    {
+        if (cam == null || viewport.width <= 0f || viewport.height <= 0f)
+            return;
+
+        Matrix4x4 view = cam.worldToCameraMatrix;
+        float near = cam.nearClipPlane;
+        float minX = float.MaxValue;
+        float maxX = float.MinValue;
+        float minY = float.MaxValue;
+        float maxY = float.MinValue;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            Vector3 world = new(
+                (corner & 1) == 0 ? subject.min.x : subject.max.x,
+                (corner & 2) == 0 ? subject.min.y : subject.max.y,
+                (corner & 4) == 0 ? subject.min.z : subject.max.z
+            );
+            Vector3 local = view.MultiplyPoint3x4(world);
+            float distance = -local.z;
+            if (distance <= near)
+                continue;
+            minX = Mathf.Min(minX, local.x / distance);
+            maxX = Mathf.Max(maxX, local.x / distance);
+            minY = Mathf.Min(minY, local.y / distance);
+            maxY = Mathf.Max(maxY, local.y / distance);
+        }
+        if (minX > maxX || minY > maxY)
+            return;
+
+        float aspect = cam.aspect;
+        float spanY = Mathf.Max(
+            (maxY - minY) / (viewport.height * FrameFill),
+            (maxX - minX) / (viewport.width * FrameFill * aspect)
+        );
+        float spanX = spanY * aspect;
+        float left = (minX + maxX) * 0.5f - viewport.center.x * spanX;
+        float bottom = (minY + maxY) * 0.5f - viewport.center.y * spanY;
+        cam.projectionMatrix = Matrix4x4.Frustum(
+            left * near,
+            (left + spanX) * near,
+            bottom * near,
+            (bottom + spanY) * near,
+            near,
+            cam.farClipPlane
+        );
+    }
+
+    private static bool SameRect(Rect a, Rect b) =>
+        Mathf.Abs(a.xMin - b.xMin) < 0.002f
+        && Mathf.Abs(a.yMin - b.yMin) < 0.002f
+        && Mathf.Abs(a.width - b.width) < 0.002f
+        && Mathf.Abs(a.height - b.height) < 0.002f;
+
+    private void ApplyFrame()
+    {
+        if (!framed)
+            return;
+        float height = tallest > 0f ? tallest : FallbackSubjectHeight;
+        Vector3 foot = FrontSeat();
+        Bounds subject = new(
+            foot + Vector3.up * (height * 0.5f),
+            new Vector3(height * SubjectWidthRatio, height, height * 0.5f)
+        );
+        FrameCamera(StageCamera, subject, frame);
+    }
+
+    private Vector3 FrontSeat()
+    {
+        Vector3 home = rigHomeCaptured ? rigHome : transform.localPosition;
+        Vector3 seat = home + new Vector3(0f, 0f, -ringRadius);
+        Vector3 world = transform.parent != null ? transform.parent.TransformPoint(seat) : seat;
+        return world + (Table.position - transform.position);
+    }
+
+    private static float StandingHeight(Transform slot)
+    {
+        float top = float.MinValue;
+        foreach (Renderer renderer in slot.GetComponentsInChildren<Renderer>(false))
+        {
+            if (renderer.enabled && renderer is not ParticleSystemRenderer)
+                top = Mathf.Max(top, renderer.bounds.max.y);
+        }
+        return top > float.MinValue ? top - slot.position.y : 0f;
+    }
+
+    public void RefreshCosmetics(UnitData data, bool celebrate)
+    {
+        int index = units.IndexOf(data);
+        if (index < 0 || index >= slots.Count || slots[index] == null || slots[index].transform.childCount == 0)
+            return;
+        UnitCosmetics.Apply(
+            slots[index].transform.GetChild(0).gameObject,
+            PlayerProfile.GetUnitLevel(data),
+            celebrate
+        );
     }
 
     public void BeginDrag()
@@ -197,7 +311,6 @@ public class CharacterCarousel : MonoBehaviour
         );
     }
 
-    /// <summary>Moves a whole number of units, for the arrows, the wheel, and the arrow keys.</summary>
     public void StepBy(int direction)
     {
         if (units.Count == 0)
@@ -211,6 +324,7 @@ public class CharacterCarousel : MonoBehaviour
 
     private void OnDisable()
     {
+        ReleaseFrame();
         ClearSlots();
         units.Clear();
         focusIndex = -1;
@@ -261,8 +375,6 @@ public class CharacterCarousel : MonoBehaviour
         Table.localRotation = Quaternion.Euler(0f, angle, 0f);
     }
 
-    /// <summary>Eases the deck size and the rig's depth toward the current ring, so changing
-    /// filter reads as the turntable resizing rather than the ground popping to a new size.</summary>
     private void AnimateStage(float dt)
     {
         if (diskDiameter < 0f)
@@ -310,8 +422,6 @@ public class CharacterCarousel : MonoBehaviour
         // turntable has turned by that slot's own angle.
         float theta = index * Step;
         float radians = theta * Mathf.Deg2Rad;
-        // A lone unit stands on the middle of the disk. Left on the ring it would sit off to one
-        // side of an otherwise empty turntable, which reads as a layout bug rather than a filter.
         float radius = CurrentRadius;
 
         Vector3 seat = new(Mathf.Sin(radians) * radius, 0f, -Mathf.Cos(radians) * radius);
@@ -321,10 +431,7 @@ public class CharacterCarousel : MonoBehaviour
         slot.transform.SetParent(Table, false);
         slot.SetActive(false);
         slot.transform.localPosition = seat;
-        // Gameplay aims units with Quaternion.LookRotation, so a unit prefab's model faces +Z at
-        // rest by Unity's own convention. Pointing the seat's forward down its outward radius
-        // therefore turns the model out of the ring with no per-model fudge, and puts the front
-        // seat's face to the camera whatever the turntable is doing.
+        // Unit models face +Z at rest, so pointing the seat's forward outward turns the model out of the ring.
         slot.transform.localRotation =
             Quaternion.LookRotation(outward, Vector3.up) * Quaternion.Euler(0f, YawFor(data), 0f);
 
@@ -335,6 +442,7 @@ public class CharacterCarousel : MonoBehaviour
             StripForDisplay(model);
             slot.SetActive(true);
             StandOnDisk(slot.transform, model.transform);
+            UnitCosmetics.Apply(model, PlayerProfile.GetUnitLevel(data));
         }
         else
         {
@@ -344,11 +452,7 @@ public class CharacterCarousel : MonoBehaviour
         return slot;
     }
 
-    /// <summary>
-    /// Drops the model so its lowest geometry rests on the turntable plane. Unit prefabs are
-    /// pivoted around the middle of the model rather than its feet, and the base plate is the
-    /// lowest thing on every one of them, so this seats the plate on the deck.
-    /// </summary>
+    // Unit prefabs pivot at the model's middle, not its feet.
     private static void StandOnDisk(Transform slot, Transform model)
     {
         if (!TryFindLowestPoint(model, out float lowest))
@@ -358,15 +462,7 @@ public class CharacterCarousel : MonoBehaviour
         model.localPosition += new Vector3(0f, slot.position.y - lowest, 0f);
     }
 
-    /// <summary>
-    /// Lowest point of the model's actual geometry, in world space.
-    ///
-    /// <see cref="Renderer.bounds"/> is not usable for this. Most of the character meshes are
-    /// skinned, and a <see cref="SkinnedMeshRenderer"/> reports padded animation bounds that reach
-    /// up to a quarter of a unit below the real mesh — enough to seat a unit's padding on the deck
-    /// and leave the unit itself visibly hovering. Reading the vertices costs a few milliseconds
-    /// once per rebuild and is exact.
-    /// </summary>
+    // Renderer.bounds is unusable here: skinned meshes report padded bounds well below the real geometry.
     private static bool TryFindLowestPoint(Transform model, out float lowest)
     {
         lowest = float.MaxValue;
@@ -392,6 +488,12 @@ public class CharacterCarousel : MonoBehaviour
             }
             if (mesh == null)
                 continue;
+            if (!mesh.isReadable)
+            {
+                lowest = Mathf.Min(lowest, renderer.bounds.min.y);
+                found = true;
+                continue;
+            }
 
             Matrix4x4 toWorld = renderer.transform.localToWorldMatrix;
             Vector3[] vertices = mesh.vertices;
@@ -433,7 +535,7 @@ public class CharacterCarousel : MonoBehaviour
         slots.Clear();
     }
 
-    private static void StripForDisplay(GameObject instance)
+    public static void StripForDisplay(GameObject instance)
     {
         foreach (Canvas canvas in instance.GetComponentsInChildren<Canvas>(true))
             canvas.gameObject.SetActive(false);
@@ -444,9 +546,7 @@ public class CharacterCarousel : MonoBehaviour
         foreach (Collider collider in instance.GetComponentsInChildren<Collider>(true))
             DestroyImmediate(collider);
 
-        // NetworkObject and every NetworkBehaviour derive from MonoBehaviour, so one sweep clears
-        // the authoritative scripts and the networking together. Renderers, filters, and Animators
-        // are not MonoBehaviours and survive, which is the whole model minus its behaviour.
+        // NetworkObject and NetworkBehaviours are MonoBehaviours, so this sweep strips scripts and networking while renderers survive.
         foreach (MonoBehaviour behaviour in instance.GetComponentsInChildren<MonoBehaviour>(true))
         {
             if (behaviour != null)

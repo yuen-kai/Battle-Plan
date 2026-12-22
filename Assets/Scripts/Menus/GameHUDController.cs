@@ -22,17 +22,14 @@ public class GameHUDController : MonoBehaviour
     [SerializeField]
     private Camera boardCamera;
 
-    // Fired the moment the verdict opens rather than on the word's own landing frame: a sting is
-    // cut with its own attack, so starting it under the rail's strike lands the swell on the word.
     [SerializeField]
     private AudioClip victorySting;
 
     [SerializeField]
     private AudioClip defeatSting;
 
-    // Below this the reserved bars would leave no usable board, so the fit is abandoned rather
-    // than collapsing the viewport to a slit.
-    private const float MinBoardViewportHeight = 0.35f;
+    // Below this the bars would leave no usable board, so the fit is abandoned.
+    private const float MinBoardViewportShare = 0.35f;
 
     private readonly UnitCardElement[] cards = new UnitCardElement[RosterRules.UnitsPerPlayer];
     private readonly UnitCardElement[] enemyCards =
@@ -48,6 +45,7 @@ public class GameHUDController : MonoBehaviour
     private VisualElement hudDockRow;
     private VisualElement hudTop;
     private VisualElement enemyStatusStrip;
+    private VisualElement phaseNotch;
     private VisualElement hillStatusReadout;
     private VisualElement escortStatusReadout;
     private VisualElement escortAlert;
@@ -61,6 +59,8 @@ public class GameHUDController : MonoBehaviour
     private Coroutine matchVerdictCoroutine;
     private Label phaseLabel;
     private Label timerLabel;
+    private Label boardCountdown;
+    private float dodgeStartSeconds;
     private Label hillStatusLabel;
     private Label escortStatusKey;
     private Label escortStatusLabel;
@@ -72,7 +72,12 @@ public class GameHUDController : MonoBehaviour
     private Coroutine escortBriefingCoroutine;
     private Coroutine deploymentHandoffCoroutine;
     private Label deploymentStatus;
+    private VisualElement matchIntro;
+    private Label matchIntroOpponent;
+    private IVisualElementScheduledItem matchIntroStep;
     private Label resultsStatus;
+    private VisualElement resultsTrophies;
+    private VisualElement resultsBucks;
     private Label targetFeedbackLabel;
     private VisualElement coachPrompt;
     private Label coachPromptLabel;
@@ -80,9 +85,21 @@ public class GameHUDController : MonoBehaviour
     private Label lessonPopupLabel;
     private Button lessonPopupButton;
     private Action lessonDismissAction;
+    private TutorialLessonFigure lessonFigure;
+    private TutorialGuide tutorialGuide;
     private VisualElement planningCommit;
     private Label planningCommitStatus;
     private Button lockInButton;
+    private VisualElement replayBar;
+    private Button replayPrevButton;
+    private Button replayNextButton;
+    private Slider replayScrubber;
+    private Action<int> replayStepAction;
+    private Action<float> replayScrubAction;
+    private Button[] replayLayerButtons;
+    private Action<ReplayPlanLayer> replayLayerAction;
+    private Button watchReplayButton;
+    private Action watchReplayAction;
     private Button playAgainButton;
     private Button mainMenuButton;
     private VisualElement reportReveal;
@@ -123,6 +140,10 @@ public class GameHUDController : MonoBehaviour
     public string EscortStatusText =>
         $"{escortStatusKey?.text ?? string.Empty} · {escortStatusLabel?.text ?? string.Empty}";
     public string RejoinNoticeText => rejoinNoticeStatus?.text ?? string.Empty;
+    public TutorialGuide TutorialGuide => tutorialGuide;
+    public VisualElement LockInButton => lockInButton;
+    public VisualElement LessonDismissButton => lessonPopupButton;
+    public bool LessonPopupVisible => lessonPopup != null && !lessonPopup.ClassListContains("hidden");
 
     private void OnEnable()
     {
@@ -179,8 +200,13 @@ public class GameHUDController : MonoBehaviour
             rejoinNoticeCoroutine = null;
         }
         HideEscortRoleBriefing();
+        HideMatchIntro();
         escortBriefing?.Dispose();
         escortBriefing = null;
+        tutorialGuide?.Dispose();
+        tutorialGuide = null;
+        lessonFigure?.Dispose();
+        lessonFigure = null;
         HideResults();
         matchVerdict?.Dispose();
         matchVerdict = null;
@@ -211,6 +237,7 @@ public class GameHUDController : MonoBehaviour
         hudDockRow = RequireElement<VisualElement>("hud-dock-row");
         hudTop = RequireElement<VisualElement>("hud-top");
         enemyStatusStrip = RequireElement<VisualElement>("enemy-status-strip");
+        phaseNotch = RequireElement<VisualElement>("phase-notch");
         deploymentOverlay = RequireElement<VisualElement>("deployment-overlay");
         resultsOverlay = RequireElement<VisualElement>("results-overlay");
         resultsPanel = RequireElement<VisualElement>("results-panel");
@@ -220,6 +247,7 @@ public class GameHUDController : MonoBehaviour
             Debug.LogError("[GameHUDController] The match verdict screen is missing parts.");
         phaseLabel = RequireElement<Label>("phase-label");
         timerLabel = RequireElement<Label>("timer-label");
+        boardCountdown = RequireElement<Label>("board-countdown");
         hillStatusReadout = RequireElement<VisualElement>("hill-status-readout");
         hillStatusLabel = RequireElement<Label>("hill-status-label");
         escortStatusReadout = RequireElement<VisualElement>("escort-status-readout");
@@ -236,9 +264,13 @@ public class GameHUDController : MonoBehaviour
         rejoinNoticeTitle = RequireElement<Label>("rejoin-notice-title");
         rejoinNoticeStatus = RequireElement<Label>("rejoin-notice-status");
         deploymentStatus = RequireElement<Label>("deployment-status");
+        matchIntro = RequireElement<VisualElement>("match-intro");
+        matchIntroOpponent = RequireElement<Label>("match-intro-opponent");
         resultsDecider = RequireElement<Label>("results-decider");
         resultsHeadline = RequireElement<Label>("results-headline");
         resultsStatus = RequireElement<Label>("results-status");
+        resultsTrophies = RequireElement<VisualElement>("results-trophies");
+        resultsBucks = RequireElement<VisualElement>("results-bucks");
         playAgainButton = RequireElement<Button>("play-again-button");
         mainMenuButton = RequireElement<Button>("main-menu-button");
         reportReveal = RequireElement<VisualElement>("report-reveal");
@@ -256,9 +288,22 @@ public class GameHUDController : MonoBehaviour
         lessonPopup = root.Q<VisualElement>("lesson-popup");
         lessonPopupLabel = root.Q<Label>("lesson-popup-label");
         lessonPopupButton = root.Q<Button>("lesson-popup-button");
+        lessonFigure = new TutorialLessonFigure(root.Q<VisualElement>("lesson-popup-figure"));
+        tutorialGuide = new TutorialGuide(RequireElement<VisualElement>("tutorial-guide"), boardCamera);
         planningCommit = root.Q<VisualElement>("planning-commit");
         planningCommitStatus = root.Q<Label>("planning-commit-status");
         lockInButton = root.Q<Button>("lock-in-button");
+        replayBar = root.Q<VisualElement>("replay-bar");
+        replayPrevButton = root.Q<Button>("replay-prev-button");
+        replayNextButton = root.Q<Button>("replay-next-button");
+        replayScrubber = root.Q<Slider>("replay-scrubber");
+        replayLayerButtons = new[]
+        {
+            root.Q<Button>("replay-layer-mine"),
+            root.Q<Button>("replay-layer-enemy"),
+            root.Q<Button>("replay-layer-both"),
+        };
+        watchReplayButton = root.Q<Button>("watch-replay-button");
         exitMatchButton = root.Q<Button>("exit-match-button");
         settingsButton = root.Q<Button>("settings-button");
         settingsOverlay = RequireElement<VisualElement>("settings-overlay");
@@ -302,11 +347,25 @@ public class GameHUDController : MonoBehaviour
         settings.Bind();
         if (lockInButton != null)
             lockInButton.clicked += OnLockInClicked;
+        if (replayPrevButton != null)
+            replayPrevButton.clicked += OnReplayPreviousClicked;
+        if (replayNextButton != null)
+            replayNextButton.clicked += OnReplayNextClicked;
+        replayScrubber?.RegisterValueChangedCallback(OnReplayScrubbed);
+        for (int i = 0; i < replayLayerButtons.Length; i++)
+        {
+            if (replayLayerButtons[i] != null)
+                replayLayerButtons[i].clickable.clickedWithEventInfo += OnReplayLayerClicked;
+        }
+        if (watchReplayButton != null)
+            watchReplayButton.clicked += OnWatchReplayClicked;
+        cardsContainer?.contentContainer.RegisterCallback<GeometryChangedEvent>(
+            OnCrewGeometryChanged
+        );
         if (lessonPopupButton != null)
             lessonPopupButton.clicked += OnLessonDismissClicked;
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
-        // The bars resize on their own when breakpoints or card content change, which the root's
-        // geometry event does not report.
+        // The bars resize on breakpoint or card changes, which the root's geometry event does not report.
         enemyStatusStrip?.RegisterCallback<GeometryChangedEvent>(OnChromeGeometryChanged);
         hudDock?.RegisterCallback<GeometryChangedEvent>(OnChromeGeometryChanged);
         root.RegisterCallback<KeyDownEvent>(OnKeyDown, TrickleDown.TrickleDown);
@@ -340,6 +399,21 @@ public class GameHUDController : MonoBehaviour
         settings.Unbind();
         if (lockInButton != null)
             lockInButton.clicked -= OnLockInClicked;
+        if (replayPrevButton != null)
+            replayPrevButton.clicked -= OnReplayPreviousClicked;
+        if (replayNextButton != null)
+            replayNextButton.clicked -= OnReplayNextClicked;
+        replayScrubber?.UnregisterValueChangedCallback(OnReplayScrubbed);
+        for (int i = 0; i < replayLayerButtons.Length; i++)
+        {
+            if (replayLayerButtons[i] != null)
+                replayLayerButtons[i].clickable.clickedWithEventInfo -= OnReplayLayerClicked;
+        }
+        if (watchReplayButton != null)
+            watchReplayButton.clicked -= OnWatchReplayClicked;
+        cardsContainer?.contentContainer.UnregisterCallback<GeometryChangedEvent>(
+            OnCrewGeometryChanged
+        );
         if (lessonPopupButton != null)
             lessonPopupButton.clicked -= OnLessonDismissClicked;
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
@@ -418,7 +492,8 @@ public class GameHUDController : MonoBehaviour
         int cooldownRoundsRemaining,
         float currentHealth,
         float maxHealth,
-        bool alive
+        bool alive,
+        bool animate = false
     )
     {
         if (!TryGetEnemyCard(cardIndex, out UnitCardElement card))
@@ -430,8 +505,47 @@ public class GameHUDController : MonoBehaviour
             cooldownRoundsRemaining,
             currentHealth,
             maxHealth,
-            alive
+            alive,
+            animate
         );
+    }
+
+    public void SetCardHealth(
+        int cardIndex,
+        float currentHealth,
+        float maxHealth,
+        bool alive,
+        bool animate
+    )
+    {
+        if (TryGetCard(cardIndex, out UnitCardElement card))
+            card.SetHealth(currentHealth, maxHealth, alive, animate);
+    }
+
+    // Until ClearReplayCardHealth hands the cards back.
+    public void SetReplayCardHealth(
+        bool friendly,
+        int cardIndex,
+        float currentHealth,
+        float maxHealth,
+        bool alive,
+        bool animate
+    )
+    {
+        UnitCardElement card = null;
+        bool found = friendly
+            ? TryGetCard(cardIndex, out card)
+            : TryGetEnemyCard(cardIndex, out card);
+        if (found)
+            card.ShowReplayHealth(currentHealth, maxHealth, alive, animate);
+    }
+
+    public void ClearReplayCardHealth()
+    {
+        foreach (UnitCardElement card in cards)
+            card?.ClearReplayHealth();
+        foreach (UnitCardElement card in enemyCards)
+            card?.ClearReplayHealth();
     }
 
     public void SetCardsInteractable(bool interactable)
@@ -439,8 +553,6 @@ public class GameHUDController : MonoBehaviour
         cardsInteractable = interactable;
         foreach (UnitCardElement card in cards)
             card?.SetInteractable(interactable);
-        // In the sandbox the enemy strip is the designer's second dock, so it opens and closes with
-        // the first. Outside it, those cards are readouts and stay unpressable.
         foreach (UnitCardElement card in enemyCards)
             card?.SetInteractable(interactable);
 
@@ -472,10 +584,6 @@ public class GameHUDController : MonoBehaviour
         SetPlanningCommitState("LOCKED", "Locked", false, "Orders are final");
     }
 
-    /// <summary>
-    /// The sandbox's dodge commit. Reads as live and pressable like READY, because that is what it
-    /// is — one press, no unlock, and the window closes.
-    /// </summary>
     public void ShowDodgeCommitReady()
     {
         SetPlanningCommitState("DODGE", "Confirm dive", true, "Commit this dodge and run the round");
@@ -553,10 +661,17 @@ public class GameHUDController : MonoBehaviour
         SetTargetFeedback(string.Empty, false);
     }
 
-    /// <summary>
-    /// Shows the tutorial's current instruction, or clears it when the message is empty. Only one
-    /// instruction is ever on screen: the caller replaces it rather than stacking prompts.
-    /// </summary>
+    public void SetTutorialTitle(string progress, string title)
+    {
+        phaseLabel.style.display = DisplayStyle.None;
+        Label counter = phaseNotch.Q<Label>("lesson-progress");
+        Label heading = phaseNotch.Q<Label>("lesson-title");
+        counter.text = progress;
+        heading.text = title;
+        counter.RemoveFromClassList("hidden");
+        heading.RemoveFromClassList("hidden");
+    }
+
     public void SetCoachPrompt(string message)
     {
         if (coachPrompt == null || coachPromptLabel == null)
@@ -568,12 +683,12 @@ public class GameHUDController : MonoBehaviour
         coachPrompt.EnableInClassList("coach-prompt--visible", visible);
     }
 
-    /// <summary>
-    /// Shows a tutorial lesson, the larger card used for the points worth stopping to read, as
-    /// opposed to the instruction line telling the player what to do right now. The card has no
-    /// timer: it stays up until <paramref name="onDismiss"/> is triggered from its own button.
-    /// </summary>
-    public void SetLessonPopup(string message, string dismissLabel = "Got it", Action onDismiss = null)
+    public void SetLessonPopup(
+        string message,
+        string dismissLabel = "Got it",
+        Action onDismiss = null,
+        TutorialLessonFigure.Kind figure = TutorialLessonFigure.Kind.None
+    )
     {
         if (lessonPopup == null || lessonPopupLabel == null)
             return;
@@ -581,6 +696,7 @@ public class GameHUDController : MonoBehaviour
         bool visible = !string.IsNullOrWhiteSpace(message);
         lessonDismissAction = visible ? onDismiss : null;
         lessonPopupLabel.text = visible ? message : string.Empty;
+        lessonFigure?.Show(visible ? figure : TutorialLessonFigure.Kind.None);
         lessonPopup.EnableInClassList("hidden", !visible);
         lessonPopup.EnableInClassList("lesson-popup--visible", visible);
         if (lessonPopupButton != null)
@@ -594,28 +710,17 @@ public class GameHUDController : MonoBehaviour
         dismiss?.Invoke();
     }
 
-    /// <summary>
-    /// Hides the planning countdown for modes paced by the player rather than a clock. The planner
-    /// keeps pushing values every frame, so the suppression lives here rather than at the source.
-    /// </summary>
+    // The planner pushes values every frame, so suppression lives here rather than at the source.
     public void SuppressTimer(bool suppressed)
     {
         if (timerSuppressed == suppressed)
             return;
 
+        if (suppressed)
+            SetTimer(0f);
         timerSuppressed = suppressed;
-        if (suppressed && timerLabel != null)
-        {
-            timerLabel.text = string.Empty;
-            timerLabel.RemoveFromClassList("timer-label--urgent");
-        }
     }
 
-    /// <summary>
-    /// Trims each strip to the crew it shows, so a match fielding fewer units does not leave
-    /// unconfigured cards standing in the dock. The two counts differ whenever the board is uneven,
-    /// which in practice means the sandbox.
-    /// </summary>
     public void SetFieldedCardCount(int fieldedCount, int enemyFieldedCount = -1)
     {
         int enemyCount = enemyFieldedCount < 0 ? fieldedCount : enemyFieldedCount;
@@ -623,6 +728,11 @@ public class GameHUDController : MonoBehaviour
             cards[i]?.Root?.EnableInClassList("hidden", i >= fieldedCount);
         for (int i = 0; i < enemyCards.Length; i++)
             enemyCards[i]?.Root?.EnableInClassList("hidden", i >= enemyCount);
+    }
+
+    public VisualElement GetCardElement(int cardIndex)
+    {
+        return TryGetCard(cardIndex, out UnitCardElement card) ? card.Root : null;
     }
 
     public void SetCardDisabled(int cardIndex, bool disabled)
@@ -658,10 +768,7 @@ public class GameHUDController : MonoBehaviour
     }
 
     // === SANDBOX DOCK (dev tool) ===
-    // The sandbox composes both crews from the dock, so it needs to reach the strips themselves and
-    // to press cards on the enemy one. Everything here is inert until it is asked for.
 
-    /// <summary>The HUD's own tree, so the sandbox panel can dock inside it and pick like the HUD.</summary>
     public VisualElement Root => root;
 
     public VisualElement CardsStrip => cardsContainer;
@@ -676,16 +783,11 @@ public class GameHUDController : MonoBehaviour
             enemyCards[cardIndex]?.EnableSandboxCommand(
                 () => PlanMovement.Instance?.TryActivateEnemyUnitCard(slot)
             );
-            // A card that was a readout when the round opened never received the phase's request to
-            // be pressable, so it is handed the standing one on the way in.
+            // A card that was a readout when the round opened missed the phase's interactable request.
             enemyCards[cardIndex]?.SetInteractable(cardsInteractable);
         }
     }
 
-    /// <summary>
-    /// Makes the portraits of one strip the way into crew composing, up to the crew it fields, and
-    /// takes the affordance off the slots beyond it.
-    /// </summary>
     public void SetSandboxCrewControls(bool enemyStrip, int fieldedCount, Action<int> onOpenSlot)
     {
         UnitCardElement[] strip = enemyStrip ? enemyCards : cards;
@@ -703,6 +805,11 @@ public class GameHUDController : MonoBehaviour
         if (phaseLabel == null)
             return;
 
+        if (message == GameLoop.ThreatenedDodgeGuidance && screen.ClassListContains("mobile-match"))
+        {
+            message = "Dodging";
+            perspective = MessagePerspective.Neutral;
+        }
         phaseLabel.text = message ?? string.Empty;
         phaseLabel.EnableInClassList(
             "phase-label--friendly",
@@ -715,16 +822,28 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    public void SetTimer(float seconds)
+    public void SetTimer(float seconds, bool dodging = false)
     {
         if (timerLabel == null || timerSuppressed)
             return;
 
         int displayedSeconds = Mathf.Max(0, Mathf.CeilToInt(seconds));
         timerLabel.text = displayedSeconds > 0 ? displayedSeconds.ToString() : string.Empty;
-        timerLabel.EnableInClassList(
-            "timer-label--urgent",
-            displayedSeconds > 0 && displayedSeconds <= 5
+        bool urgent = displayedSeconds > 0 && displayedSeconds <= 5;
+        phaseNotch.EnableInClassList("phase-notch--urgent", urgent);
+        bool dodgeActive = dodging && displayedSeconds > 0;
+        if (!dodgeActive)
+            dodgeStartSeconds = 0f;
+        else if (dodgeStartSeconds == 0f)
+            dodgeStartSeconds = seconds;
+
+        bool announce = dodgeActive && dodgeStartSeconds - seconds < 0.6f;
+        boardCountdown.text = announce ? "DODGE" : (dodgeActive || urgent ? timerLabel.text : string.Empty);
+        boardCountdown.EnableInClassList("board-countdown--dodge", dodgeActive);
+        boardCountdown.EnableInClassList("board-countdown--announce", announce);
+        boardCountdown.EnableInClassList(
+            "board-countdown--pulse",
+            !dodgeActive && urgent && displayedSeconds - seconds < 0.25f
         );
     }
 
@@ -761,7 +880,7 @@ public class GameHUDController : MonoBehaviour
         options = options.Sanitized();
         bool showHillStatus = options.IsKingOfTheHill;
         root?.EnableInClassList("koth", showHillStatus);
-        hillStatusReadout?.EnableInClassList("hidden", !showHillStatus);
+        hillStatusReadout?.AddToClassList("hidden");
         if (showHillStatus && hillStatusLabel != null)
         {
             SetHillControl(
@@ -785,11 +904,7 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Opens a leg with the role this seat holds. Leg 1 tosses the coin that drew it; later legs
-    /// already know, so they hold up the card alone. The deployment overlay is retired here rather
-    /// than waiting for the first phase message, which does not arrive until the briefing is over.
-    /// </summary>
+    // Retires the deployment overlay here; the first phase message only arrives after the briefing.
     public void ShowEscortRoleBriefing(
         EscortRole role,
         int legNumber,
@@ -824,11 +939,7 @@ public class GameHUDController : MonoBehaviour
         escortBriefingCoroutine = null;
     }
 
-    /// <summary>
-    /// Takes the deployment card down only once the briefing's page is opaque over it. Retiring it
-    /// on the frame the briefing opens showed the board through the briefing's own fade-in, which
-    /// on the opening leg is the board still arriving.
-    /// </summary>
+    // Waits until the briefing is opaque, or the board shows through its fade-in.
     private IEnumerator RetireDeploymentBehindBriefing()
     {
         yield return new WaitForSecondsRealtime(EscortRoleBriefing.EntrySeconds);
@@ -851,23 +962,19 @@ public class GameHUDController : MonoBehaviour
         escortBriefing?.Hide();
     }
 
-    /// <summary>Throws the leg clock's last call across the board.</summary>
     public void ShowEscortClockCall(string message, float seconds = 2.6f)
     {
         ShowEscortAlert(message, null, false, seconds);
         Flash(MessagePerspective.Neutral, 0.35f);
     }
 
-    /// <summary>
-    /// The same news the results overlay would give, told at the end of a leg instead of the series.
-    /// The caller flashes, so this does not: the phase notch punctuates the same moment.
-    /// </summary>
+    // The caller flashes; this does not.
     public void ShowEscortLegVerdict(string headline, string score, float seconds)
     {
         ShowEscortAlert(headline, score, true, seconds);
     }
 
-    /// <summary>Real seconds, so a dev fast-forward cannot blink it past the player it is for.</summary>
+    // Real seconds, so dev fast-forward cannot skip it.
     private void ShowEscortAlert(
         string headline,
         string detail,
@@ -911,9 +1018,7 @@ public class GameHUDController : MonoBehaviour
     {
         yield return new WaitForSecondsRealtime(seconds);
         escortAlert?.RemoveFromClassList("escort-alert--visible");
-        // Held one transition longer than the fade, so the class that takes it out of layout cannot
-        // cut the fade short. The handle is cleared only after that, or a call landing inside this
-        // window would have nothing to cancel and would be hidden again on the way out.
+        // Held one transition past the fade so the layout class cannot cut it short; the handle clears after, so a call landing in this window can still cancel it.
         yield return new WaitForSecondsRealtime(0.25f);
         escortAlert?.AddToClassList("hidden");
         escortAlertCoroutine = null;
@@ -934,8 +1039,6 @@ public class GameHUDController : MonoBehaviour
             state.LegNumber,
             GameLoop.GetEnemyTeamIndex(localTeamIndex)
         );
-        // The same three words the leg briefing put across the screen, so the readout a player
-        // checks mid-leg is the one they were shown at the top of it.
         string role = EscortSeries.RoleFor(state.LegNumber, localTeamIndex) switch
         {
             EscortRole.Protect => "You protect",
@@ -978,22 +1081,22 @@ public class GameHUDController : MonoBehaviour
             state.Status == HillControlStatus.Contested
         );
 
+        bool compact = MobileDisplay.IsHandheld;
+        string streak =
+            $"{Mathf.Clamp(state.Streak, 0, GameLoop.HillControlRoundsToWin)}/"
+            + GameLoop.HillControlRoundsToWin;
         hillStatusLabel.text = state.Status switch
         {
-            HillControlStatus.Contested => "Contested · streak reset",
-            HillControlStatus.Controlled =>
-                $"{(localControlled ? "Your" : "Enemy")} control · "
-                + $"{Mathf.Clamp(state.Streak, 0, GameLoop.HillControlRoundsToWin)}/"
-                + GameLoop.HillControlRoundsToWin,
-            _ => "No control · 0/" + GameLoop.HillControlRoundsToWin,
+            HillControlStatus.Contested => compact ? "Contested" : "Contested · streak reset",
+            HillControlStatus.Controlled => compact
+                ? $"{(localControlled ? "You" : "Enemy")} · {streak}"
+                : $"{(localControlled ? "Your" : "Enemy")} control · {streak}",
+            _ => compact
+                ? "0/" + GameLoop.HillControlRoundsToWin
+                : "No control · 0/" + GameLoop.HillControlRoundsToWin,
         };
     }
 
-    /// <summary>
-    /// Raises the "someone dropped" readout with a live countdown to the end of the rejoin window.
-    /// The remaining player has to be able to decide whether to keep waiting, so the seconds are
-    /// shown rather than an indefinite spinner.
-    /// </summary>
     public void ShowRejoinNotice(string headline, float secondsRemaining)
     {
         if (rejoinNotice == null)
@@ -1036,8 +1139,7 @@ public class GameHUDController : MonoBehaviour
 
     private IEnumerator RejoinNoticeCountdown(float secondsRemaining)
     {
-        // Unscaled: the window is wall-clock on the server too, and dev fast-forward must not make
-        // the readout disagree with the deadline it is counting to.
+        // Unscaled: the server's rejoin window is wall-clock, and dev fast-forward must not desync the readout.
         while (secondsRemaining > 0f)
         {
             yield return null;
@@ -1064,8 +1166,63 @@ public class GameHUDController : MonoBehaviour
 
     public void HideDeployment()
     {
+        bool wasDeploying = deploymentOverlay != null && !deploymentOverlay.ClassListContains("hidden");
         deploymentOverlay?.AddToClassList("hidden");
         ClearActiveOverlay(deploymentOverlay, null);
+        if (wasDeploying)
+            PlayMatchIntro();
+    }
+
+    private const long MatchIntroEnterMilliseconds = 120;
+    private const long MatchIntroHoldMilliseconds = 2500;
+    private const long MatchIntroExitMilliseconds = 500;
+
+    private void PlayMatchIntro()
+    {
+        MatchOptions options = GameLoop.Instance != null ? GameLoop.Instance.Options : MatchOptions.Current;
+        if (
+            matchIntro == null
+            || options.IsEscort
+            || TutorialSession.IsActive
+            || SandboxSession.IsActive
+            || ReplayCopySession.IsActive
+        )
+            return;
+
+        HideMatchIntro();
+        if (matchIntroOpponent != null)
+            matchIntroOpponent.text = options.IsBotMatch ? "Bot" : "Opponent";
+        matchIntro.RemoveFromClassList("hidden");
+        matchIntro.RegisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+    }
+
+    private void OnMatchIntroLaidOut(GeometryChangedEvent evt)
+    {
+        matchIntro.UnregisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+        matchIntroStep = matchIntro.schedule
+            .Execute(() =>
+            {
+                matchIntro.AddToClassList("match-intro--in");
+                matchIntroStep = matchIntro.schedule
+                    .Execute(() =>
+                    {
+                        matchIntro.RemoveFromClassList("match-intro--in");
+                        matchIntroStep = matchIntro.schedule
+                            .Execute(HideMatchIntro)
+                            .StartingIn(MatchIntroExitMilliseconds);
+                    })
+                    .StartingIn(MatchIntroHoldMilliseconds);
+            })
+            .StartingIn(MatchIntroEnterMilliseconds);
+    }
+
+    private void HideMatchIntro()
+    {
+        matchIntroStep?.Pause();
+        matchIntroStep = null;
+        matchIntro?.UnregisterCallback<GeometryChangedEvent>(OnMatchIntroLaidOut);
+        matchIntro?.RemoveFromClassList("match-intro--in");
+        matchIntro?.AddToClassList("hidden");
     }
 
     public void ShowResults(
@@ -1085,7 +1242,48 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    /// <summary>The tutorial and the dev harness, neither of which won anything.</summary>
+    private const long RewardTickDelayMilliseconds = 900;
+
+    public void ShowTrophyChange(int? change)
+    {
+        ShowReward(resultsTrophies, change, PlayerProfile.Trophies);
+    }
+
+    public void ShowBucksEarned(int? earned)
+    {
+        ShowReward(resultsBucks, earned, PlayerProfile.Bucks);
+    }
+
+    private static void ShowReward(VisualElement chip, int? change, int total)
+    {
+        if (chip == null)
+            return;
+        chip.EnableInClassList("hidden", !change.HasValue);
+        if (!change.HasValue)
+            return;
+
+        int delta = change.Value;
+        chip.EnableInClassList("results-reward--gain", delta > 0);
+        chip.EnableInClassList("results-reward--loss", delta < 0);
+
+        Label deltaLabel = chip.Q<Label>(className: "results-reward__delta");
+        if (deltaLabel != null)
+        {
+            deltaLabel.text = delta > 0 ? $"+{delta}" : delta < 0 ? $"\u2212{-delta}" : "0";
+            deltaLabel.RemoveFromClassList("results-reward__delta--shown");
+            deltaLabel.schedule
+                .Execute(() => deltaLabel.AddToClassList("results-reward__delta--shown"))
+                .StartingIn(RewardTickDelayMilliseconds - 200);
+        }
+
+        CurrencyTicker.Run(
+            chip.Q<Label>(className: "results-reward__value"),
+            total - delta,
+            total,
+            RewardTickDelayMilliseconds
+        );
+    }
+
     public void ShowResults(string status, Action onPlayAgain, Action onMainMenu)
     {
         ShowVerdict(
@@ -1098,10 +1296,6 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// A draw and the tutorial's own ending stay neutral for the same reason their copy does:
-    /// nobody won, so nothing here should be celebrating or mourning.
-    /// </summary>
     private static MatchVerdictTone ResolveVerdictTone(MatchResult result, int localTeamIndex)
     {
         bool decided =
@@ -1116,10 +1310,7 @@ public class GameHUDController : MonoBehaviour
             : MatchVerdictTone.Defeat;
     }
 
-    /// <summary>
-    /// Writes the rail, then hands it to <see cref="MatchVerdictScreen"/> to land. The copy is set
-    /// here rather than there so a match that ends with the screen unusable still reads correctly.
-    /// </summary>
+    // Copy is set here so it reads correctly even if MatchVerdictScreen is unusable.
     private void ShowVerdict(
         MatchVerdictTone tone,
         string decider,
@@ -1147,10 +1338,7 @@ public class GameHUDController : MonoBehaviour
 
         playAgainAction = onPlayAgain;
         mainMenuAction = onMainMenu;
-        // The round is over, so nothing may still be offering to commit orders for it. The planning
-        // cluster is normally retired when planning ends, but a match can also finish from a
-        // forfeit or a disconnect mid-phase, and a live "Lock in" behind a result reads as a HUD
-        // that has not noticed the game stopped.
+        // A match can also end mid-phase from a forfeit or disconnect, so the commit cluster is hidden here.
         HidePlanningCommit();
         SetResultButtonsEnabled(true, true);
         CloseSettingsOverlay(false);
@@ -1192,10 +1380,6 @@ public class GameHUDController : MonoBehaviour
 
     // === BATTLE REPORT REVEAL ===
 
-    /// <summary>
-    /// Loads the match reveal and opens it on the last round, which is the one the player just
-    /// lived through and the only one they have a question about yet.
-    /// </summary>
     public void SetBattleReport(BattleReport report, int localTeamIndex)
     {
         activeReport = report != null && report.HasContent ? report : null;
@@ -1226,7 +1410,6 @@ public class GameHUDController : MonoBehaviour
         RenderReportRound();
     }
 
-    /// <summary>Arrow keys step rounds so the reveal is usable without aiming at two small buttons.</summary>
     private void OnResultsKeyDown(KeyDownEvent evt)
     {
         if (activeReport == null)
@@ -1508,17 +1691,6 @@ public class GameHUDController : MonoBehaviour
         action?.Invoke();
     }
 
-    /// <summary>
-    /// Puts a way out in the dock's action row, for the modes that have no other one.
-    ///
-    /// <para>
-    /// An ordinary match is left from the results overlay, which only exists once somebody has
-    /// won. The tutorial has no opponent that can win and no clock — its planning window is ten
-    /// minutes and the HUD hides the countdown — so a player who wants to stop partway through has
-    /// nothing to press. This is that button, and it is asked for rather than always present so
-    /// the two modes that do have an ending are not given a second, quieter way to quit mid-round.
-    /// </para>
-    /// </summary>
     public void ShowExitMatch(string label, Action onExit)
     {
         exitMatchAction = onExit;
@@ -1540,16 +1712,12 @@ public class GameHUDController : MonoBehaviour
     private void OnExitMatchClicked()
     {
         Action action = exitMatchAction;
-        // The button is leaving with the scene either way; disabling it stops a second press
-        // landing during the shutdown the first one starts.
+        // Stops a second press landing during the shutdown the first one starts.
         exitMatchButton?.SetEnabled(false);
         action?.Invoke();
     }
 
-    /// <summary>
-    /// Opens the levels over a running round. The match is not paused and nothing is re-sent on
-    /// close: the sheet only borrows the dock and hands it back.
-    /// </summary>
+    // The match is not paused and nothing is re-sent on close.
     private void ShowSettingsOverlay()
     {
         if (settingsOverlay == null || IsShowing(resultsOverlay))
@@ -1566,11 +1734,7 @@ public class GameHUDController : MonoBehaviour
         CloseSettingsOverlay(true);
     }
 
-    /// <summary>
-    /// Card interactability is deliberately left alone. The overlay disables the dock as a whole and
-    /// re-enables that one flag, so each card keeps whatever the phase or a pending rejoin last set
-    /// on it and closing the sheet cannot hand back a card the match wanted disabled.
-    /// </summary>
+    // Card interactability is left alone: only the dock's own flag is restored, so a card the match disabled stays disabled.
     private void CloseSettingsOverlay(bool restoreFocus)
     {
         // Volume writes stream in while a slider is dragged, so the disk write waits for the exit.
@@ -1580,6 +1744,96 @@ public class GameHUDController : MonoBehaviour
         settingsOverlay?.AddToClassList("hidden");
         ClearActiveOverlay(settingsOverlay, restoreFocus ? settingsButton : null);
     }
+
+    public void SetReplayBar(bool canStepBack, bool canStepForward, bool canScrub, float progress)
+    {
+        replayPrevButton?.SetEnabled(canStepBack);
+        replayNextButton?.SetEnabled(canStepForward);
+        replayScrubber?.SetEnabled(canScrub);
+        replayScrubber?.SetValueWithoutNotify(Mathf.Clamp01(progress));
+    }
+
+    public void SetReplayHandlers(Action<int> step, Action<float> scrub)
+    {
+        replayStepAction = step;
+        replayScrubAction = scrub;
+    }
+
+    private void OnCrewGeometryChanged(GeometryChangedEvent evt) => MatchReplayBarToCrew();
+
+    private void MatchReplayBarToCrew()
+    {
+        if (replayBar == null || cardsContainer == null)
+            return;
+
+        if (root.ClassListContains(MobileDisplay.HandheldClass))
+        {
+            SetWidth(replayBar, StyleKeyword.Null);
+            return;
+        }
+
+        Rect strip = cardsContainer.worldBound;
+        float crewRight = strip.xMin;
+        foreach (VisualElement card in cardsContainer.Children())
+        {
+            if (card.resolvedStyle.display != DisplayStyle.None)
+                crewRight = Mathf.Max(crewRight, card.worldBound.xMax);
+        }
+
+        float width = Mathf.Min(crewRight - strip.xMin, strip.width);
+        replayBar.style.width = width > 0f ? width : StyleKeyword.Auto;
+    }
+
+    public void SetReplayLayerHandler(Action<ReplayPlanLayer> choose) => replayLayerAction = choose;
+
+    public void SetReplayLayer(ReplayPlanLayer selected, bool interactable)
+    {
+        for (int i = 0; i < replayLayerButtons.Length; i++)
+        {
+            Button button = replayLayerButtons[i];
+            if (button == null)
+                continue;
+            button.SetEnabled(interactable);
+            button.EnableInClassList("replay-layer--selected", i == (int)selected);
+        }
+    }
+
+    private void OnReplayLayerClicked(EventBase evt)
+    {
+        int index = System.Array.IndexOf(replayLayerButtons, evt.currentTarget as Button);
+        if (index >= 0)
+            replayLayerAction?.Invoke((ReplayPlanLayer)index);
+    }
+
+    public void SetWatchReplayHandler(Action watch) => watchReplayAction = watch;
+
+    public void SetWatchReplayAvailable(bool available) =>
+        watchReplayButton?.EnableInClassList("hidden", !available);
+
+    private void OnWatchReplayClicked() => watchReplayAction?.Invoke();
+
+    public void HideResultsForReplay()
+    {
+        if (resultsOverlay == null)
+            return;
+        resultsOverlay.AddToClassList("hidden");
+        ClearActiveOverlay(resultsOverlay, null);
+    }
+
+    public void ReturnToResults()
+    {
+        if (resultsOverlay == null)
+            return;
+        resultsOverlay.RemoveFromClassList("hidden");
+        resultsOverlay.BringToFront();
+        ActivateOverlay(resultsOverlay, watchReplayButton);
+    }
+
+    private void OnReplayPreviousClicked() => replayStepAction?.Invoke(-1);
+
+    private void OnReplayNextClicked() => replayStepAction?.Invoke(1);
+
+    private void OnReplayScrubbed(ChangeEvent<float> evt) => replayScrubAction?.Invoke(evt.newValue);
 
     private static bool IsShowing(VisualElement overlay)
     {
@@ -1674,10 +1928,7 @@ public class GameHUDController : MonoBehaviour
             && element.canGrabFocus;
     }
 
-    /// <summary>
-    /// A dropdown builds its list outside the sheet that opened it, so the guard below has to let
-    /// that list through; otherwise picking a quality level would snap focus back to the first row.
-    /// </summary>
+    // Dropdown lists are built outside the sheet, so the focus guard must let them through.
     private static bool IsInRuntimeDropdown(VisualElement element)
     {
         for (VisualElement current = element; current != null; current = current.parent)
@@ -1733,13 +1984,7 @@ public class GameHUDController : MonoBehaviour
         evt.StopImmediatePropagation();
     }
 
-    /// <summary>
-    /// Closes whichever sheet the player left open because the match now needs the board. Called
-    /// when a dodge prompt begins: that window is a few seconds long, so a panel someone is reading
-    /// costs them units. Focus is dropped rather than handed back, because the button that reopens
-    /// the sheet must not be sitting under the next keypress and an arrow key must not still reach a
-    /// slider inside a sheet that has gone away. Card interactability stays the match's to set.
-    /// </summary>
+    // Focus is dropped rather than restored so no keypress reaches a closed sheet. Card interactability stays the match's to set.
     public void DismissOpenSheets()
     {
         VisualElement focused = root?.focusController?.focusedElement as VisualElement;
@@ -1753,11 +1998,7 @@ public class GameHUDController : MonoBehaviour
             focused.Blur();
     }
 
-    /// <summary>
-    /// Dismisses the sheet the player opened. Reports whether anything was open so Escape and
-    /// cancel stay untouched during a round and keep reaching the match itself, and so a dismissal
-    /// with nothing open never touches the dock.
-    /// </summary>
+    // Reports whether anything was open, so Escape and cancel otherwise reach the match.
     private bool TryDismissOpenSheet(bool restoreFocus)
     {
         if (IsShowing(settingsOverlay))
@@ -1811,28 +2052,32 @@ public class GameHUDController : MonoBehaviour
 
     private void OnGeometryChanged(GeometryChangedEvent evt)
     {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1700f);
-        root.EnableInClassList("narrow", width < 1280f);
-        root.EnableInClassList("phone", width < 1120f);
-        root.EnableInClassList("short", height < 960f);
+        MobileDisplay.ApplyHudBreakpoints(root, evt.newRect.width, evt.newRect.height);
         FitBoardViewport();
     }
 
     private void OnChromeGeometryChanged(GeometryChangedEvent evt) => FitBoardViewport();
 
-    /// <summary>
-    /// Keeps HUD content clear of a display cutout without insetting the bars themselves. The
-    /// opaque dock and enemy strip must keep reaching the screen edge: <see cref="FitBoardViewport"/>
-    /// hands the camera only the band between them, and nothing else paints the edge a shrunken bar
-    /// would uncover. Their contents carry the inset instead.
-    /// </summary>
+    // Insets the bars' contents, not the bars: FitBoardViewport hands the camera only the band between them, and nothing else paints the screen edge.
     private void ApplySafeAreaInsets(Vector4 insets)
     {
+        bool handheld = root.ClassListContains(MobileDisplay.HandheldClass);
+        bool mobileMatch = handheld && !SandboxSession.IsActive;
+        screen.EnableInClassList("mobile-match", mobileMatch);
+        VisualElement phaseParent = mobileMatch ? hudDockRow : enemyStatusStrip;
+        if (phaseNotch.parent != phaseParent)
+        {
+            if (mobileMatch)
+                hudDockRow.Insert(0, phaseNotch);
+            else
+                enemyStatusStrip.Add(phaseNotch);
+            MatchReplayBarToCrew();
+        }
+
         if (hudDockRow != null)
         {
-            hudDockRow.style.marginLeft = insets.x;
+            hudDockRow.style.marginLeft = handheld ? 0f : insets.x;
+            hudDockRow.style.marginTop = handheld ? insets.y : 0f;
             hudDockRow.style.marginRight = insets.z;
             hudDockRow.style.marginBottom = insets.w;
         }
@@ -1841,51 +2086,95 @@ public class GameHUDController : MonoBehaviour
         {
             enemyCardsContainer.style.marginLeft = insets.x;
             enemyCardsContainer.style.marginTop = insets.y;
-            enemyCardsContainer.style.marginRight = insets.z;
+            enemyCardsContainer.style.marginRight = handheld ? 0f : insets.z;
         }
 
         if (hudTop != null)
         {
             hudTop.style.marginLeft = insets.x;
-            hudTop.style.marginTop = insets.y;
-            hudTop.style.marginRight = insets.z;
+            hudTop.style.marginTop = handheld && !mobileMatch ? 0f : insets.y;
+            hudTop.style.marginRight = handheld ? 0f : insets.z;
+        }
+
+        if (boardCountdown != null)
+            boardCountdown.style.marginTop = handheld ? insets.y : 0f;
+        if (coachPrompt != null)
+            coachPrompt.style.marginTop = handheld ? insets.y : StyleKeyword.Null;
+        if (lessonPopup != null)
+        {
+            lessonPopup.style.marginTop = handheld ? insets.y : StyleKeyword.Null;
+            lessonPopup.style.marginBottom = handheld ? insets.w : StyleKeyword.Null;
+        }
+
+        if (targetFeedbackLabel != null)
+        {
+            targetFeedbackLabel.style.marginBottom = handheld
+                ? new StyleLength(insets.w)
+                : new StyleLength(StyleKeyword.Null);
         }
 
         FitBoardViewport();
     }
 
-    /// <summary>
-    /// Gives the board the screen it is not sharing with the HUD by shrinking the camera viewport
-    /// to the band between the enemy strip and the dock, so the bars occupy real estate instead of
-    /// covering the grid. Both bar heights move with the responsive breakpoints and with the
-    /// panel's scale factor, so the band is measured from live layout rather than authored as a
-    /// fixed rect in Game.unity. The hanging phase tab and the transient target-feedback bar are
-    /// deliberately left outside this reservation: they are designed to break the bar edge, and the
-    /// camera does not clear the strip it does not draw, so reserving a band the opaque bars do not
-    /// cover would expose an unpainted gap.
-    /// </summary>
+    // Shrinks the camera viewport to the band between the bars, measured from live layout. The phase tab and target-feedback bar stay outside it, since the camera does not clear what it does not draw.
     private void FitBoardViewport()
     {
         if (boardCamera == null || root == null)
             return;
 
-        float panelHeight = root.worldBound.height;
-        if (float.IsNaN(panelHeight) || panelHeight <= 0f)
+        Rect panel = root.worldBound;
+        if (!(panel.width > 0f && panel.height > 0f))
             return;
 
-        float top = BandFraction(BarEdge(enemyStatusStrip, true), panelHeight);
-        float bottom = BandFraction(panelHeight - BarEdge(hudDock, false), panelHeight);
-        float height = 1f - top - bottom;
-        if (height < MinBoardViewportHeight)
+        bool handheld = root.ClassListContains(MobileDisplay.HandheldClass);
+        SpanBoardOverlays(handheld);
+        Rect fitted = handheld ? BandBetweenColumns(panel.width) : BandBetweenBars(panel.height);
+        if (fitted.width < MinBoardViewportShare || fitted.height < MinBoardViewportShare)
             return;
 
-        var fitted = new Rect(0f, bottom, 1f, height);
         if (boardCamera.rect != fitted)
+        {
             boardCamera.rect = fitted;
+            GameLoop.Instance?.RefitBoardCamera();
+        }
     }
 
-    // Panel space runs downwards from the top edge, so the top bar contributes its lower edge and
-    // the dock its upper edge. A dock lifted off the bottom by a breakpoint reserves that gap too.
+    private Rect BandBetweenBars(float panelHeight)
+    {
+        float top = BandFraction(BarEdge(enemyStatusStrip, true), panelHeight);
+        float bottom = BandFraction(panelHeight - BarEdge(hudDock, false), panelHeight);
+        return new Rect(0f, bottom, 1f, 1f - top - bottom);
+    }
+
+    private Rect BandBetweenColumns(float panelWidth)
+    {
+        float left = BandFraction(ColumnEdge(enemyStatusStrip, true), panelWidth);
+        float right = BandFraction(panelWidth - ColumnEdge(hudDock, false), panelWidth);
+        return new Rect(left, 0f, 1f - left - right, 1f);
+    }
+
+    // Only live layout knows the board width on a phone, so these overlays are spanned to centre over it.
+    private void SpanBoardOverlays(bool handheld)
+    {
+        float span =
+            handheld && hudDock != null && enemyStatusStrip != null
+                ? hudDock.worldBound.xMin - enemyStatusStrip.worldBound.xMax
+                : float.NaN;
+        StyleLength width =
+            span > 0f ? new StyleLength(span) : new StyleLength(StyleKeyword.Null);
+        SetWidth(phaseNotch, phaseNotch.parent == hudDockRow ? StyleKeyword.Null : width);
+        SetWidth(boardCountdown, width);
+        SetWidth(coachPrompt, width);
+        SetWidth(lessonPopup, width);
+    }
+
+    private static void SetWidth(VisualElement element, StyleLength width)
+    {
+        if (element != null && element.style.width != width)
+            element.style.width = width;
+    }
+
+    // Panel space runs down from the top: the top bar contributes its lower edge, the dock its upper edge.
     private static float BarEdge(VisualElement bar, bool useLowerEdge)
     {
         if (bar == null || bar.resolvedStyle.display == DisplayStyle.None)
@@ -1894,11 +2183,19 @@ public class GameHUDController : MonoBehaviour
         return useLowerEdge ? bounds.yMax : bounds.yMin;
     }
 
-    private static float BandFraction(float band, float panelHeight)
+    private static float ColumnEdge(VisualElement column, bool useRightEdge)
+    {
+        if (column == null || column.resolvedStyle.display == DisplayStyle.None)
+            return float.NaN;
+        Rect bounds = column.worldBound;
+        return useRightEdge ? bounds.xMax : bounds.xMin;
+    }
+
+    private static float BandFraction(float band, float panelSize)
     {
         if (float.IsNaN(band))
             return 0f;
-        return Mathf.Clamp(band / panelHeight, 0f, 1f);
+        return Mathf.Clamp(band / panelSize, 0f, 1f);
     }
 
     private void ReleaseBoardViewport()

@@ -18,6 +18,7 @@ MonoBehaviour:
   playStyle: Attacks clustered enemies. Breaks walls, opening lines for his allies.
   weaponName: Rocket launcher
   unitSprite: {fileID: 21300000, guid: ee7e46638319345bdb00bf860d26d37f, type: 3}
+  previews: []
   unavailableForRoster: 0
   abilityName: Bunker Buster
   abilityDescription: Fires a heavy rocket flat down a chosen line for area damage, permanently destroying any wall it hits.
@@ -26,8 +27,8 @@ MonoBehaviour:
   moveSpeed: 0.9
   diveSpeed: 4
   rotationSpeed: 360
-  blueBulletPrefab: {fileID: 7020020037714857193, guid: 15a79998c201f8346ac0816f670429c2, type: 3}
-  redBulletPrefab: {fileID: 5793367004619842165, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+  blueBulletPrefab: {fileID: 2913201314273956150, guid: f6e18af4b74ef44a6ba05f3b23d0ada7, type: 3}
+  redBulletPrefab: {fileID: 6851146141402058305, guid: 239390b5b05c245c88183d23c49d4912, type: 3}
   timeBetweenShots: 0.8
   magazineSize: 3
   reloadTime: 2.2

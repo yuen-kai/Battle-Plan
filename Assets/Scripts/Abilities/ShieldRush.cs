@@ -14,8 +14,7 @@ public class ShieldRush : Ability
     private Transform shieldTransform;
     private bool shieldFootprintExpanded;
 
-    // NetworkVariable (not ClientRpc) so shield state survives fog NetworkHide/NetworkShow:
-    // a unit revealed mid-shield renders the correct state from the resynced value.
+    // NetworkVariable rather than ClientRpc so shield state survives fog NetworkHide/NetworkShow.
     private NetworkVariable<bool> shieldActive = new(false);
 
     public override void OnNetworkSpawn()
@@ -79,11 +78,6 @@ public class ShieldRush : Ability
         return TryResolveRush(targetSquare, data, out _, out destinationCell, out _);
     }
 
-    /// <summary>
-    /// The cells this rush leaves from and stops on, for a direction read off
-    /// <paramref name="targetSquare"/>. Shared with the path drawn while planning so the preview
-    /// is cut short by exactly the wall that will cut the rush short.
-    /// </summary>
     private bool TryResolveRush(
         Vector3 targetSquare,
         UnitData data,
@@ -216,11 +210,7 @@ public class ShieldRush : Ability
         return layerName != null ? LayerMask.NameToLayer(layerName) : -1;
     }
 
-    /// <summary>
-    /// Raycast mask for the shield layer belonging to <paramref name="teamIndex"/>'s enemy, so a
-    /// line of fire stops on a raised enemy shield the way it stops on a wall. Never includes the
-    /// caster's own shield layer: a unit is not blinded or blocked by the slab it raised.
-    /// </summary>
+    // Enemy shield layer only; a unit is never blocked by its own shield.
     public static int GetEnemyShieldMask(int teamIndex)
     {
         int shieldLayer = GetCollisionLayerForTeam(GameLoop.GetEnemyTeamIndex(teamIndex));
@@ -281,9 +271,7 @@ public class ShieldRush : Ability
         EnsureExpandedShieldFootprint();
         if (shieldTransform != null)
         {
-            // GameLoop assigns the team layer recursively at spawn. Restore the dedicated shield
-            // layer whenever replicated shield state is applied so targeting casts skip the shield
-            // while the projectile colliders keep their existing team-shield collision rules.
+            // GameLoop assigns the team layer recursively at spawn; restore the shield layer so targeting casts skip it.
             Unit identity = GetComponent<Unit>();
             TryApplyCollisionLayer(
                 shieldTransform,
@@ -297,7 +285,7 @@ public class ShieldRush : Ability
     {
         if (!shieldFootprintExpanded && TryExpandShieldFootprint(shieldTransform))
             shieldFootprintExpanded = true;
-        // After the expansion, never before: the roundover is sized from the slab's final scale.
+        // After the expansion: the roundover is sized from the slab's final scale.
         ShieldMesh.Apply(shieldTransform);
     }
 }

@@ -6,7 +6,7 @@ The code remains the source of truth. Update this map in the same change wheneve
 
 ## Architecture at a glance
 
-Battle Plan is a Unity 6000.3 project using Netcode for GameObjects. The server owns match state, validation, movement, abilities, damage, cooldowns, stuns, walls, and smoke. Clients own planning input and presentation, then submit orders to the server.
+Battle Plan is a Unity 6000.6 project using Netcode for GameObjects. The server owns match state, validation, movement, abilities, damage, cooldowns, stuns, walls, and smoke. Clients own planning input and presentation, then submit orders to the server.
 
 | Area | Primary location | Responsibility |
 | --- | --- | --- |
@@ -28,14 +28,18 @@ Battle Plan is a Unity 6000.3 project using Netcode for GameObjects. The server 
 
 1. Multiplayer/session code establishes the match and `GameLoop` spawns walls and units.
 2. `GameLoop` enters `planning` and starts `PlanMovement.StartPlanning` on the local client.
-3. `PathSelection` edits movement routes. `PlanMovement` handles unit/card selection, ability targeting, previews, and commit state.
+3. Planning and dodging open with no selected unit. Seeded orders remain visible. During planning the selected unit shows a local, continuous aura while in ability mode. `PathSelection` edits movement routes. `PlanMovement` handles unit/card selection, ability targeting, previews, and commit state.
 4. Plans travel as `PathsDict`. The tuple is `(abilityMode, path)`: movement plans contain a route; ability plans contain the caster cell and, when required, the selected target cell.
-5. The server sanitizes submitted movement and ability plans in `GameLoop` before accepting them.
-6. Abilities that threaten a response window enter `dodging`; eligible units receive a short movement-only planning session.
+5. The server sanitizes submitted movement and ability plans in `GameLoop` before accepting them. Area abilities can target board edges. Smoke uses `GridSystem.GetBoardSquareFootprint` for targeting previews, bot scoring, telegraphs, deployment and replay. Only the covered board cells affect visibility.
+6. When any ability activates, `RunDodgePhase` enters `Activating`, whether or not the ability threatens a unit. It waits about 0.6 seconds for the planning auras to fade, then runs a 1.95-second reveal. Each caster’s `AbilityActivationAura` rises around the unit, holds until the reveal ends, then fades over about 0.4 seconds. A shorter aura marks the cast during execution and replay. During planning, `AbilityActivationAura.Preview` flares up around the selected unit in ability mode and stays on every unit with a planned ability, including after lock-in, until the plan changes or planning ends. `Release` sinks it back into the deck. At 0.8 seconds into the reveal the client draws attack paths and target areas for 1.15 seconds. `Unit.CastVisible` shows casters through fog and smoke from activation until cancellation or the end of the cast, including in recorded execution frames. This visibility does not grant automatic fire a target. A reconnect during the reveal restores the final previews. If a unit is threatened, the server then enters `Dodging`, sends private alerts and starts the full movement-only response window. Otherwise execution starts straight after the reveal.
 7. `GameLoop` enters `executing`, starts movement, and invokes each ability through `Ability.RunAbility`.
 8. Execution waits for shooting, abilities, overlap resolution, and return-fire windows before the next round or match result.
 
-The stable phase labels are `planning`, `dodging`, `executing`, and `idle`.
+The round progresses through `Planning`, optional `Activating` and `Dodging`, and `Executing`.
+
+### Tutorial
+
+The loopback tutorial runs three single-round boards. `TutorialSession` selects the crews and cells, and `TutorialDirector` guides the Soldier and scripts the opponent. Battling pauses in `Shooting.InitiateShooting` before the Soldier fires. Using Abilities isolates the grenade preview wall, and its scripted enemy dive waits 1.5 seconds after the reveal. Dodging Abilities pauses for 1.5 seconds, then starts with a committed hold and enemy grenade. The player's finished dodge stays drawn for 1.5 seconds after release before it is submitted. After execution, `GameLoopTemp` waits for the lesson card, then uses `RebuildPracticeBoard` to reset the map and crews or finishes the tutorial.
 
 ## Game modes
 
@@ -49,9 +53,32 @@ step 8 and nothing else.
 | King of the Hill | `ResolveKingOfTheHillRound` advances a control streak | `replicatedHillControl` |
 | Escort the President | `ResolveEscortRound` reads each president into a standing and asks `EscortSeries.ResolveLeg` | `replicatedEscortState` + the static `EscortSeries` |
 
+The board carries all King of the Hill control information; the HUD hill readout stays hidden.
+`GameLoop.HillControlDisplay` keeps the original `ObjectiveOutline` border, in the holder's color or
+neutral when the hill is empty or contested. It adds a translucent fill that grows from the border
+toward the centre, one third per round held. A contested hill fills completely in the neutral cream.
+`UpdateKingOfTheHillOverlay` runs the `AnimateHillFill` coroutine, which moves the fill about 0.5 s
+per round and crossfades its color over 0.35 s. A newly built display, such as after a reconnect,
+snaps straight to the current state.
+
 Enum ids are a wire contract. Id 2 was Capture the Flag and is retired — an older peer can still put
 it on the wire, so `MatchOptions.Sanitized` must keep folding unknown ids back to Elimination, and a
 new mode takes the next free id rather than reusing a retired one.
+
+### Trophy road unlocks
+
+`PlayerProfile.Road` is the single ordered list of `TrophyMilestone` rewards stored in PlayerPrefs:
+units (`RoadReward.Unit`), modes (`RoadReward.Mode`), and per-mode fog of war (`RoadReward.Fog`).
+Elimination with full visibility is the starter mode. `PlayerProfile.GameMode` falls back to the
+starter mode while the stored mode is locked, and `PlayerProfile.FogOfWar` reads false until that
+mode's fog entry is reached, so `BattleSession` and `JoinGameUIController` always get unlocked
+options. The home mode modal disables locked modes and the fog toggle. Only the home Battle path
+applies these locks: the Friendly battle screen still lets the player choose any mode and fog setting.
+`TitleScreenUIController.ShowReward` draws a unit portrait, or a mode icon with a fog badge for fog
+entries, on the road node, the next-unlock chip, and the unlock reveal card. In the Editor and in
+development builds (`Debug.isDebugBuild`), tapping a road node calls `PlayerProfile.SetProgress`.
+That sets current and best trophies to the node's threshold, relocks everything above it, and plays
+the reveal for the node landed on.
 
 ### Escort the President
 
@@ -99,7 +126,15 @@ decider is settled by whichever president covered more ground the moment either 
 
 Keep new planning behavior in the matching partial. Shared session state can remain in `PlanMovement.cs`; avoid adding another planning manager.
 
+Ram Charge draws predicted shoves in `PlanMovement.ShowShoveArrows`. Planning and
+execution share `AbilityKnockback.TryGetLandingCell`. Planning uses visible occupancy
+and execution resolves again on contact.
+
 ## Sandbox
+
+`Battle Plan/Plays/Ram Charge + Area Lock` opens a temporary setup. `SandboxLauncher`
+supplies the crew and first pair of orders through `PlanMovement.ApplySeededPlans`.
+Edits during that session stay out of the regular sandbox preferences.
 
 An editor-only tool, not a game mode: `Battle Plan/Sandbox` enters Play mode, stands up a loopback
 host and drops onto a board the designer composes from inside the running match. It is a real match —
@@ -107,8 +142,8 @@ same round loop, same planning, same server validation — with four things adde
 
 | Piece | Responsibility |
 | --- | --- |
-| `SandboxSession.cs` | The setup: two `SandboxCrew`s (characters, cells, immortality), plus every rule about them as a pure function. Edit-mode tested |
-| `SandboxDirector.cs` | Host-side runtime: keeps the panel on the live HUD, holds the HUD in its sandbox presentation, owns the board-edit drag |
+| `SandboxSession.cs` | The setup: two `SandboxCrew`s (characters, cells, immortality) and the board's wall set, plus every rule about them as a pure function. Edit-mode tested |
+| `SandboxDirector.cs` | Host-side runtime: keeps the panel on the live HUD, holds the HUD in its sandbox presentation, owns the board-edit drag and wall taps |
 | `SandboxPanel.cs` | The in-game panel (`Assets/UI/Game/SandboxPanel.uxml`), docked inside the HUD's own tree so it picks like the HUD does |
 | `SandboxLauncher.cs` | The menu item, the loopback launch, and setup persistence in `EditorPrefs` |
 
@@ -135,6 +170,22 @@ same round loop, same planning, same server validation — with four things adde
   (`GameLoop.SandboxPlaceUnitAtCell`). The setup follows the unit, so the square it is dropped on is
   the square a rebuild puts it back on. `SandboxSession.IsBoardEditLive` is the single gate: armed,
   and between rounds — so leaving the mode on never costs the designer a dodge.
+- **Wall editing is board-edit mode's second tool** (`SandboxSession.WallEditActive`). A tap raises a
+  wall on an empty square or clears one, never on a crew's square, and requests a rebuild. Clear walls
+  empties the board, and Set map lays out any catalog map's walls (`SandboxSession.SetMapWalls`),
+  moving a unit standing on one of them to the nearest open square. `GameLoop.ApplySandboxWalls` lays the setup's walls over the restored map
+  through the wall-destruction clone as `StartGame` begins, so pathing, sight, fog and the respawned
+  wall colliders all read them. Walls persist beside the crews in `EditorPrefs`; a setup saved without
+  them keeps the map's own walls.
+- **Copy round and Load round are inverses** (`SandboxRoundSummary.Build` / `TryLoad`). Once a
+  round's orders are committed, the copy lists every unit as it stood before that round executed
+  (`GameLoop.RoundStartUnits`, `RoundStartWalls`), beside the committed orders and the dives. Loading
+  rewrites the setup to that board (walls minus cover already destroyed, fog, living crews,
+  immortality) and requests a rebuild; health, cooldowns, orders and dives wait in `SandboxSession`
+  until the rebuilt board's first planning opens, where `GameLoop.ApplySandboxLoadedRound` restores
+  them and seeds the orders into planning. The dives are handed to that round's dodge window
+  (`OpenSandboxDodgeWindow`, `SandboxSession.TakeLoadedDives`). A copy taken in the dodge window skips
+  planning instead: both crews' orders are committed at once, so the board resumes in that window.
 - **The dodge window works the same way.** It is open-ended, one seat is handed every alerted unit
   on the board (`OpenSandboxDodgeWindow`), and one confirm answers for both crews
   (`PlanMovement.dodgeCommitAvailable`, `GameHUDController.ShowDodgeCommitReady`). A dive has no
@@ -173,6 +224,10 @@ on the same cells whether or not the animation finishes. Disabling a caster mid-
 dying mid-rally) runs `OnAbilityInterrupted` too, whether or not the ability was in an interruptible
 window.
 
+`AreaLock` re-raycasts its beam end every frame while the lock holds. When a wall it stopped at is
+destroyed (or a blocking shield drops), the server beam, the client beams through
+`MoveLaserEndClientRpc` and the replay `LaserBeam` cue all extend to the next blocker.
+
 Planning previews ask an ability for optional path points through `BuildPlannedPath`. Runtime effect code remains in the concrete ability.
 
 ## Shooting and projectile flow
@@ -184,14 +239,16 @@ Planning previews ask an ability for optional path points through `BuildPlannedP
 3. `Bullet` advances with transform velocity and swept collision queries. It gates damage and area impact behind `isAuthoritative`; every peer still handles local tracer movement and impact presentation.
 4. Per-shot exceptions must travel through both creation paths so host and clients see the same collision behavior.
 
-Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser.
+Breach’s standard rockets are team variants of the ordinary bullet built by `ProjectileBuilder.BuildBreachRockets`. The first material takes the local team tint. The casing, fins and exhaust keep their own materials. Bunker Buster uses its separate ability prefab.
+
+Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Voltaic's `ArcSurge` is not a projectile: it resolves targets by radius and raycasts only against enemy shields, so walls never block it and its planning and telegraph discs are unclipped circles of `abilityRadius`. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser. Salvo aims it the way Breach aims Bunker Buster: the target square can be anywhere on the board except the caster's own cell, and `SuppressingFire.ResolveBarrageDirection` points the cone and the barrage from the caster through that square.
 
 ## Unit composition and data
 
 A networked unit prefab normally combines:
 
 - `Unit`: replicated team, roster slot, cooldown, and stun state.
-- `Movement`: routes, rotation, locomotion, and transition back to shooting.
+- `Movement`: routes, rotation, locomotion, and transition back to shooting. The private Dodge cue precedes a committed dive. `AnimationHandler` replicates Dive and DiveRecovery, which `HitReactionDriver` layers over the visual body on live units and replay copies. The rise and rig clip follow the replicated dive recovery progress, or stun progress if a stun interrupts the dive. Replays use the recorded status interval.
 - `Shooting`: weapon cadence, targeting, and projectile creation.
 - `Health`: authoritative damage and death, plus the round-scoped damage guard `GameLoop` clears at
   the round boundary alongside move-speed boosts. `GuardOrbVisual` is its indicator: an additive
@@ -219,7 +276,7 @@ Four things about a generated model are contract rather than art, and `Character
 covers each:
 
 - The whole model hangs off one child named `Body`, because `HitReaction.Collect` treats every
-  unrecognised direct child of the unit root as a body part to shove.
+  unrecognised direct child of the unit root as a body part to shove. The ability slab child named `Shield` is excluded so a hit never poses a raised shield.
 - `Body/Anchors/LeftHand` and `Body/Anchors/RightHand` exist, because `ArcSurge` resolves its
   lightning origin through those paths by name.
 - Surfaces are URP/Lit with a flat `_BaseColor` and no albedo map, because `HitFlash`, `StunPulse`
@@ -234,11 +291,17 @@ capsule's world height, so a model sitting at the root hovers over the board by 
 ## Grid, walls, smoke, and visibility
 
 - `GridSystem` owns coordinate conversion and reusable grid math.
-- `MapCatalog.Active` exposes the current `MapDefinition`; `GameLoop.wallLayout` is its live wall-cell set.
+- `MapCatalog.Active` exposes the current `MapDefinition`; `GameLoop.wallLayout` is its live wall-cell set and
+  `GameLoop.KingOfTheHillCells` its hill. The catalog holds two 11x8 boards, Concourse Compact and
+  Concourse Spine; `docs/design/MapPlan.md` has their layouts. The lobby's map picker lists the catalog;
+  bot battles draw one with `MapCatalog.PickRandom`, weighted by `MapDefinition.RandomPickWeight`
+  (Spine 80%, Compact 20%). `MatchOptions.mapId` replicates the choice so both peers resolve the same board.
+- Grid size is the board's: `GridSystem.ColumnCount`/`RowCount` read `MapCatalog.Active`. `MapDefinition.Scratch`
+  builds an off-catalog 15x10 board for tests and tools. `ArenaBuilder` bakes the arena floor to the shipped board.
 - Objective cells are drawn on the deck by `GameLoop.ObjectiveOutline`, shared by the hill pad and the
   escort extraction zones. It outlines a cell set; it owns no gameplay rule.
 - `CoverVariant` chooses a wall's visual form. It does not own gameplay blocking.
-- `GameLoop` owns permanent wall removal and the cell-to-wall-instance registry.
+- `GameLoop` owns permanent wall removal, the sandbox's edited wall set (`ApplySandboxWalls`), and the cell-to-wall-instance registry.
 - Smoke is server-authored denial state, not a physical wall. It affects visibility and bullet-path checks without entering wall pathfinding.
 - Client presentation thins the smoke bank over cells the local crew can see into, and hides occupants of smoked cells that remain unseen so gear cannot poke through the opaque bank.
 
@@ -254,6 +317,10 @@ shake offset before navigation changes the resting camera pose, then continues t
 new pose.
 
 ## Running on mobile
+
+In Unity, **Battle Plan → Phone Preview** switches the Game view to the handheld layout for the
+current editor session. A plain landscape preview reserves 12% of the screen height at each side
+and 5% at the bottom. Device Simulator and phones use their own safe areas.
 
 `MobileDisplay` fits the shared `BattlePlanPanelSettings` panel to the device. A handheld is
 measured in density-independent units instead of against the authored 1920x1080 reference, which is
@@ -301,7 +368,7 @@ own two-finger gestures survive a mobile browser.
 
 For ordinary feature work, the current handoff requirement is a successful Unity script compile with zero relevant console errors. The user handles feature testing unless they explicitly request automated or play-mode verification.
 
-Do not enter Play mode merely to validate a code change. If runtime verification is requested later, follow the editor-lease and minimal-Play-mode rules in `AGENTS.md`.
+Do not enter Play mode merely to validate a code change. If runtime verification is requested later, follow the editor-lease and minimal-Play-mode rules in `CLAUDE.md` / `AGENTS.md`.
 
 ## Keeping this useful
 

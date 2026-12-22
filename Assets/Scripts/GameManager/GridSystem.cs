@@ -4,61 +4,17 @@ using UnityEngine;
 
 public class GridSystem : MonoBehaviour
 {
-    private const int TransparentQueue = 3000;
-
-    /// <summary>
-    /// Height the range overlay lays its tiles at.
-    /// </summary>
-    /// <remarks>
-    /// Public because it is the ceiling every ground visual has to clear or deliberately sit
-    /// under, and it used to be a bare 0.2 written twice here and quoted from the comments of
-    /// three other files. The tile's own plane is opaque and writes depth, so anything below this
-    /// is not dimmed by a shown range, it is gone.
-    /// </remarks>
     public const float RangeOverlayHeight = 0.2f;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int LegacyColorId = Shader.PropertyToID("_Color");
+    private static readonly int EdgesId = Shader.PropertyToID("_Edges");
+    private static readonly int CornersId = Shader.PropertyToID("_Corners");
 
     [SerializeField]
-    private GameObject cellPrefab; // Public variable for the GameObject prefab
-    public static float CellSize => GameLoop.cellSize; // Size of each grid cell
+    private GameObject cellPrefab;
+    public static float CellSize => GameLoop.cellSize;
 
-    [SerializeField]
-    private int gridWidth = 15; // Width of the grid
-
-    [SerializeField]
-    private int gridHeight = 10; // Height of the grid
-    GameObject[,] gridArray; // 2D array to hold grid cells
-
-    // Start is called before the first frame update
-    // void Start()
-    // {
-    //     cellSize = cellPrefab.GetComponent<Renderer>().bounds.size.x; // Set cellSize to the width of the cellPrefab
-    //     CreateGrid();
-    // }
-
-    // void CreateGrid()
-    // {
-    //     gridArray = new GameObject[gridWidth, gridHeight];
-    //     GameObject gridParent = new("GridCells"); // Create a parent GameObject for the grid cells
-    //     for (int x = 0; x < gridWidth; x++)
-    //     {
-    //         for (int z = 0; z < gridHeight; z++)
-    //         {
-    //             Vector3 position = new(x * cellSize, 0, z * cellSize);
-    //             GameObject cell = Instantiate(cellPrefab, position, Quaternion.identity); // Instantiate the prefab
-    //             cell.transform.parent = gridParent.transform; // Set the parent of the cell to the gridParent
-    //             gridArray[x, z] = cell; // Store the cell in the grid array
-    //         }
-    //     }
-    // }
-
-    /// <summary>
-    /// Draws the Manhattan diamond of cells within <paramref name="dist"/> of a position. Aiming an
-    /// ability that only uses its square as a direction has no use for the caster's own cell, so
-    /// <paramref name="includeOrigin"/> leaves that one out of the range it offers.
-    /// </summary>
+    // Manhattan diamond of cells within dist of currentPos.
     public static GameObject DisplayGridRange(
         Vector3 currentPos,
         int dist,
@@ -67,100 +23,58 @@ public class GridSystem : MonoBehaviour
         bool includeOrigin = true
     )
     {
-        GameObject overlay = new("MoveOverlay");
-
-        for (int i = -dist; i <= dist; i++)
-        {
-            int horizontalDist = dist - Mathf.Abs(i);
-            for (int j = -horizontalDist; j <= horizontalDist; j++)
-            {
-                if (!includeOrigin && i == 0 && j == 0)
-                    continue;
-
-                float cellSize = GameLoop.cellSize;
-                Vector2 overlayCellPos = new(
-                    currentPos.x + j * cellSize,
-                    currentPos.z + i * cellSize
-                );
-                if (GameLoop.gridBounds.Contains(overlayCellPos))
-                {
-                    GameObject overlayCell = Instantiate(
-                        overlayPrefab,
-                        new Vector3(overlayCellPos.x, RangeOverlayHeight, overlayCellPos.y),
-                        Quaternion.identity
-                    );
-                    overlayCell.transform.parent = overlay.transform;
-                    TintOverlayCell(overlayCell, tint);
-                }
-            }
-        }
-        return overlay;
+        return DrawRange(currentPos, dist, overlayPrefab, tint, includeOrigin, false);
     }
 
-    public static GameObject DisplayGridDirections(
-        Vector3 currentPos,
-        GameObject overlayPrefab,
-        Color tint
+    public static GameObject DisplayGridDirections(Vector3 currentPos, GameObject overlayPrefab, Color tint)
+    {
+        return DrawRange(currentPos, 1, overlayPrefab, tint, false, true);
+    }
+
+    private static GameObject DrawRange(
+        Vector3 origin, int radius, GameObject prefab, Color tint, bool includeOrigin, bool directions
     )
     {
-        GameObject overlay = new("AbilityDirectionOverlay");
-        for (int columnOffset = -1; columnOffset <= 1; columnOffset++)
+        GameObject overlay = new(directions ? "AbilityDirectionOverlay" : "MoveOverlay");
+        HashSet<Vector2Int> cells = new();
+        Vector2 center = new(origin.x, origin.z);
+        for (int y = -radius; y <= radius; y++)
         {
-            for (int rowOffset = -1; rowOffset <= 1; rowOffset++)
+            int span = directions ? radius : radius - Mathf.Abs(y);
+            for (int x = -span; x <= span; x++)
             {
-                if (columnOffset == 0 && rowOffset == 0)
+                Vector2Int offset = new(x, y);
+                if (!includeOrigin && offset == Vector2Int.zero)
                     continue;
-
-                Vector2 overlayCellPos = new(
-                    currentPos.x + columnOffset * CellSize,
-                    currentPos.z + rowOffset * CellSize
-                );
-                if (!GameLoop.gridBounds.Contains(overlayCellPos))
-                    continue;
-
-                GameObject overlayCell = Instantiate(
-                    overlayPrefab,
-                    new Vector3(overlayCellPos.x, RangeOverlayHeight, overlayCellPos.y),
-                    Quaternion.identity
-                );
-                overlayCell.transform.parent = overlay.transform;
-                TintOverlayCell(overlayCell, tint);
+                if (GameLoop.gridBounds.Contains(center + (Vector2)offset * CellSize))
+                    cells.Add(offset);
             }
         }
-        return overlay;
-    }
 
-    /// <summary>
-    /// Tints the translucent fill of an overlay cell and leaves its opaque outline alone.
-    /// <para>
-    /// Move range and ability range are drawn from the same prefab, so before this they were the
-    /// same colour down to the byte — the board gave no clue which mode you were aiming in. The
-    /// colour that separates them therefore has to be applied per instance rather than authored
-    /// into the material. Transparency is the test for which child is the fill: the outline quad
-    /// is opaque and renders in the geometry queue.
-    /// </para>
-    /// </summary>
-    private static void TintOverlayCell(GameObject overlayCell, Color tint)
-    {
-        MaterialPropertyBlock properties = null;
-        foreach (Renderer cellRenderer in overlayCell.GetComponentsInChildren<Renderer>(true))
+        MaterialPropertyBlock properties = new();
+        properties.SetColor(BaseColorId, tint);
+        foreach (Vector2Int cell in cells)
         {
-            Material material = cellRenderer.sharedMaterial;
-            if (material == null || material.renderQueue < TransparentQueue)
-                continue;
+            float Exposed(int x, int y) => cells.Contains(cell + new Vector2Int(x, y)) ? 0f : 1f;
+            properties.SetVector(EdgesId, new Vector4(
+                Exposed(-1, 0), Exposed(1, 0), Exposed(0, -1), Exposed(0, 1)
+            ));
+            properties.SetVector(CornersId, new Vector4(
+                Exposed(-1, -1), Exposed(1, -1), Exposed(-1, 1), Exposed(1, 1)
+            ));
 
-            properties ??= new MaterialPropertyBlock();
-            cellRenderer.GetPropertyBlock(properties);
-            properties.SetColor(BaseColorId, tint);
-            properties.SetColor(LegacyColorId, tint);
-            cellRenderer.SetPropertyBlock(properties);
+            Vector2 point = center + (Vector2)cell * CellSize;
+            Vector3 position = new(point.x, RangeOverlayHeight, point.y);
+            GameObject tile = Instantiate(prefab, position, Quaternion.identity, overlay.transform);
+            tile.GetComponent<Renderer>().SetPropertyBlock(properties);
         }
+        return overlay;
     }
 
     public static Vector3 GetNearestGridCell(GameObject character)
     {
-        Vector3 position = character.transform.position; // Get the position of the character
-        return GetNearestGridCell(position); // Return the nearest grid cell position
+        Vector3 position = character.transform.position;
+        return GetNearestGridCell(position);
     }
 
     public static Vector3 GetNearestGridCell(Vector3 position)
@@ -236,16 +150,15 @@ public class GridSystem : MonoBehaviour
         if (direction.x == 0 || direction.y == 0)
             return false;
 
-        // Match the permissive corner rule used by grid line-of-sight: one open side leaves
-        // enough room for a diagonal rush, while two closed sides still block the corner.
+        // Matches grid line-of-sight's permissive corner rule: one open side allows the diagonal.
         return blockedCells.Contains(current + new Vector2Int(direction.x, 0))
             && blockedCells.Contains(current + new Vector2Int(0, direction.y));
     }
 
     // === GRID MATH (shared by server gameplay, bots, and client overlays) ===
 
-    public const int ColumnCount = 15;
-    public const int RowCount = 10;
+    public static int ColumnCount => MapCatalog.Active.ColumnCount;
+    public static int RowCount => MapCatalog.Active.RowCount;
     private static readonly Vector2Int[] CardinalDirections =
     {
         Vector2Int.up,
@@ -259,10 +172,7 @@ public class GridSystem : MonoBehaviour
         return cell.x >= 0 && cell.x < ColumnCount && cell.y >= 0 && cell.y < RowCount;
     }
 
-    /// <summary>
-    /// Returns a square footprint in deterministic row-major order (bottom row to top row,
-    /// left to right within each row). A negative radius has no footprint.
-    /// </summary>
+    // Deterministic row-major order (bottom row first, left to right). A negative radius has no footprint.
     public static List<Vector2Int> GetSquareFootprint(Vector2Int center, int radius)
     {
         List<Vector2Int> footprint = new();
@@ -279,7 +189,16 @@ public class GridSystem : MonoBehaviour
         return footprint;
     }
 
-    /// <summary>True only when every cell in the requested square footprint is on the board.</summary>
+    public static List<Vector2Int> GetBoardSquareFootprint(Vector2Int center, int radius)
+    {
+        if (!IsCellInBounds(center))
+            return new List<Vector2Int>();
+
+        List<Vector2Int> cells = GetSquareFootprint(center, radius);
+        cells.RemoveAll(cell => !IsCellInBounds(cell));
+        return cells;
+    }
+
     public static bool IsSquareFootprintInBounds(Vector2Int center, int radius)
     {
         if (radius < 0)
@@ -293,18 +212,13 @@ public class GridSystem : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// Tests a segment expressed in continuous cell coordinates against whole-cell blockers.
-    /// Endpoint cells do not block, allowing a unit at a cloud edge to shoot out or be targeted.
-    /// Cell interiors are used so merely touching a cell corner or edge is not a crossing.
-    /// </summary>
+    // Continuous cell coordinates. Endpoint cells never block, and touching a cell's edge or corner is not a crossing.
     public static bool DoesCellSegmentCrossCells(Vector2 start, Vector2 end, ISet<Vector2Int> cells)
     {
         if (cells == null || cells.Count == 0 || start == end)
             return false;
 
-        // Canonical endpoint ordering makes the calculation exactly symmetric when callers swap
-        // shooter and target.
+        // Canonical endpoint ordering keeps the result exactly symmetric when shooter and target swap.
         if (start.x > end.x || (start.x == end.x && start.y > end.y))
             (start, end) = (end, start);
 
@@ -333,10 +247,7 @@ public class GridSystem : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// World-space wrapper for <see cref="DoesCellSegmentCrossCells"/> using the board origin and
-    /// current cell size. Only X/Z coordinates participate in the test.
-    /// </summary>
+    // Only X/Z participate.
     public static bool DoesWorldSegmentCrossCells(
         Vector3 start,
         Vector3 end,
@@ -396,10 +307,7 @@ public class GridSystem : MonoBehaviour
         return enter <= exit;
     }
 
-    /// <summary>
-    /// Deterministic four-directional BFS. The returned path includes start and goal. A blocked
-    /// goal is allowed so callers can path toward an occupied enemy cell and stop one step short.
-    /// </summary>
+    // Deterministic four-directional BFS; the path includes start and goal. A blocked goal is allowed so callers can stop one step short.
     public static List<Vector2Int> FindPath(
         Vector2Int start,
         Vector2Int goal,
@@ -502,26 +410,15 @@ public class GridSystem : MonoBehaviour
         return Mathf.Abs(from.x - to.x) + Mathf.Abs(from.y - to.y);
     }
 
-    /// <summary>
-    /// Row-major ordering (bottom row first, left to right within a row), matching the order
-    /// square footprints are enumerated in. Used wherever a tie between two cells has to resolve
-    /// the same way on every peer.
-    /// </summary>
+    // Row-major (bottom row first), matching footprint order, so ties resolve identically on every peer.
     public static int CompareCellsRowMajor(Vector2Int left, Vector2Int right)
     {
         int rowComparison = left.y.CompareTo(right.y);
         return rowComparison != 0 ? rowComparison : left.x.CompareTo(right.x);
     }
 
-    /// <summary>
-    /// Picks the cell a unit is set down on when it has to give up the one it is standing on.
-    /// Candidates are unclaimed cells within <paramref name="maxSteps"/> of walking around walls,
-    /// so a shove can squeeze past another body — the way units already pass through each other
-    /// mid-move — but never through a wall or off the board. The nearest candidate wins, pulled
-    /// toward <paramref name="anchor"/> (normally the cell the unit came from, so it gives ground
-    /// the way it arrived) and settled row-major when that is still a tie. False when everything
-    /// in range is spoken for and there is nowhere to put the unit.
-    /// </summary>
+    // Nearest unclaimed cell within maxSteps of walking (past units, never through walls), pulled toward anchor, ties row-major.
+    // False when nothing in range is free.
     public static bool TryFindDisplacementCell(
         Vector2Int origin,
         Vector2Int anchor,
@@ -576,11 +473,7 @@ public class GridSystem : MonoBehaviour
 
     // === FOG OF WAR VISION MATH (pure/static, shared by server visibility + client overlay) ===
 
-    /// <summary>
-    /// Grid line-of-sight over wallLayout using a supercover line walk. Endpoints never block.
-    /// When the ideal line crosses exactly through a cell corner, sight is blocked only if BOTH
-    /// corner-adjacent cells are walls (permissive diagonals).
-    /// </summary>
+    // Supercover walk. Endpoints never block, and a corner crossing is blocked only when both side cells are walls.
     public static bool HasGridLineOfSight(Vector2Int viewer, Vector2Int target)
     {
         int x = viewer.x;
@@ -599,8 +492,6 @@ public class GridSystem : MonoBehaviour
 
             if (horizontalDecision == verticalDecision)
             {
-                // The ideal line crosses a corner. It is blocked only when both side cells
-                // are walls; one open side permits diagonal sight around the corner.
                 Vector2Int horizontalSide = new(x + stepX, y);
                 Vector2Int verticalSide = new(x, y + stepY);
                 if (
@@ -643,11 +534,7 @@ public class GridSystem : MonoBehaviour
         return cell != viewer && cell != target && GameLoop.wallLayout.Contains(cell);
     }
 
-    /// <summary>
-    /// Union of every viewer's visible cell set: Manhattan diamond of the viewer's range,
-    /// intersected with grid LoS and optional transient whole-cell blockers, clamped to the
-    /// board. Transient endpoint cells do not block, and edge/corner grazes remain clear.
-    /// </summary>
+    // Union of each viewer's Manhattan range within grid LoS, minus transient blockers; endpoint cells and edge grazes stay clear.
     public static HashSet<Vector2Int> ComputeVisibleCells(
         IEnumerable<(Vector2Int cell, int range)> viewers,
         ISet<Vector2Int> transientBlockingCells = null

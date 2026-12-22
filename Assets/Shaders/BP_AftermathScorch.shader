@@ -1,22 +1,5 @@
-// Battle Plan — burn taken out of the ground under an impact.
-//
-// This multiplies the board rather than laying a dark film over it, and that is what makes it a
-// burn instead of a shadow. An alpha-blended near-black char is dominated by the (1 - alpha) term,
-// which carries the floor's own blue-grey through unchanged, so however warm the char colour is
-// the result measures as a neutral dimming. A per-channel multiplier crushes blue about twice as
-// hard as red whatever the surface underneath happens to be, so the mark lands as scorch colour.
-// Depth is Beer-Lambert — the multiplier is raised to the local density — so a thin edge and a
-// deep core share one hue instead of the shallow parts washing back to grey.
-//
-// The outline is a union of offset lobes through a warped domain, cut against its own screen-space
-// gradient so the floor either burned here or it did not: the boundary is a two-pixel step at any
-// distance rather than a ramp, which is the difference between material and a stain. Bays and grit
-// are taken on the outline's own direction, so the burn wanders well off a circle without any point
-// on its edge losing that step — raggedness is measured along each ray's own normal. Soot flecks
-// straddle the lip and a sparse fringe of thrown material lies outside it, so nothing about the
-// boundary is smooth or closed. Ash creeps across the char as it cools, which keeps the tail
-// changing frame to frame instead of holding one silhouette. Textureless; _Seed decorrelates hits
-// on one board.
+// Battle Plan — burn multiplied into the ground under an impact. A per-channel multiply, not an alpha blend, so it lands as scorch colour; depth is Beer-Lambert (multiplier raised to density).
+// _Seed decorrelates hits on one board.
 Shader "BattlePlan/AftermathScorch"
 {
     Properties
@@ -220,10 +203,7 @@ Shader "BattlePlan/AftermathScorch"
                 float angle = atan2(raw.y, raw.x);
                 float radial = length(raw);
 
-                // Bays and grit cut on the outline's own direction rather than on position, so the
-                // boundary wanders two ways off a circle while every point on it still crosses
-                // along its own normal. Both fade out toward the middle, where the direction is
-                // undefined and the outline is nowhere near anyway.
+                // Cut on the outline's direction rather than position; faded toward the centre, where direction is undefined.
                 float2 heading = radial > 1e-5 ? raw / radial : float2(1.0, 0.0);
                 float shaped =
                     unioned
@@ -232,15 +212,9 @@ Shader "BattlePlan/AftermathScorch"
                         + (ScorchFbm(heading * _GritScale + _Seed * 2.71 + 4.3) - 0.5) * _Grit
                     ) * saturate(radial * 12.0);
 
-                // The burn is still hot, so its mottling crawls. Nothing else in the tail moves
-                // once the smoke has gone, and a mark that holds the same bytes for four frames
-                // running reads as a decal however good its outline is.
                 float2 drift = float2(_Drift, _Drift * 0.63);
                 float mottle = ScorchFbm(p * _NoiseScale + _Seed * 4.3 + drift);
-                // The floor either burned here or it did not. Normalising the cut by the
-                // boundary's own screen gradient holds that step at a couple of pixels whatever
-                // the mark is worth on screen, and it is the whole difference between displaced
-                // material and a stain laid over the tile.
+                // Normalised by the boundary's screen-space gradient to hold a two-pixel edge at any scale.
                 float boundary =
                     saturate((shaped - _EdgeCut) / max(fwidth(shaped) * _EdgePixels, 1e-5));
                 float core = saturate(shaped / max(_CoreDepth, 1e-3));
@@ -249,16 +223,11 @@ Shader "BattlePlan/AftermathScorch"
                     _Opacity * boundary * lerp(_RimAlpha, 1.0, core)
                     * lerp(1.0 - _Mottle, 1.0, mottle);
 
-                // Soot thrown at the lip of the burn. Hard flecks straddling the outline are what
-                // stop a ray crossing it from finding a clean ramp, and because they only win
-                // where the char is still shallow they cost the mark almost no area.
                 float sootField = ScorchFbm(p * _SootScale + _Seed * 6.7 + drift * 0.4);
                 float soot =
                     saturate((sootField - _SootCut) / max(fwidth(sootField) * _EdgePixels, 1e-5))
                     * (1.0 - saturate(abs(shaped - _EdgeCut) / max(_SootBand, 1e-3)));
 
-                // Material thrown clear of the burn. Sparse specks in the ring just outside the
-                // boundary are what stop the mark reading as a stamped decal.
                 float rays = ScorchFbm(float2(angle * _RayFrequency, radial * 11.0) + _Seed * 1.7);
                 float band =
                     smoothstep(-0.30, -0.16, shaped) * (1.0 - smoothstep(-0.06, 0.05, shaped));
@@ -274,7 +243,6 @@ Shader "BattlePlan/AftermathScorch"
 
                 half3 burn = lerp(_EdgeColor.rgb, _MarkColor.rgb, core);
                 burn = lerp(burn, _MarkColor.rgb, soot * 0.7 * (1.0 - core));
-                // Ash advances across the char rather than the whole mark lightening together.
                 float ash =
                     saturate(
                         (ScorchFbm(p * _AshScale + _Seed * 8.9 + drift * 0.7) - (0.82 - _Ash * 0.46))

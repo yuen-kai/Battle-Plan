@@ -3,17 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Paints one round of a <see cref="BattleReport"/> onto a schematic 15x10 board.
-///
-/// Everything inside the board is drawn with <see cref="Painter2D"/> rather than built from child
-/// elements: a round is up to ten routes over 150 cells, and rebuilding that as a element tree on
-/// every step of the round stepper would churn layout for a picture that never accepts input. The
-/// only real children are the roster-slot badges, because Painter2D cannot draw text.
-///
-/// Colours are viewer-relative (<see cref="TeamPalette.ForViewer"/>): both seats read their own
-/// crew as blue, matching the board they just played on.
-/// </summary>
+// Drawn with Painter2D to avoid rebuilding a large element tree on every step; slot badges are children because Painter2D cannot draw text.
 public sealed class BattleReportBoard
 {
     private const float GridLineWidth = 1f;
@@ -45,16 +35,13 @@ public sealed class BattleReportBoard
         board.MarkDirtyRepaint();
     }
 
-    /// <summary>
-    /// Painter2D state persists for the whole callback, so a dashed stroke would leak into every
-    /// later one. An empty pattern is the solid case; a zero-length dash is not.
-    /// </summary>
+    // Painter2D state persists for the whole callback; an empty dash pattern is solid, a zero-length dash is not.
     private static void SetSolid(Painter2D painter)
     {
         painter.dashPattern = ReadOnlySpan<float>.Empty;
     }
 
-    /// <summary>Board geometry for the current element size, letterboxed to a 15:10 aspect.</summary>
+    // Letterboxed to a 15:10 aspect.
     private bool TryGetMetrics(out float cell, out Vector2 origin)
     {
         Rect rect = board.contentRect;
@@ -71,7 +58,7 @@ public sealed class BattleReportBoard
         return true;
     }
 
-    /// <summary>Grid row 0 is the bottom of the board but the top of the element.</summary>
+    // Grid row 0 is the bottom of the board but the top of the element.
     private static Vector2 CellCentre(Vector2Int cell, float size, Vector2 origin)
     {
         return new Vector2(
@@ -192,8 +179,6 @@ public sealed class BattleReportBoard
             PaintAbility(painter, entry, cell, origin, start);
         else if (entry.path != null && entry.path.Count >= 2)
         {
-            // A dodge was not the plan — the dashed stroke is what separates it from a route the
-            // player actually drew during planning.
             PaintRoute(
                 painter,
                 entry.path,
@@ -292,8 +277,6 @@ public sealed class BattleReportBoard
     }
 
     // === roster-slot badges ===
-    // Painter2D has no text, and without a number on each start marker there is no way to tell
-    // which route in the picture belongs to which row in the order list beside it.
 
     private void RebuildBadges()
     {

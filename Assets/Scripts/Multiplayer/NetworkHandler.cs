@@ -86,8 +86,7 @@ public class NetworkHandler : NetworkBehaviour
         response.CreatePlayerObject = false;
         response.Pending = false;
 
-        // A held seat is the one way past the lobby gate: the claimant has to present the identity
-        // the seat was issued to, inside the window, while nobody else is sitting in it.
+        // Rejoin requires the seat's issued identity, inside the window, with the seat unoccupied.
         if (!isServerClient && TryApproveRejoin(reconnectToken, request.ClientNetworkId))
         {
             response.Approved = true;
@@ -121,11 +120,7 @@ public class NetworkHandler : NetworkBehaviour
         response.Reason = approved ? string.Empty : "This match is full or has already started.";
     }
 
-    /// <summary>
-    /// Reattaches a returning player to the seat their identity still owns. The seat is pointed at
-    /// the new client ID here, before NGO synchronises it, because per-object visibility is
-    /// resolved during synchronisation and a client the match cannot place observes nothing.
-    /// </summary>
+    // Repoints the seat before NGO synchronises, since per-object visibility is resolved during synchronisation.
     private static bool TryApproveRejoin(string reconnectToken, ulong clientId)
     {
         GameLoop gameLoop = GameLoop.Instance;
@@ -181,8 +176,7 @@ public class NetworkHandler : NetworkBehaviour
         acceptingConnections = false;
         if (TutorialSession.IsActive)
         {
-            // The tutorial picks its own crew, so it goes straight to the board rather than through
-            // character selection.
+            // The tutorial picks its own crew, so it skips character selection.
             GameLoop.ResetMatchState();
             GameLoop.ConfigureTeam(
                 GameLoop.HostTeamIndex,
@@ -200,10 +194,17 @@ public class NetworkHandler : NetworkBehaviour
             return;
         }
 
+        if (BattleSession.IsActive)
+        {
+            BattleSession.ConfigureTeams(NetworkManager.ServerClientId);
+            sceneLoadRequested = true;
+            NetworkManager.SceneManager.LoadScene("Game", LoadSceneMode.Single);
+            return;
+        }
+
         if (SandboxSession.IsActive)
         {
-            // The sandbox composes both crews itself, so it goes straight to the board rather than
-            // through character selection — same as the tutorial above.
+            // The sandbox composes both crews itself, so it skips character selection.
             GameLoop.ResetMatchState();
             GameLoop.ConfigureTeam(
                 GameLoop.HostTeamIndex,
@@ -214,6 +215,25 @@ public class NetworkHandler : NetworkBehaviour
                 GameLoop.OpponentTeamIndex,
                 GameLoop.BotParticipantId,
                 SandboxSession.BuildRoster(GameLoop.OpponentTeamIndex)
+            );
+
+            sceneLoadRequested = true;
+            NetworkManager.SceneManager.LoadScene("Game", LoadSceneMode.Single);
+            return;
+        }
+
+        if (ReplayCopySession.IsActive)
+        {
+            GameLoop.ResetMatchState();
+            GameLoop.ConfigureTeam(
+                GameLoop.HostTeamIndex,
+                NetworkManager.ServerClientId,
+                ReplayCopySession.BuildRoster(GameLoop.HostTeamIndex)
+            );
+            GameLoop.ConfigureTeam(
+                GameLoop.OpponentTeamIndex,
+                GameLoop.BotParticipantId,
+                ReplayCopySession.BuildRoster(GameLoop.OpponentTeamIndex)
             );
 
             sceneLoadRequested = true;

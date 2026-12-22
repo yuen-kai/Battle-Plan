@@ -227,13 +227,21 @@ public class Bullet : MonoBehaviour
             if (isAuthoritative && isFirstEnemyHit)
                 ApplyDirectHitDamage(hitObject);
 
+            if (isAuthoritative)
+                GameLoop.Instance?.RecordReplayFx(
+                    ReplayFxCue.BulletBlast,
+                    null,
+                    impactPosition,
+                    impactPosition,
+                    aoeRadius
+                );
             Blast.Explode(
                 impactPosition,
                 aoeRadius,
                 enemyTeam,
                 ShieldRush.GetEnemyShieldMask(GetShooterTeamIndex(enemyTeam)),
                 damage,
-                () => PlayImpactExplosion(impactPosition),
+                () => PlayImpactExplosion(impactPosition, aoeRadius),
                 authoritative: isAuthoritative,
                 alreadyHit: hitTargets
             );
@@ -254,7 +262,7 @@ public class Bullet : MonoBehaviour
         Destroy(gameObject);
     }
 
-    private void PlayImpactExplosion(Vector3 impactPosition)
+    public static void PlayImpactExplosion(Vector3 impactPosition, float aoeRadius)
     {
         if (aoeRadius <= 0f)
             return;
@@ -279,11 +287,7 @@ public class Bullet : MonoBehaviour
         hitObject.GetComponent<Health>()?.TakeDamage(finalDamage, crit);
     }
 
-    /// <summary>
-    /// Whether this hit earned the shooter's multiplier. A rear hit from a weapon whose multiplier
-    /// is one deals exactly the damage a frontal one would, so it is an ordinary hit and must not
-    /// announce itself as anything else.
-    /// </summary>
+    // A rear hit with a multiplier of one is an ordinary hit.
     private bool IsCrit(GameObject hitObject)
     {
         return backstabMultiplier > 1f && CheckBackstab(hitObject);

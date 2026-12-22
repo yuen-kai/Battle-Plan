@@ -12,7 +12,6 @@ public class CharacterSelectionUIController : NetworkBehaviour
 {
     private const int UnitsPerPlayer = RosterRules.UnitsPerPlayer;
     private const float RosterWheelStep = 60f;
-    private static readonly int[] BotRoster = GameLoop.DefaultBotRoster;
 
     [SerializeField]
     private UnitDatabase allUnits;
@@ -54,12 +53,10 @@ public class CharacterSelectionUIController : NetworkBehaviour
     private bool disconnectRecoveryStarted;
     private VisualElement deployCurtain;
     private Coroutine deployCurtainCoroutine;
+    private VisualElement modelStage;
+    private bool stageFramed;
 
-    /// <summary>
-    /// How long the curtain takes to cover this screen, and how long the server holds off the load
-    /// after asking for it. The hold is the longer of the two so a client a little way down the
-    /// wire still finishes fading before the scene is pulled out from under it.
-    /// </summary>
+    // The hold outlasts the curtain so a lagging client finishes fading before the scene unloads.
     private const float DeployCurtainSeconds = 0.18f;
     private const float DeployCurtainHoldSeconds = 0.34f;
     private string localStatusOverride;
@@ -131,7 +128,17 @@ public class CharacterSelectionUIController : NetworkBehaviour
         )
         {
             BeginDisconnectRecovery("The other player disconnected.");
+            return;
         }
+        SubmitSavedCrew();
+    }
+
+    private void SubmitSavedCrew()
+    {
+        int[] crew = PlayerProfile.GetCrew(allUnits?.units);
+        Array.Copy(crew, selectedUnits, selectedUnits.Length);
+        UpdateSelectionState();
+        root?.schedule.Execute(ConfirmSelection);
     }
 
     public override void OnNetworkDespawn()
@@ -157,8 +164,8 @@ public class CharacterSelectionUIController : NetworkBehaviour
         mapPreview = RequireElement<VisualElement>("map-preview");
         mapCaption = RequireElement<Label>("map-caption");
         deployCurtain = RequireElement<VisualElement>("deploy-curtain");
-        // A screen that came back — a rejected crew, a dropped seat — must not still be behind the
-        // curtain the last attempt raised.
+        modelStage = root.Q<VisualElement>(className: "roster-model-stage");
+        // A returning screen must not still be behind the previous attempt's curtain.
         if (deployCurtain != null)
             deployCurtain.style.opacity = 0f;
     }
@@ -191,6 +198,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
             );
         }
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
+        modelStage?.RegisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         uiCallbacksRegistered = true;
     }
 
@@ -209,6 +217,8 @@ public class CharacterSelectionUIController : NetworkBehaviour
             );
         }
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
+        modelStage?.UnregisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
+        ReleaseStageFrame();
         uiCallbacksRegistered = false;
     }
 
@@ -448,9 +458,6 @@ public class CharacterSelectionUIController : NetworkBehaviour
         }
 
         button.name = $"selected-slot-{index}";
-        Label indexLabel = button.Q<Label>("selected-slot-index");
-        if (indexLabel != null)
-            indexLabel.text = (index + 1).ToString();
 
         return new SelectedSlotView(
             viewRoot,
@@ -466,22 +473,22 @@ public class CharacterSelectionUIController : NetworkBehaviour
         Button button = new() { name = "selected-slot-button" };
         button.AddToClassList("selected-slot");
 
-        Label index = new("1") { name = "selected-slot-index" };
-        index.AddToClassList("selected-slot__index");
         VisualElement portrait = new() { name = "selected-slot-portrait" };
         portrait.AddToClassList("selected-slot__portrait");
         VisualElement copy = new();
         copy.AddToClassList("selected-slot__copy");
-        Label unitName = new("Open slot") { name = "selected-slot-name" };
+        Label unitName = new("+") { name = "selected-slot-name" };
         unitName.AddToClassList("selected-slot__name");
-        Label detail = new("Choose a unit") { name = "selected-slot-detail" };
+        Label detail = new() { name = "selected-slot-detail" };
         detail.AddToClassList("selected-slot__detail");
 
         copy.Add(unitName);
         copy.Add(detail);
-        button.Add(index);
         button.Add(portrait);
         button.Add(copy);
+        Label remove = new("×") { name = "selected-slot-remove", pickingMode = PickingMode.Ignore };
+        remove.AddToClassList("selected-slot__remove");
+        button.Add(remove);
         return button;
     }
 
@@ -699,8 +706,9 @@ public class CharacterSelectionUIController : NetworkBehaviour
         ulong opponentId;
         if (options.IsBotMatch)
         {
+            int[] botRoster = RosterRules.BuildRandomRoster(allUnits?.units, new System.Random());
             RosterValidationResult botValidation = RosterRules.Validate(
-                BotRoster,
+                botRoster,
                 allUnits?.units
             );
             if (!botValidation.IsValid)
@@ -711,7 +719,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
                 return;
             }
             opponentId = GameLoop.BotParticipantId;
-            opponentRoster = BotRoster;
+            opponentRoster = botRoster;
         }
         else
         {
@@ -729,24 +737,16 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
         sceneLoadRequested = true;
         GameLoop.ResetMatchState();
-        // A finished escort series stays on the statics so the scene load between its legs can
-        // carry the score across. This is the other kind of scene load — a new match — so the
-        // series is closed here and the next one opens on leg 1 with a fresh coin.
+        // A finished escort series stays on the statics to carry the score across legs; a new match must close it.
         EscortSeries.End();
         GameLoop.ConfigureTeam(GameLoop.HostTeamIndex, hostId, hostRoster);
         GameLoop.ConfigureTeam(GameLoop.OpponentTeamIndex, opponentId, opponentRoster);
 
-        // Both screens are taken down before the scene is, rather than the load cutting straight
-        // from a bright crew screen to the match's near-black deploy card.
         ShowDeployCurtainClientRpc();
         StartCoroutine(LoadGameBehindCurtain());
     }
 
-    /// <summary>
-    /// Waits for the curtain to have covered every seat, then hands over. Aborts if the match fell
-    /// apart while it was waiting — a seat dropping during the hold puts this screen into its own
-    /// recovery, and loading the board on top of that would strand it there.
-    /// </summary>
+    // Aborts if a seat dropped during the hold; loading on top of that recovery would strand this screen.
     private IEnumerator LoadGameBehindCurtain()
     {
         yield return new WaitForSecondsRealtime(DeployCurtainHoldSeconds);
@@ -769,10 +769,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         deployCurtainCoroutine = StartCoroutine(RaiseDeployCurtain());
     }
 
-    /// <summary>
-    /// Real seconds, and read rather than accumulated: the server is holding the load open against
-    /// a wall clock, so this has to finish on the same one.
-    /// </summary>
+    // Reads real time rather than accumulating: the server holds the load against a wall clock.
     private IEnumerator RaiseDeployCurtain()
     {
         float startedAt = Time.realtimeSinceStartup;
@@ -888,18 +885,11 @@ public class CharacterSelectionUIController : NetworkBehaviour
         UpdateMapPanel(options.Map, options.gameMode);
     }
 
-    /// <summary>
-    /// Draws the board the lobby actually chose, set up the way the chosen mode will set it up.
-    /// The UXML carries a baked thumbnail so the screen is never blank while this runs, but
-    /// leaving it in place would show Concourse's cover on every map.
-    ///
-    /// The mode is part of the cache key because it changes the picture: Escort deploys one crew
-    /// forward of its back rank, and only King of the Hill paints the pad.
-    /// </summary>
+    // The mode is part of the cache key: Escort deploys one crew forward and only King of the Hill paints the pad.
     private void UpdateMapPanel(MapDefinition map, GameMode gameMode)
     {
         if (mapCaption != null)
-            mapCaption.text = $"{map.DisplayName} · {GridSystem.ColumnCount} × {GridSystem.RowCount}";
+            mapCaption.text = $"{map.DisplayName} · {map.ColumnCount} × {map.RowCount}";
 
         if (mapPreview == null || (map == shownMap && gameMode == shownGameMode))
             return;
@@ -940,7 +930,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         if (!localSelectionSubmitted)
         {
             int selectedCount = selectedUnits.Count(index => index >= 0);
-            SetStatus($"{selectedCount} / {UnitsPerPlayer} selected", false);
+            SetStatus($"{selectedCount} / {UnitsPerPlayer}", false);
             return;
         }
 
@@ -972,14 +962,72 @@ public class CharacterSelectionUIController : NetworkBehaviour
             element.style.backgroundImage = StyleKeyword.None;
     }
 
-    private void OnGeometryChanged(GeometryChangedEvent evt)
+    private void OnGeometryChanged(GeometryChangedEvent evt) =>
+        MobileDisplay.ApplyMenuBreakpoints(root, evt.newRect.width, evt.newRect.height);
+
+    private void OnStageGeometryChanged(GeometryChangedEvent evt) => FrameStage();
+
+    private void FrameStage()
     {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1500f);
-        root.EnableInClassList("narrow", width < 1000f);
-        root.EnableInClassList("phone", width < 680f);
-        root.EnableInClassList("short", height < 800f);
+        if (modelStage == null || root?.panel == null)
+            return;
+
+        Rect panel = root.worldBound;
+        Rect area = modelStage.worldBound;
+        if (
+            !root.ClassListContains(MobileDisplay.HandheldClass)
+            || area.width <= 1f
+            || area.height <= 1f
+            || panel.width <= 0f
+            || panel.height <= 0f
+            || !TryGetStagedBounds(out Bounds subject)
+        )
+        {
+            ReleaseStageFrame();
+            return;
+        }
+
+        CharacterCarousel.FrameCamera(
+            Camera.main,
+            subject,
+            new Rect(
+                (area.xMin - panel.xMin) / panel.width,
+                1f - (area.yMax - panel.yMin) / panel.height,
+                area.width / panel.width,
+                area.height / panel.height
+            )
+        );
+        stageFramed = true;
+    }
+
+    private void ReleaseStageFrame()
+    {
+        if (!stageFramed)
+            return;
+        stageFramed = false;
+        Camera cam = Camera.main;
+        if (cam != null)
+            cam.ResetProjectionMatrix();
+    }
+
+    private bool TryGetStagedBounds(out Bounds bounds)
+    {
+        bounds = default;
+        bool found = false;
+        foreach (GameObject sceneRoot in gameObject.scene.GetRootGameObjects())
+        {
+            foreach (Renderer renderer in sceneRoot.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!renderer.enabled)
+                    continue;
+                if (found)
+                    bounds.Encapsulate(renderer.bounds);
+                else
+                    bounds = renderer.bounds;
+                found = true;
+            }
+        }
+        return found;
     }
 
     private sealed class UnitOptionView : IDisposable
@@ -1027,7 +1075,6 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
             if (optionStatus != null)
             {
-                // Stack count only: one copy is already announced by the tile inverting.
                 optionStatus.text = !eligible ? "Unavailable" : $"\u00d7{pickedCount}";
                 optionStatus.EnableInClassList("hidden", eligible && pickedCount < 2);
             }
@@ -1060,6 +1107,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         private readonly VisualElement portrait;
         private readonly Label unitName;
         private readonly Label detail;
+        private readonly Label remove;
 
         public SelectedSlotView(
             VisualElement root,
@@ -1074,6 +1122,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
             this.portrait = portrait;
             this.unitName = unitName;
             this.detail = detail;
+            remove = button.Q<Label>("selected-slot-remove");
         }
 
         public void Configure(UnitData data, bool filled, bool canEdit, bool isPresidentSlot)
@@ -1081,6 +1130,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
             Button.EnableInClassList("selected-slot--filled", filled);
             Button.EnableInClassList("selected-slot--president", isPresidentSlot);
             Button.SetEnabled(filled && canEdit);
+            remove?.EnableInClassList("hidden", !filled || !canEdit);
             Button.tooltip = isPresidentSlot
                 ? "The president takes this slot in the legs your crew escorts"
                 : (
@@ -1089,13 +1139,13 @@ public class CharacterSelectionUIController : NetworkBehaviour
                         : "Open crew slot"
                 );
             if (unitName != null)
-                unitName.text = filled && data != null ? data.unitName : "Open slot";
+                unitName.text = filled && data != null ? data.unitName : "+";
             if (detail != null)
             {
-                detail.text = isPresidentSlot ? "President stands in here"
+                detail.text = isPresidentSlot ? "President on escort"
                     : filled && data != null && !string.IsNullOrWhiteSpace(data.abilityName)
                         ? data.abilityName
-                    : "Choose a unit";
+                    : string.Empty;
             }
             SetBackgroundImage(portrait, filled && data != null ? data.unitSprite : null);
         }

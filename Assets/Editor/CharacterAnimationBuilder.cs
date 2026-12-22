@@ -5,42 +5,11 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 
-/// <summary>
-/// Writes the clips and the controller for the eight characters <see cref="CharacterBuilder"/>
-/// rigs, the same way that builder writes their meshes: keyframes computed in source rather than
-/// curves dragged in a window nobody can diff.
-///
-/// <para>
-/// One shared set of motions drives the whole roster, tuned per unit rather than redrawn per unit.
-/// <see cref="Tuning"/> is the whole of the per-character difference — how fast a unit moves, how
-/// far its limbs travel, how much it rides up and down, and whether both its hands are busy — and
-/// it is what makes Blitz read as twitchy and Sentinel as heavy off the same curves. That is the
-/// house answer to <c>PRODUCT.md</c>'s note that the poses and animation are meant to carry the
-/// personality: the motions are the roster's, the weight is the unit's.
-/// </para>
-///
-/// <para>
-/// Three things here are contracts rather than art:
-/// </para>
-/// <list type="bullet">
-/// <item>State names are the logical names <c>AnimationHandler</c> asks for — <c>Idle</c>,
-/// <c>Moving</c>, <c>Aiming</c>, <c>Shoot</c>, <c>Dodge</c>, <c>DiveRecovery</c> — plus the unit's
-/// own ability. Rename one and the handler silently stops finding it.</item>
-/// <item>Curves bind against <see cref="CharacterSkeleton.Path"/>, relative to the Animator that
-/// <c>CharacterBuilder</c> puts on the model root. Re-jointing the rig invalidates every clip.</item>
-/// <item>Nothing here keys a bone's scale or the model root itself. <c>HitBody</c> shoves body
-/// parts and <c>Helper.heightOffset</c> owns the root's height; a clip fighting either would win
-/// and the unit would sink into the board.</item>
-/// </list>
-/// </summary>
+// Contracts: state names must match AnimationHandler; curves bind to CharacterSkeleton.Path; never key bone scale or the model root (HitBody and Helper.heightOffset own those).
 public static class CharacterAnimationBuilder
 {
     private const string ClipFolder = "Assets/Animation/Characters/";
 
-    /// <summary>
-    /// The states <c>AnimationHandler</c> maps its logical names onto. Held as constants because
-    /// both this builder and the handler spell them, and a typo in either is a silent no-op.
-    /// </summary>
     private const string Idle = "Idle";
 
     private const string Moving = "Moving";
@@ -53,18 +22,6 @@ public static class CharacterAnimationBuilder
 
     private static string ClipPath(string unit, string state) => $"{ClipFolder}{unit}_{state}.anim";
 
-    /// <summary>
-    /// How one character carries the shared motions.
-    ///
-    /// <para>
-    /// <c>Tempo</c> scales every cycle's length, so below one is a slower unit. <c>Swing</c> scales
-    /// limb travel and <c>Bounce</c> scales vertical travel — a heavy unit swings less and rides
-    /// lower, not merely slower, which is the difference between a big character and a tired one.
-    /// <c>TwoHanded</c> says both hands are on the weapon: the arms then travel together and
-    /// barely, because the rig binds a two-handed weapon to one hand and an arm moving
-    /// independently would pull it out of the other.
-    /// </para>
-    /// </summary>
     private readonly struct Tuning
     {
         public readonly string Unit;
@@ -74,25 +31,10 @@ public static class CharacterAnimationBuilder
         public readonly bool TwoHanded;
         public readonly string Ability;
 
-        /// <summary>
-        /// How hard the unit's own weapon hits back, against the roster's one-for-a-rifle. A rotary
-        /// gun is the case this exists for: it fires continuously rather than in rounds, so what it
-        /// does to the body holding it is a rattle, not a kick.
-        /// </summary>
         public readonly float Recoil;
 
-        /// <summary>
-        /// Turns a second of <see cref="CharacterBone.Rotor"/> while the unit is firing, or zero for
-        /// a weapon with nothing on it that turns. Salvo's six barrels are the only rotor on the
-        /// roster.
-        /// </summary>
         public readonly float Spin;
 
-        /// <summary>
-        /// Which hand the visible weapon is bound to. Right for everyone but Farsight, whose bow —
-        /// limbs, string and arrow together — hangs off the bow hand so the assembly can never come
-        /// apart at the nock.
-        /// </summary>
         public readonly bool LeftHanded;
 
         public bool HasRotor => Spin > 0f;
@@ -123,31 +65,15 @@ public static class CharacterAnimationBuilder
         }
     }
 
-    /// <summary>
-    /// Tuned against the bodies in <c>CharacterBuilder.Roster</c> and against what each unit does,
-    /// which are not always the same answer: Salvo is nearly as heavy as Sentinel and moves at a
-    /// different weight because it is a gunner rather than a wall.
-    ///
-    /// <para>
-    /// The ability column names the clip a unit's own ability plays and is the one state that is not
-    /// shared. Outrider has no entry because Outrider has no ability — it is the plain scout, and a
-    /// clip for a button it does not have would be dead data.
-    /// </para>
-    /// </summary>
     private static readonly Tuning[] Roster =
     {
         new("Blitz", 1.32f, 1.18f, 1.24f, true, "ShatterLeap", recoil: 1.15f),
 
-        // The launcher is the heaviest thing anyone fires and the only one drawn to look like it
-        // shoves the unit rather than merely jolting it.
         new("Breach", 0.84f, 0.82f, 0.78f, true, "BunkerBuster", recoil: 1.35f),
         new("Farsight", 1.12f, 1.06f, 1.02f, true, "TripleVolley", recoil: 0.55f, leftHanded: true),
         new("Outrider", 1.22f, 1.12f, 1.14f, true),
         new("President", 0.92f, 0.76f, 0.70f, false, "PresidentialRecall"),
 
-        // A rotary gun does not recoil, it vibrates: the shove is spread continuously over the
-        // burst instead of arriving in one shot, so the kick comes almost all the way out and the
-        // spin is what says the weapon is firing at all.
         new("Salvo", 0.88f, 0.88f, 0.84f, true, "SuppressingFire", recoil: 0.16f, spin: 5.2f),
         new("Sentinel", 0.80f, 0.74f, 0.72f, false, "ShieldStance"),
         new("Voltaic", 1.06f, 1.00f, 0.96f, false, "ArcSurge", recoil: 0.7f),
@@ -162,7 +88,6 @@ public static class CharacterAnimationBuilder
     [MenuItem("Battle Plan/Art/Build Selected Character Animations", false, 17)]
     private static void BuildSelected() => BuildForUnit(Selection.activeObject.name);
 
-    /// <summary>Rebuilds one unit's clips and controller by prefab name.</summary>
     public static bool BuildForUnit(string name)
     {
         Tuning tuning = Find(name);
@@ -217,8 +142,6 @@ public static class CharacterAnimationBuilder
 
         if (t.Ability != null)
         {
-            // ShieldStance is the one ability that is a posture rather than an action: it is held
-            // for as long as the stance is up, so it loops where the rest play out and stop.
             bool held = t.Ability == "ShieldStance";
             states.Add((t.Ability, Write(t, t.Ability, BuildAbility(t), held, rest)));
         }
@@ -228,14 +151,9 @@ public static class CharacterAnimationBuilder
         return states.Count;
     }
 
-    // ================================================================= putting the gun on the shot
+    // ================================================================= aiming
 
-    /// <summary>
-    /// The constant part of the firing pose, held in one place because two things have to agree on
-    /// it exactly: the clips that lay it down, and <see cref="Sight"/>, which solves the rest of the
-    /// pose on top of it. Solve against a different stance from the one that ships and the gun comes
-    /// out aimed at nothing.
-    /// </summary>
+    // Shared by the firing clips and Sight's solver; both must solve against the same stance.
     private readonly struct Stance
     {
         public readonly float TorsoPitch;
@@ -243,29 +161,6 @@ public static class CharacterAnimationBuilder
         public readonly float ForearmPitch;
         public readonly float HeadPitch;
 
-        /// <summary>
-        /// How far the weapon arm swings down, which is the only part of this that is about the shot
-        /// rather than about the pose.
-        ///
-        /// <para>
-        /// A round leaves from the unit's own origin, which is the centre of the body at about belt
-        /// height, and a gun held at the shoulder sits nearly three tenths of the body's height
-        /// above that. On a two-handed unit both shoulders travel by the same amount, because the
-        /// weapon is bound to one hand and the other is holding it; on a one-handed unit only the
-        /// weapon arm moves, since dropping the free arm with it reads as sleepwalking rather than
-        /// as aiming. Either way the wrist takes the bore back to horizontal afterwards.
-        /// </para>
-        ///
-        /// <para>
-        /// It does not close the gap, and cannot. Measured against the shipped rigs this brings the
-        /// weapon from about 0.66 of the body's height down to about 0.60, against a round that
-        /// leaves at 0.36; fifty-two degrees would buy another three hundredths and bend President's
-        /// wrist to forty-seven. An arm cannot reach belt height and still be aiming. Closing the
-        /// rest would mean lowering the whole body, which puts its feet through its own base plate,
-        /// or moving where the round spawns, which is <c>Shooting</c>'s business and not this file's.
-        /// So the sideways offset and the aim are solved exactly and the height is only improved.
-        /// </para>
-        /// </summary>
         public readonly float ShoulderDrop;
 
         public Stance(float torsoPitch, float shoulderPitch, float forearmPitch, float headPitch, float shoulderDrop)
@@ -287,25 +182,7 @@ public static class CharacterAnimationBuilder
             shoulderDrop: 32.0f
         );
 
-    /// <summary>
-    /// What it takes to put a unit's gun on its own line of fire.
-    ///
-    /// <para>
-    /// <c>Shooting</c> spawns a round at <c>transform.position</c> — the unit's root, dead centre of
-    /// the body — and sends it straight down the unit's forward axis. The weapons are not drawn
-    /// there: the rig hangs them off a hand, out to one side and canted across the body, so the bore
-    /// misses the line the bullet actually travels by up to fourteen hundredths of the body's height
-    /// sideways and by twelve to thirty-three degrees of yaw. From the board camera, which is nearly
-    /// overhead, that reads as a unit firing out of its chest while its gun points somewhere else.
-    /// </para>
-    ///
-    /// <para>
-    /// The fix is two rotations and no new geometry. The chest turns until the bore crosses the
-    /// centre line, and the wrist turns until the bore runs straight down it — which also takes out
-    /// the weapon's built-in pitch, since a round flies level. Both are solved against the shipped
-    /// prefab rather than derived, so a re-posed weapon re-aims itself.
-    /// </para>
-    /// </summary>
+    // Solves chest yaw and wrist rotation so the weapon bore lies on Shooting's line of fire (root position, forward axis).
     private readonly struct Sighted
     {
         public readonly float TorsoYaw;
@@ -330,9 +207,7 @@ public static class CharacterAnimationBuilder
             Transform hand = body.Find(CharacterSkeleton.Path(t.WeaponHand));
             Transform weapon = body.Find(CharacterSkeleton.Path(CharacterBone.Weapon));
 
-            // A stand-in for the weapon, rigidly on the hand that holds it, sitting on the bore and
-            // pointing down it. Read off the weapon pivot, which is on the bore for every unit, but
-            // parented to the hand the geometry actually follows — those differ on Farsight.
+            // Read off the weapon pivot but parented to the hand the geometry follows; the two differ on Farsight.
             Transform bore = new GameObject("Bore").transform;
             bore.SetParent(hand, false);
             bore.position = weapon.position;
@@ -347,17 +222,13 @@ public static class CharacterAnimationBuilder
                 Pose(body, arm[1], new Vector3(stance.ForearmPitch, 0f, 0f));
             }
 
-            // Turning the chest sweeps the bore across the centre line once and only once over any
-            // sane range, so it is bisected rather than stepped toward: no gain to tune, and it
-            // lands on the crossing to a ten-thousandth of the body's height.
+            // Bore offset is monotonic in chest yaw over this range, so it is bisected.
             float Offset(float yaw)
             {
                 torso.localRotation = Quaternion.Euler(stance.TorsoPitch, yaw, 0f);
                 hand.localRotation = Quaternion.identity;
 
-                // Exact rather than iterated: one rotation takes the bore from where it points to
-                // straight down the shot. Solving this per axis instead fights itself through
-                // gimbal and walks the wrist into its own limits.
+                // One FromToRotation; solving per axis hits gimbal lock and drives the wrist into its limits.
                 Quaternion onto = Quaternion.FromToRotation(
                     body.InverseTransformDirection(bore.forward).normalized,
                     Vector3.forward
@@ -387,13 +258,8 @@ public static class CharacterAnimationBuilder
         }
     }
 
-    /// <summary>How far the chest may be turned to find the centre line, either way.</summary>
     private const float SweepLimit = 58f;
 
-    /// <summary>
-    /// How far one shoulder drops. Both of them on a two-handed unit, so the weapon stays in both
-    /// hands; the weapon arm alone otherwise.
-    /// </summary>
     private static float Drop(Tuning t, bool left) =>
         t.TwoHanded || left == t.LeftHanded ? Aim(t).ShoulderDrop : 0f;
 
@@ -402,12 +268,6 @@ public static class CharacterAnimationBuilder
 
     // ================================================================= the shared motions
 
-    /// <summary>
-    /// Standing. The whole clip is one breath: the hips rise, the chest opens a degree behind them
-    /// and the head drifts off-centre and back, all on different phases so nothing in the body
-    /// arrives anywhere at the same time as anything else. That phase offset is the entire
-    /// difference between a character breathing and a model scaling.
-    /// </summary>
     private static Take BuildIdle(Tuning t)
     {
         Take take = new(3.2f / t.Tempo);
@@ -417,8 +277,6 @@ public static class CharacterAnimationBuilder
         take.Cycle(CharacterBone.Head, Axis.Y, 3.2f * t.Swing, phase: 0.42f);
         take.Cycle(CharacterBone.Head, Axis.X, -1.1f * t.Swing, phase: 0.10f);
 
-        // Arms hang and sway a little behind the chest they hang off. Both of them together on a
-        // two-handed unit, because a weapon is bound to one hand and the other is holding it.
         float arms = (t.TwoHanded ? 1.1f : 2.4f) * t.Swing;
         take.Cycle(CharacterBone.ShoulderL, Axis.X, -arms, phase: 0.26f);
         take.Cycle(CharacterBone.ShoulderR, Axis.X, -arms, phase: t.TwoHanded ? 0.26f : 0.34f);
@@ -426,12 +284,6 @@ public static class CharacterAnimationBuilder
         return take;
     }
 
-    /// <summary>
-    /// Walking, as two strides so the clip loops on the same foot it started on. Legs swing from
-    /// the hip with no knee to break at, which is what the boots are for: a foot that levels off at
-    /// the front of the swing and rolls under at the back reads as a step even when the shin above
-    /// it is one rigid piece.
-    /// </summary>
     private static Take BuildMoving(Tuning t)
     {
         Take take = new(0.92f / t.Tempo);
@@ -445,7 +297,6 @@ public static class CharacterAnimationBuilder
             take.Cycle(leg[1], Axis.X, 13f * t.Swing, phase + 0.22f);
         }
 
-        // Two rises to the stride, hips highest as each leg passes underneath.
         take.Ride(CharacterBone.Hips, 0.016f * t.Bounce, cycles: 2f, phase: 0.25f);
         take.Sway(CharacterBone.Hips, Axis.X, 0.010f * t.Swing, cycles: 1f);
 
@@ -453,7 +304,6 @@ public static class CharacterAnimationBuilder
         take.Cycle(CharacterBone.Torso, Axis.Y, 4.0f * t.Swing, phase: 0.5f);
         take.Cycle(CharacterBone.Head, Axis.Y, -2.6f * t.Swing, phase: 0.5f);
 
-        // Arms counter the legs on a free-handed unit and merely jostle on a two-handed one.
         if (t.TwoHanded)
         {
             take.Lean(CharacterBone.ShoulderL, Axis.X, -9f * t.Swing);
@@ -472,35 +322,19 @@ public static class CharacterAnimationBuilder
         return take;
     }
 
-    /// <summary>
-    /// Holding a target. Almost nothing moves, which is the point — this plays while a unit is
-    /// lined up and about to fire, so what it has to say is "settled" against Idle's "waiting".
-    /// The weapon comes up, the chest turns a few degrees into the sight line, the chin drops, and
-    /// the only travel left is the slow sway of holding something heavy at arm's length.
-    /// </summary>
     private static Take BuildAiming(Tuning t, Stance stance, Sighted sighted)
     {
         Take take = new(2.6f / t.Tempo);
 
         Present(take, t, stance, sighted);
 
-        // The sway. Kept off the chest and the wrist, which the aim owns: the bore is exact at the
-        // middle of the breath and drifts under two degrees either side of it, which reads as a unit
-        // holding a weapon rather than as one clamped to a tripod.
+        // Sway stays off the chest and wrist, which the aim owns.
         take.Ride(CharacterBone.Hips, 0.004f * t.Bounce, cycles: 1f);
         take.Cycle(CharacterBone.Head, Axis.Y, 1.2f * t.Swing, phase: 0.55f);
 
-        // Nothing turns the rotor here. Aiming is where a unit waits between shots — it is what
-        // Shoot hands back to once its round is away — so a rotor idling through it is a rotor that
-        // never stops once the unit has fired once, which is not what a gun does.
         return take;
     }
 
-    /// <summary>
-    /// The pose a unit fires from: the stance, and on top of it the chest turn and wrist turn that
-    /// put the bore on the line the round actually travels. Laid down by both firing clips, so a
-    /// shot does not knock the gun off the shot on its way out.
-    /// </summary>
     private static void Present(Take take, Tuning t, Stance stance, Sighted sighted)
     {
         take.Lean(CharacterBone.Torso, Axis.X, stance.TorsoPitch);
@@ -515,9 +349,6 @@ public static class CharacterAnimationBuilder
 
         take.Lean(CharacterBone.Torso, Axis.Y, sighted.TorsoYaw);
 
-        // The head keeps most of the chest's turn out of itself, so a unit bladed to its target is
-        // still looking at it. Most and not all: a head held perfectly square over a turned chest
-        // reads as a doll's.
         take.Lean(CharacterBone.Head, Axis.Y, -sighted.TorsoYaw * 0.85f);
 
         take.Lean(t.WeaponHand, Axis.X, sighted.Hand.x);
@@ -525,32 +356,15 @@ public static class CharacterAnimationBuilder
         take.Lean(t.WeaponHand, Axis.Z, sighted.Hand.z);
     }
 
-    /// <summary>
-    /// The given spin rounded to whole turns, which is the only total a rotor may finish on.
-    ///
-    /// <para>
-    /// Nothing else in the roster holds the rotor at an angle, so whatever a firing clip leaves it
-    /// at, the next clip unwinds back to square — and a rotor left a third of a turn out counter-
-    /// spins through that third on the way back. Whole turns make the same angle the rotor started
-    /// at, so coming to rest costs nothing and consecutive shots run on from one another.
-    /// </para>
-    /// </summary>
+    // Whole turns so the next clip does not counter-spin the rotor back to square.
     private static float Turns(float perSecond, float seconds) => Mathf.Max(1f, Mathf.Round(perSecond * seconds)) * 360f;
 
-    /// <summary>
-    /// Firing. A hard kick on the second frame and a long settle after it, because the shot is sold
-    /// by how fast the body leaves its pose and how slowly it comes back — the recoil is four
-    /// hundredths of a second and the recovery is most of a third of one. Overshooting past rest on
-    /// the way back is what keeps it from reading as a rewind.
-    /// </summary>
     private static Take BuildShoot(Tuning t, Stance stance, Sighted sighted)
     {
         Take take = new(0.46f);
         float kick = Mathf.Lerp(1.15f, 0.80f, Mathf.InverseLerp(0.74f, 1.24f, t.Bounce)) * t.Recoil;
 
-        // Fired from the aiming pose rather than from rest. Authored from rest, the first frame of
-        // every shot would snap the gun back off the line it was lined up on and the last would snap
-        // it back, which is a flinch on the one frame the shot is meant to be read.
+        // Layered on the aiming pose so the first frame does not snap the gun off its line.
         Present(take, t, stance, sighted);
 
         take.Punch(CharacterBone.ShoulderR, Axis.X, 17f * kick, hit: 0.05f, over: -4f * t.Recoil, settle: 0.34f);
@@ -567,9 +381,6 @@ public static class CharacterAnimationBuilder
         if (!t.HasRotor)
             return take;
 
-        // What a rotary gun does instead. The barrels come up to speed and the body buzzes: a dozen
-        // beats of a degree and a half across the burst, which is a different thing from a recoil
-        // and has to be, because the shot it is standing in for never stops long enough to kick.
         take.Spin(CharacterBone.Rotor, Axis.Y, (0f, 0f), (take.Length, Turns(t.Spin, take.Length)));
 
         for (int beat = 0; beat <= 12; beat++)
@@ -584,18 +395,7 @@ public static class CharacterAnimationBuilder
         return take;
     }
 
-    /// <summary>
-    /// In the dodge window: low, loose and never still, so a unit that can be shot at looks like it
-    /// knows. The weave is a full cycle of the hips across the cell with the chest turning against
-    /// it, which from the board camera is the one motion that reads as evasion rather than as
-    /// fidgeting.
-    ///
-    /// <para>
-    /// There is no crouch in it, and that is the rig rather than a choice: the legs swing from the
-    /// hip with no knee to fold, so dropping the hips would lift both boots off the board. The duck
-    /// is carried by the spine and the shoulders instead.
-    /// </para>
-    /// </summary>
+    // No crouch: legs have no knee, so lowering the hips would lift the boots off the board.
     private static Take BuildDodge(Tuning t)
     {
         Take take = new(1.15f / t.Tempo);
@@ -608,7 +408,6 @@ public static class CharacterAnimationBuilder
         take.Lean(CharacterBone.Head, Axis.X, -6f * t.Swing);
         take.Cycle(CharacterBone.Head, Axis.Y, 9f * t.Swing, phase: 0.35f);
 
-        // Arms in and up, the way anything expecting to be hit holds them.
         take.Lean(CharacterBone.ShoulderL, Axis.X, -19f * t.Swing);
         take.Lean(CharacterBone.ShoulderR, Axis.X, -19f * t.Swing);
         take.Cycle(CharacterBone.ShoulderL, Axis.X, -7f * t.Swing, phase: 0.5f);
@@ -620,12 +419,6 @@ public static class CharacterAnimationBuilder
         return take;
     }
 
-    /// <summary>
-    /// Getting up off the board after a dive, which is the one clip on the roster that starts from
-    /// a pose the unit is never otherwise in: pitched flat forward with both arms out. It resolves
-    /// most of the way up in the first third and spends the rest arriving, with a small sag past
-    /// standing so the unit lands on its feet rather than snapping to attention.
-    /// </summary>
     private static Take BuildDiveRecovery(Tuning t)
     {
         Take take = new(0.78f / Mathf.Lerp(1f, t.Tempo, 0.5f));
@@ -645,46 +438,24 @@ public static class CharacterAnimationBuilder
 
     // ================================================================= the abilities
 
-    /// <summary>
-    /// The one clip per unit that is nobody else's. Each is drawn from what the ability actually
-    /// does rather than from a generic flourish, because these play at the moment a player has just
-    /// spent a cooldown and is watching for it to land.
-    /// </summary>
     private static Take BuildAbility(Tuning t) =>
         t.Ability switch
         {
-            // Blitz coils and goes. The dip is longer than the launch by a factor of three, which
-            // is the whole read: anticipation is what makes a jump look powered rather than lifted.
             "ShatterLeap" => Leap(t),
 
-            // Breach plants and fires something that fires back. The body rocks further than any
-            // other shot on the roster and takes the longest to come back off it.
             "BunkerBuster" => Brace(t),
 
-            // Farsight looses three. The draw arm holds the bow rigid, so the three beats are cut
-            // into the chest and the shoulders instead of into the arms.
             "TripleVolley" => Volley(t),
 
-            // The President calls someone back: an open sweep of the free arm across the body, the
-            // one gesture on this roster that is addressed to an ally rather than at an enemy.
             "PresidentialRecall" => Beckon(t),
 
-            // Salvo holds the trigger down. A fast rattle over a heavy forward brace, with the
-            // barrels coming up to speed behind it — the rattle is the ability and the brace is why
-            // the unit does not fall over doing it.
             "SuppressingFire" => Rattle(t),
 
-            // Sentinel plants the slab and stays there. Held, not played.
             "ShieldStance" => Plant(t),
 
             _ => Surge(t),
         };
 
-    /// <summary>
-    /// Blitz coils and goes. The dip is a third of the clip and the launch is a sixth of it, which
-    /// is the whole read: what makes a jump look powered rather than lifted is how long the
-    /// character spends deciding to do it.
-    /// </summary>
     private static Take Leap(Tuning t)
     {
         Take take = new(0.92f);
@@ -767,8 +538,6 @@ public static class CharacterAnimationBuilder
         take.Key(CharacterBone.ThighL, Axis.X, position: false, (0f, 0f), (0.18f, 9f), (1.00f, 9f), (1.20f, 0f));
         take.Key(CharacterBone.ThighR, Axis.X, position: false, (0f, 0f), (0.18f, -11f), (1.00f, -11f), (1.20f, 0f));
 
-        // The rattle itself: eight beats between the brace and the release, on the weapon shoulder
-        // and on the hips, which is enough to read as automatic fire and few enough to still count.
         List<(float, float)> shoulder = new() { (0f, 0f), (0.18f, -8f) };
         List<(float, float)> hips = new() { (0f, 0f), (0.18f, 0f) };
         for (int beat = 0; beat < 8; beat++)
@@ -783,10 +552,7 @@ public static class CharacterAnimationBuilder
         take.Key(CharacterBone.ShoulderR, Axis.X, position: false, shoulder.ToArray());
         take.Key(CharacterBone.Hips, Axis.Y, position: true, hips.ToArray());
 
-        // The barrels come up to speed behind the brace, run flat out through the burst and coast
-        // down to a stop as the unit stands back up. Averaged over the two ramps, which is why
-        // their ends are worth half the rate, and then scaled so the whole thing lands on a whole
-        // turn — the ramp keeps its shape and the rotor still finishes square.
+        // Ramps average half the rate; the total is scaled to whole turns so the rotor finishes square.
         float up = t.Spin * 0.18f * 0.5f * 360f;
         float through = up + t.Spin * (1.00f - 0.18f) * 360f;
         float down = through + t.Spin * (1.20f - 1.00f) * 0.5f * 360f;
@@ -800,8 +566,6 @@ public static class CharacterAnimationBuilder
     {
         Take take = new(2.00f);
 
-        // Arrives in the first fifth and then holds, breathing. A stance that keeps animating after
-        // it is set reads as a unit that has not finished deciding.
         take.Key(CharacterBone.Torso, Axis.Y, position: false, (0f, 0f), (0.34f, -22f), (2.00f, -22f));
         take.Key(CharacterBone.Torso, Axis.X, position: false, (0f, 0f), (0.34f, -7f), (1.10f, -5.5f), (2.00f, -7f));
         take.Key(CharacterBone.ShoulderL, Axis.X, position: false, (0f, 0f), (0.34f, -26f), (2.00f, -26f));
@@ -819,8 +583,6 @@ public static class CharacterAnimationBuilder
     {
         Take take = new(0.96f);
 
-        // Both arms out and the chest opened past vertical, which is the only pose on the roster
-        // that puts a unit's weight behind it rather than under it.
         take.Key(CharacterBone.Torso, Axis.X, position: false, (0f, 0f), (0.22f, 12f), (0.40f, -17f), (0.70f, 4f), (0.96f, 0f));
         take.Key(CharacterBone.ShoulderL, Axis.X, position: false, (0f, 0f), (0.22f, 14f), (0.40f, -54f), (0.72f, -20f), (0.96f, 0f));
         take.Key(CharacterBone.ShoulderR, Axis.X, position: false, (0f, 0f), (0.22f, 14f), (0.40f, -50f), (0.72f, -18f), (0.96f, 0f));
@@ -841,17 +603,7 @@ public static class CharacterAnimationBuilder
         Z,
     }
 
-    /// <summary>
-    /// A clip under construction. Curves are collected per bone and per property so the same bone
-    /// can be written by several motions — a walk leans the chest and twists it, and those are two
-    /// statements about one transform — and are only turned into keyframes at <see cref="Bake"/>.
-    ///
-    /// <para>
-    /// Everything is in degrees and in model units, on a body authored one unit tall. The model root
-    /// carries the unit's real height as scale, so a number here means the same thing on Breach as
-    /// on Farsight.
-    /// </para>
-    /// </summary>
+    // Degrees and model units on a body authored one unit tall; the model root carries real height as scale.
     private sealed class Take
     {
         private readonly Dictionary<(CharacterBone Bone, Axis Axis, bool Position), AnimationCurve> curves = new();
@@ -875,23 +627,7 @@ public static class CharacterAnimationBuilder
             return curve;
         }
 
-        /// <summary>
-        /// Lays one motion onto a bone's curve, on top of whatever is already there.
-        ///
-        /// <para>
-        /// The whole motion arrives at once, and that is the point: the baseline under every one of
-        /// its keys is read off the curve <em>before</em> any of them are written. A key landing on
-        /// an existing one adds to it and a key landing between them inherits what the curve already
-        /// reads there, so a recoil keyed at five hundredths of a second composes correctly with a
-        /// stance keyed across the whole clip even though the two share no key times at all.
-        /// </para>
-        ///
-        /// <para>
-        /// Reading the baseline per key instead of per motion is the trap. A motion that states one
-        /// constant at three times would then inherit its own first key into its second and its
-        /// second into its third, and a twenty-degree stance would ship as sixty.
-        /// </para>
-        /// </summary>
+        // Baselines for every key are sampled before any are written; sampling per key would compound a motion onto itself.
         private void Layer(CharacterBone bone, Axis axis, bool position, IReadOnlyList<(float Time, float Value)> motion)
         {
             AnimationCurve curve = Curve(bone, axis, position);
@@ -927,41 +663,24 @@ public static class CharacterAnimationBuilder
             }
         }
 
-        /// <summary>Keys a property outright at times given in seconds.</summary>
         public void Key(CharacterBone bone, Axis axis, bool position, params (float Time, float Value)[] keys) =>
             Layer(bone, axis, position, keys);
 
-        /// <summary>
-        /// A constant offset held for the whole clip, keyed at both ends so it survives being
-        /// summed with a cycle on the same property.
-        /// </summary>
         public void Lean(CharacterBone bone, Axis axis, float degrees) =>
             Layer(bone, axis, false, new[] { (0f, degrees), (length * 0.5f, degrees), (length, degrees) });
 
-        /// <summary>
-        /// One or more full sine cycles of rotation, laid on quarter-phase keys so the curve loops
-        /// on itself: the value and the slope at the end of the clip both match the start, which is
-        /// what stops a looping clip from ticking once per cycle.
-        /// </summary>
+        // Quarter-phase keys so value and slope match at the loop point.
         public void Cycle(CharacterBone bone, Axis axis, float degrees, float phase = 0f, float cycles = 1f) =>
             Wave(bone, axis, false, degrees, phase, cycles);
 
-        /// <summary>As <see cref="Cycle"/>, on local position rather than rotation.</summary>
         public void Sway(CharacterBone bone, Axis axis, float distance, float cycles = 1f, float phase = 0f) =>
             Wave(bone, axis, true, distance, phase, cycles);
 
-        /// <summary>
-        /// Vertical travel, which is its own method because it is never centred: a body rides up
-        /// from where it stands rather than sinking below it, so the wave is offset to sit wholly
-        /// above zero.
-        /// </summary>
+        // Offset so the wave sits wholly above zero.
         public void Ride(CharacterBone bone, float distance, float cycles, float phase = 0f) =>
             Wave(bone, Axis.Y, true, distance * 0.5f, phase, cycles, lift: distance * 0.5f);
 
-        /// <summary>
-        /// <paramref name="lift"/> is folded into the wave rather than added after it, so the offset
-        /// reaches the keys between the wave's own rather than only the two it happens to share.
-        /// </summary>
+        // lift is folded into the wave so it reaches every key, not only the shared ones.
         private void Wave(
             CharacterBone bone,
             Axis axis,
@@ -982,17 +701,7 @@ public static class CharacterAnimationBuilder
             Layer(bone, axis, position, motion);
         }
 
-        /// <summary>
-        /// Turns a bone through a running total of degrees, keyed at the milestones given and then
-        /// subdivided so no segment of the curve spans more than half a turn.
-        ///
-        /// <para>
-        /// The subdivision is the point. A curve told to go from nought to four turns in one step
-        /// has no way to say which way round it went, and a rotor that picks the short way looks
-        /// like it is running backwards at a fraction of the speed — the wagon-wheel effect, keyed
-        /// in by hand. Half a turn between keys leaves the direction unambiguous.
-        /// </para>
-        /// </summary>
+        // Subdivided so no segment spans more than half a turn, or the curve may take the short way round.
         public void Spin(CharacterBone bone, Axis axis, params (float Time, float Degrees)[] milestones)
         {
             List<(float, float)> motion = new() { (milestones[0].Time, milestones[0].Degrees) };
@@ -1013,19 +722,10 @@ public static class CharacterAnimationBuilder
             Layer(bone, axis, false, motion);
         }
 
-        /// <summary>
-        /// Out fast, back slow, past rest and in. <paramref name="hit"/> is when the pose peaks,
-        /// <paramref name="over"/> how far past rest it swings coming back, and
-        /// <paramref name="settle"/> when it gets there.
-        /// </summary>
+        // hit: peak time; over: overshoot past rest; settle: time back at rest.
         public void Punch(CharacterBone bone, Axis axis, float degrees, float hit, float over, float settle) =>
             Layer(bone, axis, false, new[] { (0f, 0f), (hit, degrees), (settle, over), (length, 0f) });
 
-        /// <summary>
-        /// Starts held at <paramref name="degrees"/> and resolves to rest, overshooting by
-        /// <paramref name="over"/> on the way. The inverse of <see cref="Punch"/>, for the clips
-        /// that begin somewhere the unit is not allowed to stay.
-        /// </summary>
         public void Rise(CharacterBone bone, Axis axis, float from, float over, bool position = false) =>
             Layer(
                 bone,
@@ -1034,19 +734,7 @@ public static class CharacterAnimationBuilder
                 new[] { (0f, from), (length * 0.34f, from * 0.28f), (length * 0.74f, over), (length, 0f) }
             );
 
-        /// <summary>
-        /// Turns the collected motions into curves against <paramref name="rest"/>, the rig's own
-        /// pose as the prefab ships it.
-        ///
-        /// <para>
-        /// Position is the reason that argument exists. Rotation curves are written as authored,
-        /// because every bone rests unrotated — but a position curve is an absolute local position,
-        /// not a nudge, so a hip bob keyed as travel around zero would not bob the hips: it would
-        /// move them to within a centimetre of the model's origin and drop the whole body through
-        /// the board by the height of its own pelvis. Offsetting by the rest pose is what makes a
-        /// number here mean what it reads as.
-        /// </para>
-        /// </summary>
+        // Position curves are absolute local positions, so motions are offset by the rig's rest pose.
         public AnimationClip Bake(AnimationClip clip, string name, bool loop, IReadOnlyDictionary<CharacterBone, Vector3> rest)
         {
             clip.name = name;
@@ -1079,18 +767,7 @@ public static class CharacterAnimationBuilder
             return clip;
         }
 
-        /// <summary>
-        /// Fills in the position axes a motion did not ask for.
-        ///
-        /// <para>
-        /// Unity animates a local position as a whole <c>Vector3</c>, not as three independent
-        /// channels: a clip carrying only <c>m_LocalPosition.x</c> drives the other two to zero
-        /// rather than leaving them where the rig put them. A hip that sways sideways and says
-        /// nothing about its height therefore lands on the model's origin, which drops the unit
-        /// through the board by the length of its own legs. So any bone with one position axis keyed
-        /// gets all three, the unasked-for ones held flat at rest.
-        /// </para>
-        /// </summary>
+        // Unity animates local position as a whole Vector3: keying one axis zeroes the others, so all three are keyed.
         private void Complete(IReadOnlyDictionary<CharacterBone, Vector3> rest)
         {
             List<CharacterBone> moved = new();
@@ -1138,10 +815,7 @@ public static class CharacterAnimationBuilder
             }
         }
 
-        /// <summary>
-        /// Rounds every corner off the curve. Keys arrive flat by default, which turns a sine laid
-        /// on five keys into four eases and a visible stop at each one.
-        /// </summary>
+        // Keys default to flat tangents, which would stall the curve at every key.
         private static void Smooth(AnimationCurve curve)
         {
             for (int i = 0; i < curve.length; i++)
@@ -1151,11 +825,7 @@ public static class CharacterAnimationBuilder
 
     // ================================================================= asset plumbing
 
-    /// <summary>
-    /// Rewrites a clip in place when one is already there, on the same contract as
-    /// <c>CharacterBuilder.WriteMesh</c>: the controller and any prefab pointing at this clip keep
-    /// pointing at it across a rebuild.
-    /// </summary>
+    // Rewrites an existing clip in place so references to it survive a rebuild.
     private static AnimationClip Write(
         Tuning t,
         string state,
@@ -1174,13 +844,6 @@ public static class CharacterAnimationBuilder
         return created;
     }
 
-    /// <summary>
-    /// Each joint's resting local position, read off the prefab the clips are going to drive rather
-    /// than recomputed from <c>CharacterBuilder</c>'s rig. Reading the shipped data is what keeps a
-    /// re-proportioned character's clips correct without anyone having to remember to rebuild them
-    /// in the right order — and it means a rig that was never built fails here, loudly, instead of
-    /// writing fifty-five clips that drop every unit through the board.
-    /// </summary>
     private static Dictionary<CharacterBone, Vector3> RestPose(string unit)
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/Units/{unit}.prefab");
@@ -1206,13 +869,7 @@ public static class CharacterAnimationBuilder
         return rest;
     }
 
-    /// <summary>
-    /// One state per clip and no transitions between any of them, which is deliberate:
-    /// <c>AnimationHandler</c> cross-fades by name, so the graph it drives wants to be a flat set
-    /// of poses rather than a machine with its own opinion about what may follow what. A unit's
-    /// state is decided by <c>Movement</c>, <c>Shooting</c> and <c>GameLoop</c>, and duplicating
-    /// that here is how the two come to disagree.
-    /// </summary>
+    // No transitions: AnimationHandler cross-fades by state name.
     private static AnimatorController WriteController(string unit, IReadOnlyList<(string State, AnimationClip Clip)> states)
     {
         string path = ControllerPath(unit);
@@ -1237,13 +894,7 @@ public static class CharacterAnimationBuilder
         return controller;
     }
 
-    /// <summary>
-    /// Hangs the controller on the prefab's own Animator, so the two builders can be run in either
-    /// order: <c>CharacterBuilder</c> picks up a controller that is already there, and this picks up
-    /// an Animator that is already there. Run the mesh build first on a fresh checkout and the
-    /// controller does not exist yet — without this, the unit would carry an empty Animator until
-    /// somebody thought to rebuild it.
-    /// </summary>
+    // Reuses an existing Animator so this and CharacterBuilder can run in either order.
     private static void Assign(string unit, AnimatorController controller)
     {
         string path = $"Assets/Prefabs/Units/{unit}.prefab";

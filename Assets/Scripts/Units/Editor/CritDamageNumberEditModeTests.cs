@@ -4,10 +4,6 @@ using NUnit.Framework;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// The red number a crit earns, and the one bit of plumbing that gets the crit to the peer drawing
-/// it. Both halves are local and visual, so both are reachable without a live session.
-/// </summary>
 [TestFixture]
 [Category("CritDamageNumber")]
 public class CritDamageNumberEditModeTests
@@ -18,10 +14,7 @@ public class CritDamageNumberEditModeTests
     [SetUp]
     public void SetUp()
     {
-        // Health.TakeDamage is IsServer-gated, and the crit announcement it sends reads
-        // NetworkManager before it does anything. A never-started instance answers both: the gate
-        // can be forced open, and an RPC on a manager that is not listening returns without
-        // sending, which is what keeps the announcement out of the way of these assertions.
+        // A never-started NetworkManager lets the IsServer gate be forced open while the crit RPC returns without sending.
         networkManagerHost = new GameObject("CritDamageNumberEditModeTestsNetworkManager");
         NetworkManager manager = networkManagerHost.AddComponent<NetworkManager>();
         SetSingleton(manager);
@@ -86,11 +79,7 @@ public class CritDamageNumberEditModeTests
         return (bool)method.Invoke(health, null);
     }
 
-    /// <summary>
-    /// The server marks itself instead of waiting on its own RPC loopback, because a host draws
-    /// its number synchronously inside the health write. If this ever stops holding, every crit a
-    /// host deals reads gold on the host and red only on the remote peer.
-    /// </summary>
+    // A host draws its number synchronously inside the health write, so the server marks the crit itself rather than waiting on its RPC loopback.
     [Test]
     public void AnnouncingACritMarksTheServerItself()
     {
@@ -161,10 +150,6 @@ public class CritDamageNumberEditModeTests
         Assert.That(crit.r, Is.GreaterThan(crit.g).And.GreaterThan(crit.b));
     }
 
-    /// <summary>
-    /// Cap height is how the number says how much: the crit hue replaces the ramp's colour, never
-    /// its size. A crit for eleven stays small and a crit for ninety stays large.
-    /// </summary>
     [TestCase(DamageTone.Normal)]
     [TestCase(DamageTone.Heavy)]
     [TestCase(DamageTone.Critical)]
@@ -195,11 +180,6 @@ public class CritDamageNumberEditModeTests
         );
     }
 
-    /// <summary>
-    /// Red cannot be as bright as the gold it replaces, and this board's own deck is brighter than
-    /// most fills. The drive is what buys that luminance back through the tonemapper's shoulder, so
-    /// a crit must never be driven softer than the ramp it left.
-    /// </summary>
     [Test]
     public void ACritIsDrivenHarderThanTheBrightestGoldNumber()
     {

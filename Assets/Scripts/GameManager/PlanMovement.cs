@@ -4,18 +4,11 @@ using System.Linq;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// Manages interactive path planning on a grid for team units.
-/// Handles mouse-driven path creation, visual feedback, range displays, and movement validation.
-/// Supports both normal movement and dash mechanics with configurable distances.
-/// </summary>
 public partial class PlanMovement : MonoBehaviour
 {
     private List<GameObject> teamCharacters = new();
 
-    // Every living unit of the local team, which during a dodge window is more than
-    // teamCharacters: only the alerted units may be given orders, but the rest of the team still
-    // holds the cells it will be standing on when the round resolves.
+    // All living local-team units; during a dodge window the non-alerted ones still reserve their cells.
     private List<GameObject> reservationUnits = new();
     public GameObject selectedUnit;
     private bool useUnitCards;
@@ -30,7 +23,6 @@ public partial class PlanMovement : MonoBehaviour
 
     public PathRibbon currentRibbon;
 
-    // Range overlays
     private GameObject moveOverlay;
 
     private System.Action<PathsDict, int> planningCallback;
@@ -42,9 +34,7 @@ public partial class PlanMovement : MonoBehaviour
     private bool planningUnlockPending;
     private bool lockInAvailable;
 
-    // A dodge response the designer commits by hand rather than on the window's clock. It carries no
-    // lock/unlock protocol — the server takes a dive once and closes the window — so this is a
-    // plain submit button rather than the commit chip's full state machine.
+    // Unlike the commit chip there is no lock/unlock protocol: the server takes a dive once and closes the window.
     private bool dodgeCommitAvailable;
     private int planningSessionVersion;
     private int planningRoundToken = -1;
@@ -58,13 +48,8 @@ public partial class PlanMovement : MonoBehaviour
 
     private static float cellSize => GameLoop.cellSize;
 
-    /// <summary>
-    /// The sandbox designer gives orders to both crews from one planning session, so the planner
-    /// works over two control groups rather than one team. Everything a control group owns —
-    /// which units may be selected, which cards answer for them, which destinations conflict, and
-    /// which lane a route draws in — asks this first.
-    /// </summary>
-    private static bool DualControl => SandboxSession.IsActive;
+    // The sandbox and replay branches command both crews from one planning session.
+    private static bool DualControl => SandboxSession.IsActive || GameLoop.BranchControlActive;
 
     private static int LocalTeamIndex =>
         GameLoop.Instance != null ? GameLoop.Instance.LocalTeamIndex : -1;
@@ -75,11 +60,8 @@ public partial class PlanMovement : MonoBehaviour
         return identity != null ? identity.TeamIndex : -1;
     }
 
-    /// <summary>
-    /// Saves the editable board state at the start of a touch. A second finger can arrive after the
-    /// first has already selected a unit, trimmed a route, or aimed an ability; the camera gesture
-    /// restores this snapshot so that preliminary single-finger work never becomes an order.
-    /// </summary>
+    // A second finger can arrive after single-finger edits; the camera gesture restores this snapshot so
+    // that work never becomes an order.
     public void BeginPotentialCameraGesture()
     {
         if (!CanEditPlan || potentialCameraGesturePlans != null)
@@ -149,19 +131,14 @@ public partial class PlanMovement : MonoBehaviour
 
     public static PlanMovement Instance { get; private set; }
 
-    /// <summary>
-    /// Whether a planning or dodge session is live. Read by the deferred teardown of the commit
-    /// chip, which must not close a session that opened while it was waiting.
-    /// </summary>
+    // Read by the commit chip's deferred teardown, which must not close a session that opened while it waited.
     public bool IsPlanningSessionOpen => planningActive;
+
+    public bool IsRoundPlanningOpen => planningActive && planningInitialized && useUnitCards;
     public bool CanEditPlan => planningActive && planningInitialized && !planningSubmitted;
     public bool CanUnlockPlan => IsCommitAcknowledged && !HasPlanningDeadlineElapsed();
 
-    /// <summary>
-    /// Orders are locked in and the server has said so — the state the commit chip offers Unlock
-    /// from. Whether that offer still stands is a separate question, since the server stops
-    /// honouring unlock requests at the planning deadline.
-    /// </summary>
+    // The server stops honouring unlock requests at the planning deadline, so this alone does not mean Unlock is offered.
     private bool IsCommitAcknowledged =>
         planningActive
         && planningInitialized
@@ -170,22 +147,12 @@ public partial class PlanMovement : MonoBehaviour
         && !planningUnlockPending
         && lockInAvailable;
 
-    /// <summary>
-    /// Whether this screen is currently ordering <paramref name="unit"/> somewhere: a route still
-    /// under the finger counts, and so does one already sent. Read by the dodge window's shield
-    /// preview, since a dive cancels the diver's own ability and takes the slab it would have
-    /// raised with it.
-    /// </summary>
+    // Includes in-progress routes; read by the dodge shield preview since a dive cancels the diver's ability.
     public bool HasMovementOrderFor(GameObject unit) =>
         unit != null
         && plans.TryGetValue(unit, out (bool, List<Vector3>) plan)
         && GameLoop.IsValidDodgeMovementPlan(plan.Item1, plan.Item2);
 
-    /// <summary>
-    /// The unit whose orders are being worked on, which is nobody once they are committed. A locked
-    /// board is a record rather than a workspace, so every plan on it draws the same way instead of
-    /// leaving whichever card was touched last lit up as though it were still the one in hand.
-    /// </summary>
     private GameObject HighlightedUnit => CanEditPlan ? selectedUnit : null;
 
     void Awake()
@@ -217,6 +184,8 @@ public partial class PlanMovement : MonoBehaviour
     {
         if (planningActive || planningInitialized)
             EndPlanningSession();
+        selectedUnit = null;
+        currentPlan = new List<Vector3>();
         int sessionVersion = ++planningSessionVersion;
 
         planningCallback = callback;
@@ -226,10 +195,7 @@ public partial class PlanMovement : MonoBehaviour
         planningLockPending = false;
         planningUnlockPending = false;
         lockInAvailable = allowLockIn && units == null;
-        // Every dodge window elsewhere runs its own short clock out. The sandbox opens it wide and
-        // hands the designer the same button the planning phase has, so a dive can be drawn, looked
-        // at and redrawn before it is committed.
-        dodgeCommitAvailable = units != null && SandboxSession.IsActive;
+        dodgeCommitAvailable = units != null && DualControl;
         planningUnlockCallback = unlockCallback;
         planningRoundToken = planningRound;
         planningCommitVersion = 0;
@@ -261,10 +227,9 @@ public partial class PlanMovement : MonoBehaviour
 
         InitializeVisuals();
         planningInitialized = true;
-        // Select the first unit up front so planning (and especially the dodge window, where
-        // cards don't map to the alerted subset) is immediately usable without a card click.
-        selectedUnit = null;
-        SwitchToUnit(teamCharacters.FirstOrDefault(IsPlanningUnitAvailable), range);
+        ApplySeededPlans(units == null);
+        GameHUDController.Instance?.ClearTargetFeedback();
+        RefreshUnitCards();
         if (lockInAvailable)
             GameHUDController.Instance?.ShowPlanningCommitReady();
         else if (dodgeCommitAvailable)
@@ -282,17 +247,14 @@ public partial class PlanMovement : MonoBehaviour
             && (timer = (float)(endTime - networkManager.ServerTime.Time)) > 0
         )
         {
-            GameHUDController.Instance?.SetTimer(timer);
-            if (!CanEditPlan || SandboxSession.IsBoardEditLive)
+            GameHUDController.Instance?.SetTimer(timer, units != null);
+            if (!CanEditPlan || SandboxSession.IsBoardEditLive || ReplayViewer.IsViewing)
             {
-                // Board-edit mode spends the same drag on moving a unit between squares, so the
-                // planner lets go of the pointer entirely rather than reading it twice. It is only
-                // live between rounds, so a dodge drag still reaches here with the mode left on.
+                // Board-edit mode spends the same drag on moving units, and can still be on during a dodge drag.
                 PathSelection.Instance?.CancelCurrentDrag();
             }
             else if (selectedUnit == null)
             {
-                // A click away cleared the selection; the next board press can pick a unit back up.
                 if (Mouse.PrimaryPointerDown)
                     PathSelection.Instance?.TryStartPath();
             }
@@ -305,9 +267,6 @@ public partial class PlanMovement : MonoBehaviour
                 AbilitySelection();
             }
 
-            // A dodge response has no lock-in chip, so it normally rides the window's clock out.
-            // The tutorial opens that window wide instead and ends it here, on the release of the
-            // drag, which is what lets a first-time player take the dodge at their own pace.
             if (ShouldCommitTutorialDodgeNow())
                 SubmitCurrentPlan(sessionVersion);
 
@@ -317,9 +276,7 @@ public partial class PlanMovement : MonoBehaviour
         if (!planningActive || sessionVersion != planningSessionVersion)
             yield break;
 
-        // Orders close on this deadline, but the phase stays up past it while the server collects
-        // late submissions. Run the clock out here rather than when the phase ends, so the timer
-        // does not sit reading "1" through a second the player can no longer act in.
+        // The phase outlives the order deadline while the server collects late submissions, so zero the timer here.
         GameHUDController.Instance?.SetTimer(0f);
         if (networkManager == null || !networkManager.IsListening)
         {
@@ -330,15 +287,43 @@ public partial class PlanMovement : MonoBehaviour
         if (!planningSubmitted)
             SubmitCurrentPlan(sessionVersion);
         else if (IsCommitAcknowledged)
-            // Orders locked in earlier are final now that the deadline has passed. Seal the chip
-            // instead of leaving a live Unlock the server can only answer with "Locked".
+            // The server rejects unlocks past the deadline.
             GameHUDController.Instance?.ShowPlanningCommitLocked();
     }
 
-    /// <summary>
-    /// How many units this session expects to be handed, which is both crews when the sandbox has
-    /// the designer commanding them.
-    /// </summary>
+    private PathsDict seededPlans;
+
+    public void SeedNextPlanning(PathsDict orders)
+    {
+        seededPlans = orders;
+    }
+
+    private void ApplySeededPlans(bool roundPlanning)
+    {
+        PathsDict seed = roundPlanning ? seededPlans : SandboxSession.TakeLoadedDives();
+#if UNITY_EDITOR
+        if (roundPlanning && seed == null)
+            seed = SandboxLauncher.TakeComboOrders();
+#endif
+        if (roundPlanning && seed == null)
+            seed = SandboxSession.TakeLoadedOrders();
+        seededPlans = null;
+        if (seed == null)
+            return;
+
+        foreach (GameObject unit in teamCharacters)
+        {
+            if (unit == null || !seed.TryGetValue(unit, out (bool, List<Vector3>) order))
+                continue;
+            plans[unit] = (order.Item1, new List<Vector3>(order.Item2));
+            if (!order.Item1)
+                EnsureRibbon(unit);
+        }
+        RefreshAllRibbons();
+        RefreshAbilityIndicators();
+        RefreshUnitCards();
+    }
+
     private static int ExpectedTeamCharacterCount
     {
         get
@@ -358,8 +343,9 @@ public partial class PlanMovement : MonoBehaviour
         if (Mouse.CameraGestureActive || !CanEditPlan)
             return false;
 
-        // A dive is committed as it stands, empty included: pressing this with nothing drawn is how
-        // the designer declines the dodge and lets the round resolve.
+        if (TutorialSession.IsActive && TutorialDirector.Current?.ReadyToCommit != true)
+            return false;
+
         if (dodgeCommitAvailable)
         {
             SubmitCurrentPlan(planningSessionVersion);
@@ -369,8 +355,6 @@ public partial class PlanMovement : MonoBehaviour
         if (!lockInAvailable)
             return false;
 
-        // An ability armed but never aimed is dropped rather than blocking the lock-in: the unit
-        // simply does nothing this round.
         List<GameObject> unaimedAbilityUnits = plans
             .Where(entry =>
             {
@@ -428,8 +412,7 @@ public partial class PlanMovement : MonoBehaviour
         }
 
         planningLockPending = false;
-        // The acknowledgement for a deadline auto-submit arrives after unlocking has closed, so
-        // those orders are presented as final rather than as an offer the server would refuse.
+        // A deadline auto-submit is acknowledged after unlocking has closed.
         if (HasPlanningDeadlineElapsed())
             GameHUDController.Instance?.ShowPlanningCommitLocked();
         else
@@ -525,22 +508,27 @@ public partial class PlanMovement : MonoBehaviour
             GameHUDController.Instance?.HidePlanningCommit();
     }
 
-    /// <summary>
-    /// True once a tutorial student has dragged an alerted unit somewhere new and let go. Only
-    /// dodge sessions qualify: planning sessions have a lock-in chip to commit with.
-    /// </summary>
+    private float? tutorialDodgeCommitAt;
+
+    // A finished tutorial dodge stays on the board for a moment after release; redrawing it restarts the wait.
     private bool ShouldCommitTutorialDodgeNow()
     {
-        if (!TutorialSession.IsActive || useUnitCards || planningSubmitted)
+        if (
+            !TutorialSession.IsActive
+            || useUnitCards
+            || planningSubmitted
+            || TutorialDirector.Current?.ReadyToCommit != true
+        )
+        {
+            tutorialDodgeCommitAt = null;
             return false;
+        }
         // Only an actual gameplay-pointer release commits. A camera gesture suppresses the pointer
         // and must not look like the release of the route it cancelled.
-        if (!Mouse.PrimaryPointerUp || selectedUnit == null)
-            return false;
+        if (Mouse.PrimaryPointerUp && selectedUnit != null)
+            tutorialDodgeCommitAt ??= Time.time + TutorialDirector.PlayerDodgeDelaySeconds;
 
-        return plans.TryGetValue(selectedUnit, out (bool, List<Vector3>) plan)
-            && !plan.Item1
-            && (plan.Item2?.Count ?? 0) > 1;
+        return !Mouse.PrimaryPointerHeld && Time.time >= tutorialDodgeCommitAt;
     }
 
     private void SubmitCurrentPlan(int sessionVersion)
@@ -552,14 +540,10 @@ public partial class PlanMovement : MonoBehaviour
         )
             return;
 
-        // A route is free to be drawn across a team-mate's destination, and the clock can run out
-        // while one is still resting there. Settle every route before it goes over the wire so the
-        // orders the player sees committed are the ones that will actually be carried out.
+        // Routes may rest on a team-mate's destination; settle them before sending.
         PathSelection.Instance?.CancelCurrentDrag();
         TrimAllRoutesToFreeCells();
 
-        // Orders are being given, so the board has stopped being rearranged: the sandbox drops its
-        // board-edit mode on the way out rather than leaving it armed into the next round.
         SandboxSession.BoardEditActive = false;
 
         bool showCommitState = lockInAvailable;
@@ -606,13 +590,7 @@ public partial class PlanMovement : MonoBehaviour
         callback?.Invoke(submittedPlans, planningCommitVersion);
     }
 
-    /// <summary>
-    /// Sends the local crew's half over the wire and leaves the opponent's with the sandbox session.
-    /// Both halves were given together, but the submit paths only ever accept the sender's own team,
-    /// so the host reads the other half back server-side. Which half goes where depends on the
-    /// session: orders are collected when planning closes, dives when the dodge window does.
-    /// The board keeps everything either way — it is a record of the whole round, not of one crew.
-    /// </summary>
+    // Submit paths only accept the sender's own team, so the host reads the opponent's half back server-side.
     private PathsDict SplitOutOpponentPlans(PathsDict allPlans)
     {
         if (!DualControl)
@@ -636,12 +614,6 @@ public partial class PlanMovement : MonoBehaviour
         return ownPlans;
     }
 
-    /// <summary>
-    /// Turns the board from a workspace into a record of what was committed. The range overlay goes,
-    /// since it offers squares that can no longer be picked, while the orders themselves — routes
-    /// and ability previews alike — stay drawn so the turn can still be read as it plays out. They
-    /// repaint on the way, which drops the last edited unit back in line with the rest.
-    /// </summary>
     private void ShowCommittedPlanningVisuals()
     {
         if (moveOverlay != null)
@@ -662,8 +634,6 @@ public partial class PlanMovement : MonoBehaviour
         if (selectedUnit != null)
             ApplySelectedUnitModeVisuals();
         else
-            // Ability plans belong to their own units rather than to the selection, so they come
-            // back after a cancelled commit even with nothing selected.
             RefreshAbilityIndicators();
         RefreshUnitCards();
     }

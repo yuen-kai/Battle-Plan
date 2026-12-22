@@ -1,8 +1,5 @@
 // Battle Plan — opaque charge shards for ability wind-ups.
-//
-// These are matter, not light: a hard diamond silhouette with a dark keyline, so a shard keeps a
-// readable outline over both the pale floor and the dark hazard plate. The particle system stretches
-// the quad along velocity, which turns the diamond into a shard pointing where it is travelling.
+// The particle system stretches the quad along velocity, turning the diamond into a shard.
 // Particle vertex colour carries alpha only; hue comes from the material so it stays HDR-capable.
 Shader "BattlePlan/WindupMote"
 {

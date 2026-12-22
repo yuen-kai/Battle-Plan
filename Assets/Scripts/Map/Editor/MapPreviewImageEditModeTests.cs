@@ -3,16 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
-/// <summary>
-/// The preview's whole job is to be true about the board a player is about to be dropped onto, so
-/// what it draws has to follow the mode. Two things did not: the hill pad was painted under every
-/// mode including the two that have no hill, and both crews were drawn on their back ranks even in
-/// Escort, where one of them deploys forward to guard its extraction zone.
-///
-/// Markers are found by sampling the cell centre and comparing against <see cref="TeamPalette"/>,
-/// which is the same value the drawing fills them with, so these read the picture rather than
-/// re-deriving it.
-/// </summary>
+// Markers are read by sampling cell centres against TeamPalette, the same values the drawing fills them with.
 public class MapPreviewImageEditModeTests
 {
     private static readonly Color32 HillPad = TeamPalette.HillUnclaimed;
@@ -31,7 +22,7 @@ public class MapPreviewImageEditModeTests
     [TestCaseSource(nameof(HillLessModes))]
     public void ModesWithoutAHillPaintNoPad(GameMode gameMode)
     {
-        using PreviewPixels pixels = new(MapCatalog.Concourse, gameMode);
+        using PreviewPixels pixels = new(MapCatalog.ConcourseCompact, gameMode);
 
         Assert.That(
             pixels.CountMatching(HillPad),
@@ -43,19 +34,15 @@ public class MapPreviewImageEditModeTests
     [Test]
     public void KingOfTheHillPaintsThePad()
     {
-        using PreviewPixels pixels = new(MapCatalog.Concourse, GameMode.KingOfTheHill);
+        using PreviewPixels pixels = new(MapCatalog.ConcourseCompact, GameMode.KingOfTheHill);
 
         Assert.That(pixels.CountMatching(HillPad), Is.GreaterThan(0));
     }
 
-    /// <summary>
-    /// Leg 1 is what a lobby is looking at: the host escorts from its back rank and the opponent
-    /// digs in ahead of the zone it is guarding, which is nowhere near its own back rank.
-    /// </summary>
     [Test]
     public void EscortDrawsMarkersOnTheEscortDeployment()
     {
-        foreach (MapDefinition map in MapCatalog.All)
+        foreach (MapDefinition map in MapCatalog.All.Append(TestBoards.Concourse))
         {
             // Deployment is asked of the live board, so the board being previewed has to be the
             // live one while the expected layout is worked out.
@@ -103,15 +90,10 @@ public class MapPreviewImageEditModeTests
         }
     }
 
-    /// <summary>
-    /// Escort's objective is the zone the escorting crew walks its president into, and it is that
-    /// crew's own colour in the match, so it is here too. On leg 1 that is exactly one pad, on the
-    /// far side of the board from the crew that owns it.
-    /// </summary>
     [Test]
     public void EscortPaintsTheExtractionZoneOfWhoeverIsEscorting()
     {
-        foreach (MapDefinition map in MapCatalog.All)
+        foreach (MapDefinition map in MapCatalog.All.Append(TestBoards.Concourse))
         {
             MapCatalog.SetActive(map);
             using PreviewPixels pixels = new(map, GameMode.EscortThePresident);
@@ -194,10 +176,7 @@ public class MapPreviewImageEditModeTests
         return Mathf.Abs(a.r - other.r) + Mathf.Abs(a.g - other.g) + Mathf.Abs(a.b - other.b);
     }
 
-    /// <summary>
-    /// Drawing makes a board active to ask it about walls and deployment. A lobby redraws on every
-    /// click, so leaking that would repoint the live board from a menu.
-    /// </summary>
+    // Drawing activates a board to query it; that must not leak and repoint the live board.
     [Test]
     public void DrawingRestoresTheLiveBoardAndOptions()
     {
@@ -206,14 +185,14 @@ public class MapPreviewImageEditModeTests
 
         foreach (GameMode gameMode in System.Enum.GetValues(typeof(GameMode)).Cast<GameMode>())
         {
-            using PreviewPixels pixels = new(MapCatalog.Bastion, gameMode);
+            using PreviewPixels pixels = new(TestBoards.Concourse, gameMode);
         }
 
         Assert.That(MapCatalog.Active, Is.SameAs(activeBefore));
         Assert.That(MatchOptions.Current, Is.EqualTo(optionsBefore));
     }
 
-    /// <summary>One rendered preview, read back as pixels and disposed with the texture.</summary>
+    // One rendered preview, read back as pixels and disposed with the texture.
     private sealed class PreviewPixels : System.IDisposable
     {
         private readonly Texture2D texture;

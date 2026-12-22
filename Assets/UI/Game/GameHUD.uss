@@ -1,50 +1,16 @@
-/* The in-match HUD.
- 
-   Overwatch puts almost nothing between the player and the fight: two bands of
-   near-black chrome, an orange objective banner hanging into the top of the
-   frame, and the crew along the bottom. Everything here is one of those three.
- 
-   One structural constraint shapes the whole sheet: the two bands are not an
-   overlay. GameHUDController shrinks the board camera to the strip they leave
-   free, so they must be fully opaque — the camera does not paint behind them —
-   and only the objective banner is allowed to cross onto the board.
- 
-   The unit and ability cards at the bottom deliberately sit outside .toybox-ui
-   scope, so they take their type from the :root default in BattlePlan.uss and
-   their chrome from this file. Anything they need in the display face has to
-   ask for it here. */
+/* GameHUDController shrinks the board camera to the strip the two bands leave free, so the bands must be
+   fully opaque; only the objective banner crosses onto the board. The unit and ability cards sit outside
+   .toybox-ui scope, so they take type from the BattlePlan.uss :root default and chrome from this file. */
 
 /* === THE HUD RUNS THE BOARD'S DARK END ===
- 
-   The front end is built from the deck: pale plates, wall-coloured ink, the
-   overlay blue for selection. The match cannot be, and this is the one place
-   the two halves of the map's palette meet.
- 
-   The reason is the board itself. The deck is #A8B3B8 and the two HUD bands are
-   opaque by necessity — the camera is shrunk to the gap between them — so bands
-   made of the deck against the deck would erase the boundary the whole layout
-   depends on. The map already contains the answer: it has a dark end. These
-   values are Map_Cover #46525A walked down until type carries on it, the
-   hairlines are Map_WallCap #ADC7D1, and the portrait backing is Map_Void
-   #5E5346, the table the board stands on. The HUD is the inside of a wall
-   looking out at the floor.
- 
-   The tokens are re-declared rather than the rules rewritten. Custom properties
-   inherit, so everything inside #screen — including the unit and ability cards,
-   which deliberately sit outside .toybox-ui scope — resolves against these
-   instead. Every rule below this block is written once and works in either
-   half. Deleting this block puts the HUD on the deck palette; nothing else
-   needs to change to do it. */
+   Tokens are re-declared rather than rules rewritten: custom properties inherit, so everything inside
+   #screen resolves against these. */
 .game-screen {
     background-color: var(--toy-transparent);
 
     --toy-ground: rgb(22, 29, 33);
     --toy-surface: rgb(30, 39, 44);
     --toy-surface-raised: rgb(44, 57, 65);
-    /* Only the unit card's hover and focus fill. Pulled down a step with the
-       ink above it: a card's ability line is --toy-text-copy, and at the old
-       lift the softened ladder would have dropped it to 4.1:1 on hover — the
-       one state where the player is actually looking at that card. */
     --toy-surface-hover: rgb(53, 68, 75);
     --toy-surface-pressed: rgb(20, 26, 30);
     --toy-surface-quiet: rgb(35, 46, 52);
@@ -61,18 +27,8 @@
     --toy-divider: rgba(173, 199, 209, 0.14);
     --toy-disabled-surface: rgb(33, 42, 47);
     --toy-disabled-border: rgba(173, 199, 209, 0.18);
+    --toy-disabled-ink: rgb(78, 93, 100);
 
-    /* The match runs long and this is the one screen a player stares at for all
-       of it, so the top of the ladder is an off-white rather than a near-white.
-       #EDF3F5 on the chrome measured 15.2:1 — well past legible and into glare,
-       which is its own kind of unreadable after twenty minutes. This sits at
-       9.2:1 on the ground and 6.4:1 on a unit card, and the whole ladder is
-       re-spaced under it rather than only its top step: the old --toy-text-copy
-       was lighter than this value and would have inverted the hierarchy.
-
-       The front end does not get this treatment. It is dark ink on paper, where
-       the same complaint does not arise and the muted step is already fighting
-       for contrast. */
     --toy-text: rgb(180, 193, 197);
     --toy-text-copy: rgb(166, 179, 184);
     --toy-text-muted: rgb(147, 161, 166);
@@ -81,8 +37,6 @@
     --toy-text-border: rgba(173, 199, 209, 0.24);
     --toy-text-wash: rgba(173, 199, 209, 0.1);
 
-    /* Lifted again, because against the wall these are line work and labels
-       rather than ink on the floor. */
     --toy-primary-copy: rgb(246, 184, 94);
     --toy-primary-tint: rgb(74, 58, 30);
     --toy-primary-wash: rgb(56, 48, 31);
@@ -91,9 +45,6 @@
     --toy-select-pressed: rgb(180, 198, 206);
     --toy-select-copy: rgb(127, 194, 245);
     --toy-danger: rgb(214, 58, 54);
-    /* Darkens under the pointer rather than brightening. A red already light
-       enough to carry white at 4.7:1 has nowhere lighter to go that still
-       does — the old hover step measured 3.8. */
     --toy-danger-hover: rgb(188, 45, 41);
     --toy-danger-pressed: rgb(176, 42, 39);
     --toy-danger-copy: rgb(255, 122, 118);
@@ -120,8 +71,6 @@
     opacity: 1;
 }
 
-/* The bands are flat black by necessity; the hatch is what keeps them from
-   reading as an unpainted letterbox above and below the game. */
 .hud-hatch {
     position: absolute;
     left: 0;
@@ -145,9 +94,7 @@
 
 /* === OBJECTIVE BANNER === */
 
-/* Centred tab hanging off the bottom edge of the top bar. GameHUDController reserves camera space
-   for the opaque bars only, so this tab is one of the few pieces that still crosses onto the board;
-   deepening it covers more of the grid. */
+/* GameHUDController reserves camera space for the opaque bars only, so this tab crosses onto the board. */
 .phase-notch {
     position: absolute;
     left: 0;
@@ -158,14 +105,6 @@
     justify-content: center;
 }
 
-/* Tinted to the plate rather than the accent: these caps are the banner's own
-   silhouette, not decoration sitting beside it.
-
-   Opaque, and the cluster below with it. This is the only chrome that hangs
-   over the deck, and --toy-panel's last tenth let #A8B3B8 up through it: the
-   plate arrived at #262E32 instead of #171F23, which cost the friendly phase
-   label its AA at 19px. The label's blue mirrors TeamPalette and paints units
-   on the board, so it is the plate that had to move. */
 .phase-notch .phase-notch__cap {
     width: 16px;
     min-width: 16px;
@@ -173,9 +112,6 @@
     -unity-background-image-tint-color: var(--toy-ground);
 }
 
-/* No side or top borders: the caps are the edges, and a hairline drawn around
-   the middle section would stop dead where the bevel starts. The orange rule
-   goes on the bottom, which is the one edge the trapezoid and the plate share. */
 .phase-notch .phase-cluster {
     height: 39px;
     flex-direction: row;
@@ -198,27 +134,14 @@
     -unity-background-image-tint-color: var(--toy-primary);
 }
 
-/* Both labels take the plate for their box and centre their capitals in it,
-   instead of arriving as line boxes for the row to centre.
-
-   OswaldCaps reserves 1.193em above the baseline for accents a caps-only face
-   never draws, against a cap of 0.811em. At 27px that is a 40px line box asked
-   to centre inside a 36px plate: the row clamped the countdown to the top of
-   the cluster and the digits ran down through the orange rule and onto the
-   board, a whole cap-height below the phase label's baseline. The urgent step
-   is 33px and missed by more.
-
-   Fixing the box to the plate is the part that has to scale — the breakpoints
-   below restate both sizes, and none of them can reopen this. */
+/* OswaldCaps reserves 1.193em above the baseline against a 0.811em cap, so both labels fix their box to
+   the plate instead of arriving as line boxes; the breakpoints below restate both sizes. */
 .phase-notch .phase-label,
 .phase-notch .timer-label {
     height: 100%;
     -unity-text-align: middle-left;
 }
 
-/* Leaned, because this is a callout about the objective and not a label on a
-   control — the same distinction the reference draws between "CONTESTING
-   POINT!" and the numbers underneath it. */
 .phase-notch .phase-label {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
     font-size: 19px;
@@ -226,11 +149,6 @@
     letter-spacing: var(--toy-track-title);
 }
 
-/* These were amber and red, a pair that sits 1.25:1 apart in luminance and
-   collapses to a CIE76 distance of 7 under tritanopia — the phase label was the
-   one place the player learns whose turn it is. The team pair is 96 apart at
-   worst across all three simulations, and it says the same thing the units on
-   the board are already saying. */
 .phase-notch .phase-label--friendly {
     color: var(--toy-team-friendly-copy);
 }
@@ -243,8 +161,6 @@
     color: var(--toy-text);
 }
 
-/* The countdown is the loudest number on screen, which is the only treatment a
-   shot clock over an objective has ever had. */
 .phase-notch .timer-label {
     margin-left: 18px;
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
@@ -253,11 +169,7 @@
     letter-spacing: var(--toy-track-label);
 }
 
-/* Urgency was signalled by hue alone, on a pair that merges under tritanopia and
-   is 1.25:1 in luminance — for a five-second warning that is the whole message
-   riding on one channel. Size and weight carry it too now, so the timer changes
-   even in greyscale. */
-.phase-notch .timer-label--urgent {
+.phase-notch--urgent .timer-label {
     font-size: 33px;
     color: var(--toy-danger-copy);
 }
@@ -280,20 +192,16 @@
     margin-bottom: 6px;
 }
 
+.hill-status-readout__icon {
+    display: none;
+}
+
 .hud-top .hill-status-readout__value {
     align-self: flex-start;
     font-size: var(--toy-type-label);
     color: var(--toy-primary-copy);
 }
 
-/* The pad is the one thing both seats must name identically, so this readout
-   takes the absolute team colours GameLoop paints the hill with rather than the
-   interaction tokens it used to borrow.
-
-   The -copy variants rather than the cores: these are hairlines on dark chrome,
-   and the core ultramarine is dark enough that a one-pixel line of it only
-   reaches 2.2:1 there. Cores paint fills and unit bodies; line work on the dark
-   HUD takes the lifted pair. Both read as unmistakably the team colour. */
 .hud-top .hill-status--blue {
     color: var(--toy-text);
     border-color: var(--toy-team-friendly-copy);
@@ -309,9 +217,6 @@
     border-color: var(--toy-primary);
 }
 
-/* Mirrors the hill readout across the top bar. It has to sit outside the phase notch: the notch
-   keeps reporting the round's own phase, and "someone left" is a different question from "what am
-   I doing", so overwriting one with the other would cost the player both answers. */
 .hud-top .rejoin-notice {
     position: absolute;
     top: 0;
@@ -368,7 +273,23 @@
 
 .enemy-unit-cards {
     flex-grow: 0;
-    height: 78px;
+    height: 84px;
+}
+
+/* The strips do not clip so a dying card can lift off as it turns over. The phone dock scrolls sideways
+   and has to clip, so its lift is scaled down. */
+.unit-cards,
+.enemy-unit-cards,
+.unit-cards .unity-scroll-view__content-viewport,
+.enemy-unit-cards .unity-scroll-view__content-viewport {
+    overflow: visible;
+}
+
+.phone .unit-cards,
+.phone .enemy-unit-cards,
+.phone .unit-cards .unity-scroll-view__content-viewport,
+.phone .enemy-unit-cards .unity-scroll-view__content-viewport {
+    overflow: hidden;
 }
 
 .enemy-unit-cards .unity-scroll-view__content-container {
@@ -377,16 +298,11 @@
     justify-content: center;
 }
 
-/* An objective readout floats over the right end of this same band, so any mode
-   that carries one keeps the row packed left. */
-.koth .enemy-unit-cards .unity-scroll-view__content-container,
+/* An objective readout floats over the right end of this band, so the row stays packed left. */
 .escort .enemy-unit-cards .unity-scroll-view__content-container {
     justify-content: flex-start;
 }
 
-/* Shorter than the roster strip it replaced. An ability card carries a name and
-   a charge disc rather than a unit dossier, and every row of height given back
-   here is board the camera gets to keep. */
 .unit-cards {
     flex-grow: 1;
     min-width: 0;
@@ -396,6 +312,187 @@
 .unit-cards .unity-scroll-view__content-container {
     flex-grow: 1;
     flex-direction: row;
+}
+
+/* === REPLAY BAR === */
+
+.hud-crew {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.replay-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    height: 36px;
+    margin-top: 8px;
+}
+
+.replay-bar.toybox-ui .replay-bar__step {
+    width: 52px;
+    min-width: 52px;
+    height: 36px;
+    min-height: 36px;
+    margin: 0 0 0 4px;
+    padding: 0;
+    flex-shrink: 0;
+    justify-content: center;
+}
+
+.replay-bar.toybox-ui .replay-bar__icon {
+    width: 18px;
+    min-width: 18px;
+    height: 18px;
+    margin-right: 0;
+}
+
+.replay-bar.toybox-ui .replay-bar__step:disabled .replay-bar__icon,
+.replay-bar.toybox-ui .replay-bar__step:disabled:hover .replay-bar__icon {
+    -unity-background-image-tint-color: var(--toy-disabled-ink);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber {
+    width: 200px;
+    flex-shrink: 0;
+    min-height: 36px;
+    margin: 0;
+}
+
+.replay-bar.toybox-ui .replay-bar__steps {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__input,
+.replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__drag-container {
+    min-height: 36px;
+    height: 36px;
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__tracker {
+    height: 6px;
+    margin-top: -3px;
+    background-color: var(--toy-surface-raised);
+    border-color: var(--toy-edge-strong);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__fill {
+    background-color: var(--toy-text-copy);
+    border-radius: 0;
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber:hover .unity-base-slider__tracker {
+    border-color: var(--toy-text);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__dragger {
+    width: 10px;
+    height: 24px;
+    margin-top: -12px;
+    background-color: var(--toy-text);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber:hover .unity-base-slider__fill,
+.replay-bar.toybox-ui .replay-bar__scrubber:focus .unity-base-slider__fill {
+    background-color: var(--toy-text);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber:hover .unity-base-slider__dragger,
+.replay-bar.toybox-ui .replay-bar__scrubber:focus .unity-base-slider__dragger {
+    background-color: var(--toy-primary);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber:disabled .unity-base-slider__tracker {
+    background-color: var(--toy-disabled-surface);
+    border-color: var(--toy-disabled-border);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber:disabled .unity-base-slider__fill {
+    background-color: var(--toy-disabled-border);
+}
+
+.replay-bar.toybox-ui .replay-bar__scrubber:disabled .unity-base-slider__dragger {
+    background-color: var(--toy-disabled-ink);
+}
+
+.replay-bar.toybox-ui .replay-layers {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-left: 12px;
+}
+
+.replay-bar.toybox-ui .replay-layer {
+    width: 44px;
+    min-width: 44px;
+    height: 36px;
+    min-height: 36px;
+    margin: 0 0 0 4px;
+    padding: 0;
+    justify-content: center;
+}
+
+.replay-bar.toybox-ui .replay-layer__icon {
+    width: 18px;
+    min-width: 18px;
+    height: 18px;
+    margin-right: 0;
+}
+
+.replay-bar.toybox-ui .replay-layer__pair {
+    width: 28px;
+    height: 18px;
+}
+
+.replay-bar.toybox-ui .replay-layer__pair .replay-layer__icon {
+    position: absolute;
+    top: 0;
+}
+
+.replay-bar.toybox-ui .replay-layer__icon--behind {
+    right: 0;
+}
+
+.replay-bar.toybox-ui .replay-layer__icon--front {
+    left: 0;
+}
+
+.replay-bar.toybox-ui .replay-layer .replay-layer__icon--mine {
+    -unity-background-image-tint-color: var(--toy-team-friendly-copy);
+}
+
+.replay-bar.toybox-ui .replay-layer .replay-layer__icon--enemy {
+    -unity-background-image-tint-color: var(--toy-team-enemy-copy);
+}
+
+.replay-bar.toybox-ui .replay-layer--selected {
+    background-color: var(--toy-select);
+    border-color: var(--toy-select);
+    border-left-width: var(--toy-accent-rule);
+    border-left-color: var(--toy-primary);
+}
+
+.replay-bar.toybox-ui .replay-layer:hover .replay-layer__icon--mine,
+.replay-bar.toybox-ui .replay-layer--selected .replay-layer__icon--mine {
+    -unity-background-image-tint-color: var(--toy-team-friendly);
+}
+
+.replay-bar.toybox-ui .replay-layer:hover .replay-layer__icon--enemy,
+.replay-bar.toybox-ui .replay-layer--selected .replay-layer__icon--enemy {
+    -unity-background-image-tint-color: var(--toy-team-enemy);
+}
+
+.replay-bar.toybox-ui .replay-layer:disabled .replay-layer__icon,
+.replay-bar.toybox-ui .replay-layer:disabled:hover .replay-layer__icon {
+    -unity-background-image-tint-color: var(--toy-disabled-ink);
+}
+
+.replay-bar.toybox-ui .replay-layer--selected:disabled,
+.replay-bar.toybox-ui .replay-layer--selected:disabled:hover {
+    background-color: var(--toy-disabled-surface);
+    border-color: var(--toy-edge);
+    border-left-color: var(--toy-disabled-ink);
 }
 
 /* === FEEDBACK STRIPS === */
@@ -433,8 +530,6 @@
     border-left-color: var(--toy-primary);
 }
 
-/* Tutorial coaching line. Rides the band above the target-feedback bar and stays centred, so it
-   reads as guidance about the board rather than feedback about the last click. */
 .coach-prompt {
     position: absolute;
     left: 0;
@@ -450,8 +545,6 @@
     opacity: 1;
 }
 
-/* The leg clock's last call, in the gap between the two bands. Over the board rather than in a
-   readout because it is the one message in the match that must not be missable. */
 .escort-alert {
     position: absolute;
     left: 0;
@@ -467,17 +560,6 @@
     opacity: 1;
 }
 
-/* The one place the shout had no page of its own. Display type thrown straight across a lit board
-   measures against whatever is behind it, and over this board that ranges from the pale wall caps
-   to the walls themselves — the accent ran 3.2:1 over the deck and 1.2:1 over a wall, propped up
-   by a bloom, which thickens a glyph's edge without moving the stroke any further from the fill.
- 
-   So the type gets a page: the shared top and bottom scrims turned to face each other, peaking at
-   0.9 in the middle where the words are and falling off to nothing before either edge of the
-   screen. The accent then measures a predictable 3.8:1 and the detail line 4.9:1, on any board and
-   in any lighting, and the board the message is about is still visible around it. Deliberately not
-   a plate: the reason the shout has none is that a bounded rectangle turns the loudest beat in the
-   leg into a notification, and a falloff with no edge cannot do that. */
 .escort-alert__veil {
     position: absolute;
     left: 0;
@@ -486,11 +568,8 @@
     bottom: -130px;
 }
 
-/* Both halves use the top scrim, the upper one turned over, because that mask holds ~0.95 across
-   most of its length and only feathers near one end. Two of them back to back therefore give a
-   plateau over the middle of the band with a falloff at each outer edge — where the previous pair
-   (top scrim against bottom scrim) met at a single peak, which put the score in the strong part of
-   the band and left the title above it riding the gradient down to a quarter strength. */
+/* Both halves use the top scrim, the upper one turned over, so the pair plateaus over the middle with a
+   falloff at each outer edge. */
 .toybox-ui .escort-alert__veil-above {
     top: 0;
     bottom: auto;
@@ -504,9 +583,6 @@
     height: 50%;
 }
 
-/* Orange because this is the objective's own clock, which is what the accent is reserved for. The
-   halo stays: the veil fades in and out around the copy, and the frames either side of it are
-   still type on a bare stage. */
 .escort-alert__copy {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
     font-size: 72px;
@@ -518,8 +594,6 @@
     white-space: nowrap;
 }
 
-/* A verdict is a sentence rather than a count, so it drops to the display step and is allowed to
-   wrap. At the shout size "Escort unopposed — crew wiped" runs off both edges of the screen. */
 .escort-alert--verdict .escort-alert__copy {
     max-width: 900px;
     font-size: var(--toy-type-display);
@@ -538,14 +612,12 @@
     text-shadow: 0 3px 16px var(--toy-shadow-stage);
 }
 
-/* Tutorial lesson. The beats worth stopping to read get a card instead of a strip, sat well above
-   the instruction line. Anchored to the dock rather than the screen centre so a lesson never lands
-   on top of the fight it is describing. */
 .lesson-popup {
     position: absolute;
     left: 0;
     right: 0;
-    top: -210px;
+    bottom: 100%;
+    margin-bottom: 64px;
     align-items: center;
     opacity: 0;
     transition-duration: 0.16s;
@@ -564,14 +636,19 @@
     border-top-color: var(--toy-primary);
 }
 
+.lesson-popup__figure {
+    width: 288px;
+    height: 96px;
+    margin-bottom: 14px;
+}
+
 .lesson-popup__copy {
-    font-size: 19px;
+    font-size: 21px;
     -unity-text-align: middle-center;
     color: var(--toy-text);
     white-space: normal;
 }
 
-/* The card waits for the player rather than a clock, so the dismiss is the only timing control. */
 .toybox-ui.lesson-popup .lesson-popup__button {
     margin-top: 18px;
     min-width: 150px;
@@ -637,8 +714,6 @@
     color: var(--toy-primary-copy);
 }
 
-/* Committed states read as the cool selection blue so they stay distinct from
-   the amber "ready to act" state; the accent alone would collapse the two. */
 .planning-commit--sending .planning-commit__status,
 .planning-commit--waiting .planning-commit__status,
 .planning-commit--unlocking .planning-commit__status {
@@ -655,11 +730,24 @@
 
 .hud-exit-button,
 .hud-settings-button {
+    min-width: 46px;
     min-height: 46px;
     flex-shrink: 0;
-    padding: 6px 14px;
+    padding: 6px;
     justify-content: center;
-    font-size: 14px;
+    align-items: center;
+}
+
+.hud-settings-button .hud-settings-button__icon {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    margin: 0;
+    -unity-background-image-tint-color: var(--toy-text);
+}
+
+.hud-settings-button:hover .hud-settings-button__icon {
+    -unity-background-image-tint-color: var(--toy-text-on-deep);
 }
 
 /* Each dock chip is spaced by the one on its left, the way the commit cluster spaces itself, so the
@@ -668,9 +756,6 @@
     margin-right: 8px;
 }
 
-/* The only one of the pair that ends the match, so it is kept off the chip a player reaches for
-   mid-round and given the ink a destructive action wears everywhere else. Quiet rather than
-   filled: it is a way out, not something the HUD should be recommending. */
 .hud-exit-button {
     color: var(--toy-danger-copy);
     border-color: var(--toy-danger-copy);
@@ -679,6 +764,7 @@
 /* === UNIT CARDS === */
 
 .unit-card-host {
+    position: relative;
     flex-grow: 1;
     flex-shrink: 0;
     width: 0;
@@ -693,12 +779,8 @@
 }
 
 .enemy-unit-card-host {
-    flex-grow: 1;
-    flex-shrink: 0;
-    width: 0;
     min-width: 220px;
     max-width: 320px;
-    min-height: 72px;
     margin-right: 6px;
 }
 
@@ -706,61 +788,117 @@
     margin-right: 0;
 }
 
-/* The leading rule is the card's identity: team colour at rest, the selection
-   mark while the card is the one being edited, and the accent once its ability
-   is the order. A player scanning the dock reads that three-pixel edge long
-   before they read the name on the card. */
+.unit-card-shadow {
+    position: absolute;
+    left: 5px;
+    right: 5px;
+    bottom: 0;
+    height: 10px;
+    background-image: url("project://database/Assets/UI/Shared/Textures/ScrimTop.png");
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-background-image-tint-color: rgba(4, 7, 9, 0.75);
+}
+
 .unit-card {
     position: relative;
     flex-grow: 1;
     width: 100%;
-    height: 100%;
-    min-height: 76px;
+    min-height: 70px;
+    margin-bottom: 5px;
     flex-direction: row;
     overflow: hidden;
     background-color: var(--toy-surface-raised);
+    background-image: url("project://database/Assets/UI/Shared/Textures/PanelSheen.png");
+    -unity-background-scale-mode: stretch-to-fill;
     border-width: var(--toy-stroke-thin);
     border-color: var(--toy-edge);
+    border-top-color: var(--toy-edge-strong);
     border-left-width: var(--toy-accent-rule);
     border-left-color: var(--toy-team-friendly);
+    border-bottom-width: 3px;
+    border-bottom-color: rgb(11, 15, 18);
     border-radius: var(--toy-radius-md);
 }
 
-/* Selection and "ability ordered" were two shades of one orange, which left the
-   loudest colour in the interface meaning both "you are pointing at this" and
-   "this is what the unit will do with its round". They are separate facts, so
-   they are now separate marks. Selection takes --toy-select — on the HUD's dark
-   chrome that is the near-white everything else inverts to — and it moves the
-   line work only, leaving the accent free to answer the question the dock
-   exists for. */
+.unit-card--enemy {
+    border-left-color: var(--toy-team-enemy);
+}
+
 .unit-card--selected {
     border-color: var(--toy-select);
     border-left-color: var(--toy-select);
+    border-bottom-color: var(--toy-select-pressed);
 }
 
-/* Ordered. The only filled card on the strip, so the dock answers "what have I
-   already committed" from across the screen without a word being read. */
 .unit-card--ability {
     background-color: var(--toy-primary-tint);
     border-color: var(--toy-primary-pressed);
     border-left-color: var(--toy-primary);
+    border-bottom-color: rgb(92, 55, 6);
 }
 
-/* Ordered and being edited at once. The accent keeps the fill and the leading
-   rule, selection keeps the outline, and neither fact hides the other. */
 .unit-card--ability.unit-card--selected {
     border-color: var(--toy-select);
     border-left-color: var(--toy-primary);
+    border-bottom-color: var(--toy-select-pressed);
 }
 
-/* Fading the card fades its type with it, and which unit is gone is still
-   something the player is reading. Held high enough that the ability line stays
-   above 4.5:1 against the faded plate; the red rule and the state line are what
-   say the card is out. */
 .unit-card--disabled {
-    opacity: 0.8;
-    border-color: var(--toy-danger-pressed);
     border-left-color: var(--toy-danger);
+}
+
+.unit-card--down {
+    background-color: var(--toy-ground);
+    background-image: none;
+    border-color: var(--toy-disabled-border);
+    border-top-color: var(--toy-edge);
+    border-left-color: var(--toy-disabled-ink);
+    border-bottom-color: rgb(8, 11, 13);
+}
+
+.unit-card__back {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.unit-card__back-hatch {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 6px;
+    bottom: 6px;
+    background-image: url("project://database/Assets/UI/Shared/Textures/Hatch.png");
+    background-repeat: repeat;
+    background-size: 18px 18px;
+    -unity-background-image-tint-color: rgba(173, 199, 209, 0.16);
+    border-width: 1px;
+    border-color: var(--toy-divider);
+}
+
+.unit-card__back-name {
+    padding: 2px 10px;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: 15px;
+    color: var(--toy-text-muted);
+    letter-spacing: var(--toy-track-label);
+    background-color: var(--toy-ground);
+    white-space: nowrap;
+}
+
+/* Driven by UnitCardElement; fully clear at rest. */
+.unit-card__shade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    opacity: 0;
+    background-color: rgb(0, 0, 0);
 }
 
 .unit-card__select {
@@ -768,7 +906,8 @@
     flex-grow: 1;
     width: 100%;
     min-width: 0;
-    padding: 0;
+    padding: 0 0 6px 0;
+    margin: 0;
     flex-direction: row;
     align-items: stretch;
     overflow: hidden;
@@ -803,6 +942,11 @@
     border-color: var(--toy-focus);
 }
 
+.unit-card--enemy .unit-card__select,
+.unit-card--enemy .unit-card__select:disabled {
+    opacity: 1;
+}
+
 .unit-card__ability-vignette {
     position: absolute;
     left: 0;
@@ -817,25 +961,11 @@
     transition-property: opacity;
 }
 
-/* A warm cast behind the card, not a graphic on top of it. At the old 0.42 the flare
-   painted opaque brown shapes across the label; even at 0.13 its peak was still a
-   solid brown. The amber border and label carry the state, so this only needs to
-   warm the surface. */
 .unit-card--ability .unit-card__ability-vignette {
     opacity: 0.06;
 }
 
-/* 4:3, the shape of a portrait file, so the picture fills the frame instead of
-   being fitted into a box of a different shape and leaving bands of bare plate
-   over and under the character.
-
-   Height is what gives way to get there, not width. A plate that keeps the
-   card's full 78 can only hold a 4:3 picture at 104 wide, and the copy cannot
-   pay that: at 1700 the ability line already has ten pixels less than it wants
-   with the frame at its old 78. So the plate hugs the picture and centres in the
-   row, which costs the copy nothing and crops nothing off the character. The two
-   numbers are tied by hand — USS has no aspect-ratio property — so anything that
-   changes one changes the other. */
+/* 4:3; the two numbers are tied by hand. */
 .unit-card__portrait {
     position: relative;
     align-self: center;
@@ -851,45 +981,74 @@
     flex-grow: 1;
     min-width: 0;
     justify-content: center;
-    padding: 8px 12px;
+    padding: 6px 12px;
+    -unity-text-align: middle-left;
 }
 
-/* Shared skeleton. The two strips are different components wearing one template,
-   so each sets its own size where it needs to differ. */
 .unit-card__name {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: 11px;
+    color: var(--toy-text-copy);
+    letter-spacing: var(--toy-track-label);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.unit-card__ability {
+    margin-top: 2px;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: 19px;
     color: var(--toy-text);
     letter-spacing: var(--toy-track-label);
     white-space: nowrap;
     overflow: hidden;
 }
 
+.unit-card--ability-cooldown .unit-card__ability {
+    color: var(--toy-text-copy);
+}
+
+.unit-card--ability .unit-card__ability {
+    color: var(--toy-primary-copy);
+}
+
+/* Kept for the state the card reports to tests and tooling. */
+.unit-card__state,
+.unit-card__health-value {
+    display: none;
+}
+
 .unit-card__health {
-    min-height: 14px;
-    margin-top: 5px;
-    flex-direction: row;
-    align-items: center;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 6px;
 }
 
 .unit-card__health-track {
     position: relative;
     flex-grow: 1;
-    height: 9px;
-    margin-right: 9px;
     overflow: hidden;
     background-color: var(--toy-inset);
-    border-width: var(--toy-stroke-thin);
-    border-color: var(--toy-edge);
-    border-radius: 0;
+    border-top-width: 1px;
+    border-top-color: rgba(0, 0, 0, 0.55);
 }
 
-/* The fill was danger red at every level on both teams, so its colour repeated
-   what its width already said. UnitCardElement drives these three from the
-   thresholds in TeamPalette, which the world-space bar over the unit reads too
-   — the two bars show one number and used to disagree about its colour. */
+.unit-card__health-loss,
 .unit-card__health-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
     width: 0%;
-    height: 100%;
+}
+
+.unit-card__health-loss {
+    background-color: rgba(255, 236, 214, 0.85);
+}
+
+.unit-card__health-fill {
     background-color: var(--toy-health-high);
     transition-duration: var(--toy-motion-fast);
     transition-property: background-color;
@@ -907,116 +1066,6 @@
     background-color: var(--toy-health-critical);
 }
 
-/* Drawn over the fill rather than under it, so the chunks survive at every
-   length instead of disappearing as the bar empties. */
-.unit-card__health-ticks {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    background-image: url("project://database/Assets/UI/Shared/Textures/HealthTicks.png");
-    background-repeat: repeat;
-    background-size: 14px 8px;
-}
-
-.unit-card__health-value {
-    min-width: 78px;
-    font-size: 14px;
-    color: var(--toy-text);
-    -unity-text-align: middle-right;
-}
-
-.unit-card__ability {
-    color: var(--toy-text-copy);
-    white-space: normal;
-}
-
-/* === ABILITY CARDS ===
-
-   The dock is five ability buttons, not a second roster.
-
-   A unit's health, its position and its cooldown are all readable on the board
-   itself: the bar above it, the square under it, and the charge dial cut into
-   its base plate. What the board cannot take is the one order that is not a
-   place — spend this unit's round on its ability instead of on movement — so
-   that is the only thing these cards are for, and the ability is the headline
-   with the unit as the kicker above it. That is the exact inverse of the contact
-   cards along the top edge, which is what stops the two strips reading as one
-   component printed at two sizes. */
-
-/* Both lines hang off one left edge. Centred, they sat on two different widths
-   and the kicker floated above the name aligned to nothing; the portrait is
-   already a hard left edge, so the type may as well use it. Inherited by both
-   labels, and set here because the card's button ancestor centres its text. */
-.unit-card--friendly .unit-card__copy {
-    -unity-text-align: middle-left;
-}
-
-/* Whose. The portrait beside it has already answered this, so the line only
-   confirms it. De-emphasis is carried by size and tracking rather than by
-   value: the muted step lands at 4.5:1 on a card, which is not a quiet label at
-   eleven pixels, it is a squint. Held clear of the state mark on its right. */
-.unit-card--friendly .unit-card__name {
-    padding-right: 76px;
-    font-size: 11px;
-    color: var(--toy-text-copy);
-}
-
-/* What pressing the card orders, and the only word on it a player should have
-   to hunt for. The display face, because this is chrome rather than prose. */
-.unit-card--friendly .unit-card__ability {
-    margin-top: 2px;
-    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
-    font-size: 19px;
-    color: var(--toy-text);
-    letter-spacing: var(--toy-track-label);
-    white-space: nowrap;
-    overflow: hidden;
-}
-
-/* Recharging, so the name is a fact about the unit rather than an offer. Kept a
-   real step above muted: the count in the disc is what says unavailable, and it
-   says it without relying on the colour. */
-.unit-card--friendly.unit-card--ability-cooldown .unit-card__ability {
-    color: var(--toy-text-copy);
-}
-
-/* Ordered. */
-.unit-card--friendly.unit-card--ability .unit-card__ability {
-    color: var(--toy-primary-copy);
-}
-
-/* A dead unit's card keeps its place so the dock does not reflow mid-round, and
-   says so with a mark laid over the copy rather than a line stacked under it: a
-   card sized for two lines cannot grow a third, and the one that tried was
-   clipped top and bottom. Same treatment the contact strip already gives the
-   same fact. */
-.unit-card--friendly .unit-card__state {
-    position: absolute;
-    top: 0;
-    right: 0;
-    min-height: 13px;
-    margin-top: 0;
-    font-size: 11px;
-}
-
-.unit-card__state {
-    min-height: 0;
-    margin-top: 4px;
-    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
-    font-size: 13px;
-    color: var(--toy-danger-copy);
-    letter-spacing: var(--toy-track-label);
-}
-
-/* The ability slot is a disc, because every ability in every game of this shape
-   is a disc: round frame, and a number over it while it recharges.
-
-   It sits in the row rather than pinned over a corner of the card, so the card
-   reads left to right as portrait, name, charge, and nothing has to reserve
-   space for anything. Only the dock ever draws it — the contact strip hides its
-   own — so its states below are written unscoped. */
 .unit-card__flip-indicator {
     flex-shrink: 0;
     align-self: center;
@@ -1033,9 +1082,6 @@
     transition-property: border-color, background-color;
 }
 
-/* The flip glyph went with the mechanic that named it: a card with one face is
-   not turned over, it is pressed. Its node stays on as the charged pip, which is
-   what the disc shows when it has no count to show instead. */
 .unit-card__flip-icon {
     position: absolute;
     width: 9px;
@@ -1060,9 +1106,6 @@
     border-color: var(--toy-text-copy);
 }
 
-/* Ordered. The disc is the only place the accent is spent at full strength and
-   only ever on the cards whose round is already committed, which is what keeps
-   it meaning "this is the action" rather than "this is a card". */
 .unit-card--ability .unit-card__flip-indicator {
     background-color: var(--toy-primary);
     border-color: var(--toy-primary-hover);
@@ -1072,9 +1115,6 @@
     background-color: var(--toy-text-on-accent);
 }
 
-/* Recharging. The pip gives way to the rounds still to come, the same number the
-   dial on the unit's own base plate is working through, so the count is legible
-   without the colour and the two surfaces never disagree. */
 .unit-card__flip-indicator--cooldown {
     background-color: var(--toy-inset);
     border-color: var(--toy-divider);
@@ -1088,97 +1128,10 @@
     color: var(--toy-text-muted);
 }
 
-/* A dead unit has no round to spend, so its card drops the disc rather than
-   dimming it. Faded, a charged pip still reads as an ability sitting ready, and
-   the one thing this card must not say is "press me". */
 .unit-card--disabled .unit-card__flip-indicator {
     display: none;
 }
 
-/* === ENEMY CONTACT CARDS === */
-
-/* The enemy strip's whole identity is its leading rule, so it carries the team
-   red the enemy units on the board are painted with, not the destructive-action
-   red. */
-.unit-card--enemy {
-    min-height: 72px;
-    background-color: var(--toy-surface-quiet);
-    border-color: var(--toy-edge);
-    border-left-color: var(--toy-team-enemy);
-}
-
-/* On a dark card "stronger" means brighter, so the active enemy ring steps up to
-   the light copy red rather than down to the deep one. */
-.unit-card--enemy-active {
-    border-color: var(--toy-team-enemy-copy);
-    border-left-color: var(--toy-team-enemy-copy);
-}
-
-.unit-card--enemy-eliminated {
-    background-color: var(--toy-disabled-surface);
-    border-color: var(--toy-disabled-border);
-    border-left-color: var(--toy-text-muted);
-}
-
-.unit-card--enemy .unit-card__select {
-    min-width: 0;
-    background-color: var(--toy-transparent);
-    border-width: 0;
-    opacity: 1;
-}
-
-.unit-card--enemy .unit-card__select:disabled {
-    background-color: var(--toy-transparent);
-    opacity: 1;
-}
-
-.unit-card--enemy .unit-card__copy {
-    position: relative;
-    justify-content: center;
-    padding: 6px 9px;
-}
-
-.unit-card--enemy .unit-card__name {
-    padding-right: 84px;
-    font-size: 14px;
-    white-space: nowrap;
-}
-
-.unit-card--enemy .unit-card__health-track {
-    height: 7px;
-}
-
-.unit-card--enemy .unit-card__ability {
-    margin-top: 3px;
-    font-size: 12px;
-    white-space: normal;
-}
-
-.unit-card--enemy .unit-card__state {
-    position: absolute;
-    top: 0;
-    right: 0;
-    min-height: 13px;
-    margin-top: 0;
-    font-size: 12px;
-    color: var(--toy-danger-copy);
-}
-
-.unit-card--enemy-eliminated .unit-card__name,
-.unit-card--enemy-eliminated .unit-card__ability,
-.unit-card--enemy-eliminated .unit-card__health-value {
-    color: var(--toy-text-muted);
-}
-
-.unit-card--enemy-eliminated .unit-card__health-fill {
-    background-color: var(--toy-text-muted);
-}
-
-.unit-card--enemy-eliminated .unit-card__state {
-    color: var(--toy-text-muted);
-}
-
-.unit-card--enemy .unit-card__flip-indicator,
 .unit-card--enemy .unit-card__ability-vignette {
     display: none;
 }
@@ -1231,15 +1184,7 @@
 
 /* === ESCORT LEG BRIEFING === */
 
-/* The screen that opens a leg. The roles swap between legs and the readout that carries the role
-   for the rest of the leg is caption-sized, so a player who has to go looking for it has already
-   spent the round that mattered finding out.
- 
-   Built as the same left command rail the debrief and the front end use — eyebrow, rule, the one
-   word, then the line that says what it costs — rather than as a centre slam, for the reason
-   written over .results-overlay. The coin sits to the right of the rail as an object on the table.
-   Its space is reserved from the first frame, so the toss never shifts the composition under
-   itself. */
+/* The coin's space is reserved from the first frame so the toss never shifts the layout. */
 .escort-briefing {
     position: absolute;
     left: 0;
@@ -1251,24 +1196,11 @@
     justify-content: flex-start;
     padding-left: 104px;
     padding-right: var(--toy-space-xl);
-    /* The scrim, not the ground: the board stays legible through it, which is the point — the
-       leg's ground is what the role being announced is about, and a briefing that hides it is a
-       loading screen. The same value every other full-screen overlay in this HUD sits on.
- 
-       Translucency means the type is measured against the board rather than against one known
-       value, so the numbers below are worst cases, taken against the dark tokens this screen
-       resolves under (see .game-screen above). Over the pale wall caps, the brightest thing the
-       board normally puts behind it: Protect 6.8:1, Defend 6.5:1, Both 6.3:1, and the eyebrow and
-       brief 5.6:1. Against a blown-out white pixel — a muzzle flash sat directly behind a letter —
-       the same five hold 5.7, 5.4, 5.2, 4.7 and 4.7:1, so every step of the screen still clears AA
-       for normal text in the worst frame it can be caught in. */
     background-color: var(--toy-scrim);
     opacity: 0;
 }
 
-/* The curtain. Opaque while the board behind it is being torn down and rebuilt, then eased away
-   under the role card so the new leg is revealed rather than cut to. It is the whole reason a leg
-   no longer needs a scene load to hide its rebuild — see GameLoop.OpenNextLeg. */
+/* Opaque while the board is torn down and rebuilt between legs; see GameLoop.OpenNextLeg. */
 .escort-briefing__curtain {
     position: absolute;
     left: 0;
@@ -1285,19 +1217,13 @@
     opacity: 0;
 }
 
-/* The eyebrow takes the brief's ink rather than the muted step below it. Over a translucent page
-   the muted step measures 4.5:1 at best and 3.7:1 against a blown-out pixel, and this is a 12px
-   label. It gives up nothing: it is already a second voice by size, tracking and the accent rule
-   on its left edge, which is what the type scale asks de-emphasis to be carried by.
- 
-   Scoped through .toybox-ui to match the specificity of the .section-label rule it is overriding;
-   a bare class selector loses to it and silently leaves the muted value in place. */
+/* Scoped through .toybox-ui to match the specificity of the .section-label rule it overrides; a bare
+   class selector loses to it. */
 .toybox-ui .escort-briefing__leg {
     align-self: flex-start;
     color: var(--toy-text-copy);
 }
 
-/* The debrief's own mark, at the debrief's own size. */
 .escort-briefing__rule {
     width: 260px;
     height: var(--toy-accent-rule);
@@ -1306,22 +1232,16 @@
     background-color: var(--toy-primary);
 }
 
-/* One word, so unlike the debrief's sentence it can take the whole rail and never wrap. */
 .escort-briefing__role {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
     font-size: 92px;
     color: var(--toy-text);
     letter-spacing: var(--toy-track-display);
     -unity-text-align: middle-left;
-    /* The halo earns its place back now the page is translucent: on this half of the palette the
-       stage shadow is a dark one, so it deepens the page immediately behind the glyph, which is
-       exactly the frame where a bright board pixel would otherwise be sat under a letter. */
     text-shadow: 0 4px 20px var(--toy-shadow-stage);
     white-space: nowrap;
 }
 
-/* Protecting is the objective, so it takes the accent the objective owns everywhere else.
-   Defending is the ink. The decider is neither, so it takes the board's own blue. */
 .escort-briefing__role--protect {
     color: var(--toy-primary-copy);
 }
@@ -1344,8 +1264,7 @@
     opacity: 0;
 }
 
-/* The coin is drawn by Painter2D over this square, which is why it carries a size and no paint of
-   its own. */
+/* Drawn by Painter2D over this square, so it carries a size and no paint of its own. */
 .escort-briefing__stage {
     width: 360px;
     height: 360px;
@@ -1353,13 +1272,8 @@
     margin-left: var(--toy-space-xl);
 }
 
-/* The word on the coin's face. Squashed with the face it is stamped on, and sized in C# from the
-   radius so it survives every breakpoint below without restating itself.
- 
-   Its colour is set in C# too, and deliberately not from a token: the two faces are fills drawn by
-   Painter2D, so their ink has to be pinned to the fill rather than to the theme. Both candidate
-   tokens flip with the HUD's dark end — --toy-text put light grey on the bone face at 1.4:1 and
-   --toy-text-on-deep put near-black on the slate one at 2.2:1. */
+/* Sized and coloured in C#: the faces are Painter2D fills, so the ink is pinned to the fill rather than
+   to the theme. */
 .escort-briefing__coin-face {
     position: absolute;
     left: 0;
@@ -1380,9 +1294,6 @@
     background-color: var(--toy-scrim);
 }
 
-/* Kept short so the phase banner above and the dock below stay readable behind it. The round does
-   not stop for this panel and the player may be watching the timer while they reach for a
-   level. */
 .toybox-ui.settings-overlay .settings-panel {
     max-height: 62%;
     align-items: stretch;
@@ -1394,19 +1305,8 @@
     white-space: normal;
 }
 
-/* The verdict is not a dialog, and it is not a centre-slam either.
- 
-   Boxing it turned the loudest beat in the game into a notification, so the
-   panel gives up its plate, its border and its accent rule. But a huge
-   exclamation dropped dead-centre over a dimmed match is one specific game's
-   signature, and landing on it is imitation rather than influence. So the
-   debrief is anchored to the left margin instead — the same command-rail idiom
-   the title and character screens are built on — and reads as a block: eyebrow,
-   rule, verdict, then the two things you can do about it. */
-/* Scoped through .toybox-ui to outrank the shared .toybox-ui.modal-shade, which centres its
-   child and sets padding with the shorthand. A bare .results-overlay lost both, and the rail this
-   whole block describes was quietly rendering as a 900px column centred in the frame — the one
-   composition the comment above rules out. */
+/* Scoped through .toybox-ui to outrank .toybox-ui.modal-shade, which centres its child and sets padding
+   with the shorthand. */
 .toybox-ui.results-overlay {
     align-items: flex-start;
     justify-content: center;
@@ -1429,10 +1329,7 @@
     border-width: 0;
 }
 
-/* Capped in pixels, not per cent. The panel is content-sized now, so a
-   percentage cap resolves against a height the content itself is setting: the
-   view ends up shorter than what it holds and grows a scrollbar around three
-   lines of text. */
+/* Capped in pixels: a percentage cap resolves against the content-sized panel's own height. */
 .results-scroll {
     min-height: 0;
     max-height: 560px;
@@ -1449,9 +1346,7 @@
     color: var(--toy-text-muted);
 }
 
-/* The strike. Painted by MatchVerdictScreen over the whole screen rather than inside the panel,
-   because the burst is the moment the panel is reacting to and a burst clipped to a 900px column
-   is a graphic instead of an impact. */
+/* Painted by MatchVerdictScreen over the whole screen rather than inside the panel. */
 .results-stage {
     position: absolute;
     left: 0;
@@ -1460,7 +1355,6 @@
     bottom: 0;
 }
 
-/* Fires out left-to-right ahead of the word, so the rail is struck rather than drawn. */
 .results-mark {
     width: 300px;
     height: 3px;
@@ -1469,11 +1363,6 @@
     background-color: var(--toy-primary);
 }
 
-/* The word. Bigger than anything else the game sets, and free to be: the sentence that used to
-   share this line has moved to .results-status below it, so the verdict is one word that never
-   wraps and never has to be sized for the case where it does.
- 
-   The size is what carries the moment; the colour deliberately does not. */
 .results-headline {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
     font-size: 108px;
@@ -1484,12 +1373,6 @@
     white-space: nowrap;
 }
 
-/* A win is the brightest thing on the screen and a loss goes cool — still no hue for either, for
-   the reason written over --toy-defeat.
- 
-   This is the one place in the HUD that goes to white. The body ladder tops out at an off-white
-   chosen so a player can stare at it for twenty minutes, which is not the brief for a word held
-   for one second at the end of the match. */
 .results-overlay--victory .results-headline {
     color: rgb(247, 251, 253);
 }
@@ -1498,9 +1381,6 @@
     color: var(--toy-defeat);
 }
 
-/* How the match was decided, which is the whole reason the word above means anything. Reads as
-   copy rather than as a second verdict: the display face, the obliquity and the halo all come off,
-   exactly as they do on the leg briefing's brief. */
 .results-status {
     max-width: 560px;
     margin-top: var(--toy-space-sm);
@@ -1508,6 +1388,69 @@
     color: var(--toy-text-copy);
     -unity-text-align: middle-left;
     white-space: normal;
+}
+
+.results-rewards {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
+.results-reward {
+    margin-top: var(--toy-space-md);
+    margin-right: var(--toy-space-md);
+    padding: 6px 14px 6px 10px;
+    background-color: var(--toy-surface-raised);
+    border-left-width: var(--toy-accent-rule);
+    border-left-color: var(--toy-edge-strong);
+}
+
+.toybox-ui .results-reward__icon {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+}
+
+.results-reward__value {
+    font-size: 34px;
+    min-width: 54px;
+}
+
+.results-reward__delta {
+    margin-left: var(--toy-space-sm);
+    padding: 2px 8px;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
+    font-size: var(--toy-type-body-lg);
+    color: var(--toy-text-copy);
+    background-color: var(--toy-surface-quiet);
+    opacity: 0;
+    translate: 0 8px;
+    transition-property: opacity, translate;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out-back;
+}
+
+.results-reward__delta--shown {
+    opacity: 1;
+    translate: 0 0;
+}
+
+.results-reward--gain {
+    border-left-color: var(--toy-primary);
+}
+
+.results-reward--gain .results-reward__delta {
+    color: var(--toy-text-on-primary);
+    background-color: var(--toy-primary);
+}
+
+.results-reward--loss {
+    border-left-color: var(--toy-danger);
+}
+
+.results-reward--loss .results-reward__delta {
+    color: var(--toy-text-on-danger);
+    background-color: var(--toy-danger);
 }
 
 .results-actions {
@@ -1559,8 +1502,6 @@
     color: var(--toy-text);
 }
 
-/* Board and order list sit side by side so the panel spends its width instead of its height; the
-   whole reveal has to fit without the board being cut in half by the scroll view. */
 .report-body {
     flex-direction: row;
     align-items: flex-start;
@@ -1573,8 +1514,7 @@
     margin-right: var(--toy-space-md);
 }
 
-/* The painter letterboxes a 15:10 board inside whatever box it is given, so the height here only
-   has to be close; it decides how much of the panel the picture is allowed to claim. */
+/* The painter letterboxes a 15:10 board inside this box, so the height only has to be close. */
 .report-board {
     height: 306px;
     background-color: var(--toy-ground);
@@ -1583,9 +1523,7 @@
     border-radius: var(--toy-radius-md);
 }
 
-/* The team fills mirror TeamPalette and cannot move, and the red one only just
-   carries white — so the numeral takes the fixed ink rather than --toy-text,
-   which is a shade off white here and drops the enemy badge to 4.0:1. */
+/* Fixed ink rather than --toy-text: the team fills mirror TeamPalette and cannot move. */
 .report-board__badge {
     position: absolute;
     -unity-text-align: middle-center;
@@ -1600,8 +1538,6 @@
     background-color: var(--toy-team-enemy-deep);
 }
 
-/* Above the board rather than below it: this is the sentence that answers "what just happened",
-   and under a 300px board it lands past the fold of the scroll view. */
 .report-summary {
     min-height: 20px;
     margin-bottom: var(--toy-space-sm);
@@ -1638,8 +1574,6 @@
     border-radius: 0;
 }
 
-/* Dashed strokes are the board's mark for "this was not the plan"; the swatch has to say the same
-   thing, and a two-pixel dashed rule is the closest USS gets to the painted line. */
 .report-legend__glyph--dodge {
     height: 0;
     background-color: var(--toy-transparent);
@@ -1670,8 +1604,7 @@
     color: var(--toy-text-muted);
 }
 
-/* Wide enough that "Moved 3 cells to (12, 4)" and an HP readout both fit on one row; below this the
-   order text clips mid-coordinate, which reads as a rendering bug rather than a truncation. */
+/* Below this width the order text clips mid-coordinate. */
 .report-orders {
     width: 368px;
     flex-shrink: 0;
@@ -1714,8 +1647,7 @@
     color: var(--toy-team-enemy-copy);
 }
 
-/* The order text is the only part allowed to give up room; letting it grow unbounded pushed the
-   whole column past the panel and produced a horizontal scrollbar. */
+/* Unbounded growth pushes the column past the panel and adds a horizontal scrollbar. */
 .report-order-row__order {
     flex-grow: 1;
     flex-shrink: 1;
@@ -1753,8 +1685,6 @@
 
 /* === BREAKPOINTS === */
 
-/* Below this the board and the order list would each be too narrow to read, so the reveal becomes
-   one column and the panel scrolls instead. */
 .narrow .report-body,
 .phone .report-body {
     flex-direction: column;
@@ -1780,9 +1710,8 @@
     width: 100px;
 }
 
-/* The dock reserves camera space rather than floating over the board, so it stays flush to the
-   screen edges at every breakpoint; the camera does not paint the band behind it, and insetting it
-   would leave that margin unpainted. */
+/* The camera does not paint the band behind the dock, so it stays flush to the screen edges at every
+   breakpoint. */
 .compact .hud-dock {
     padding-left: 12px;
     padding-right: 12px;
@@ -1799,62 +1728,17 @@
     max-width: 280px;
 }
 
-.compact .unit-card__select {
-    flex-grow: 1;
-    width: 100%;
-    min-width: 0;
-}
-
-/* A compact ability card bottoms out at 240 wide, where the ability line has 51
-   pixels to spare and no more, so the frame steps down rather than the copy. Same
-   ratio, same picture size as the old 48-wide frame rendered anyway — it is the
-   plate around it that stops being oversized. Friendly only: the enemy card has
-   room to spare at this breakpoint and keeps the full frame. */
-.compact .unit-card--friendly .unit-card__portrait {
+.compact .unit-card__portrait {
     width: 48px;
     min-width: 48px;
     height: 36px;
 }
 
 .compact .unit-card__copy {
-    padding: 6px 42px 6px 9px;
-}
-
-.compact .unit-card__name {
-    font-size: 15px;
-}
-
-.compact .unit-card__ability {
-    font-size: 10px;
-}
-
-.compact .unit-card__state {
-    font-size: 10px;
-}
-
-.compact .unit-card--enemy .unit-card__name {
-    padding-right: 78px;
-}
-
-.compact .unit-card--enemy .unit-card__state,
-.compact .unit-card--enemy .unit-card__health-value {
-    font-size: 11px;
-}
-
-/* The sizes above were written when both strips shared one hierarchy. An ability
-   card inverts it, so it restates its own here rather than inheriting a 15px
-   kicker over a 10px headline. The copy also stops reserving a column for the
-   disc, which now sits in the row beside it. */
-.compact .unit-card--friendly .unit-card__copy {
     padding: 6px 9px;
 }
 
-.compact .unit-card--friendly .unit-card__name {
-    padding-right: 68px;
-    font-size: 11px;
-}
-
-.compact .unit-card--friendly .unit-card__ability {
+.compact .unit-card__ability {
     font-size: 17px;
 }
 
@@ -1901,8 +1785,6 @@
     font-size: var(--toy-type-title-lg);
 }
 
-/* The rail and the coin stop competing for the same row well before the phone breakpoint: at
-   1280 the two together are wider than the board they are sat over. */
 .narrow .escort-briefing {
     padding-left: 56px;
 }
@@ -1953,6 +1835,39 @@
     height: auto;
 }
 
+.phone .replay-bar,
+.phone .replay-bar.toybox-ui .replay-bar__step,
+.phone .replay-bar.toybox-ui .replay-bar__scrubber,
+.phone .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__input,
+.phone .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__drag-container {
+    height: var(--toy-target-compact);
+    min-height: var(--toy-target-compact);
+}
+
+.phone .replay-bar.toybox-ui .replay-bar__step {
+    width: 56px;
+    min-width: 56px;
+}
+
+.phone .replay-bar.toybox-ui .replay-layer {
+    height: var(--toy-target-compact);
+    min-height: var(--toy-target-compact);
+}
+
+.phone.short .replay-bar.toybox-ui .replay-layer {
+    height: 36px;
+    min-height: 36px;
+}
+
+.phone.short .replay-bar,
+.phone.short .replay-bar.toybox-ui .replay-bar__step,
+.phone.short .replay-bar.toybox-ui .replay-bar__scrubber,
+.phone.short .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__input,
+.phone.short .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__drag-container {
+    height: 36px;
+    min-height: 36px;
+}
+
 .phone .hud-header-actions {
     width: 100%;
     margin-left: 0;
@@ -2001,37 +1916,14 @@
 }
 
 .phone .unit-card {
-    min-height: 92px;
-}
-
-.phone .unit-card__select {
-    width: 100%;
-    min-width: 0;
-    min-height: 84px;
+    min-height: 86px;
 }
 
 .phone .unit-card__copy {
-    padding: 8px 42px 8px 9px;
-}
-
-.phone .unit-card__name {
-    font-size: 15px;
-}
-
-.phone .unit-card__ability {
-    font-size: 11px;
-}
-
-.phone .unit-card--friendly .unit-card__copy {
     padding: 8px 9px;
 }
 
-.phone .unit-card--friendly .unit-card__name {
-    padding-right: 68px;
-    font-size: 11px;
-}
-
-.phone .unit-card--friendly .unit-card__ability {
+.phone .unit-card__ability {
     font-size: 17px;
 }
 
@@ -2043,31 +1935,19 @@
 .phone .enemy-unit-card-host {
     width: 210px;
     min-width: 210px;
+    max-width: 210px;
 }
 
 .phone .unit-card--enemy {
-    min-height: 72px;
-    flex-direction: row;
-}
-
-.phone .unit-card--enemy .unit-card__select {
-    width: 100%;
-    min-height: 0;
+    min-height: 66px;
 }
 
 .phone .unit-card--enemy .unit-card__copy {
     padding: 5px 8px;
 }
 
-.phone .unit-card--enemy .unit-card__name {
-    padding-right: 78px;
-    font-size: 14px;
-}
-
-.phone .unit-card--enemy .unit-card__ability,
-.phone .unit-card--enemy .unit-card__state,
-.phone .unit-card--enemy .unit-card__health-value {
-    font-size: 10px;
+.phone .unit-card--enemy .unit-card__ability {
+    font-size: 15px;
 }
 
 .phone .phase-notch .phase-label {
@@ -2107,8 +1987,6 @@
     align-self: stretch;
 }
 
-/* Kept opposite the hill readout at every breakpoint: on a phone both can be up at once, and the
-   one that says the match is paused must not be the one that gets covered. */
 .phone .rejoin-notice {
     top: 0;
     left: 0;
@@ -2136,7 +2014,6 @@
     font-size: 28px;
 }
 
-/* No room for a rail beside an object, so the coin goes above the words and both centre. */
 .phone .escort-briefing {
     flex-direction: column-reverse;
     align-items: center;
@@ -2213,11 +2090,8 @@
     padding-bottom: 4px;
 }
 
-/* The ability cards' own height is already the floor a short viewport wants, so
-   there is nothing left here to take off them. */
-.short .enemy-unit-card-host,
-.short .unit-card--enemy {
-    min-height: 72px;
+.short .enemy-unit-card-host {
+    min-height: 76px;
 }
 
 .short .phase-notch .phase-label {
@@ -2239,11 +2113,8 @@
     padding-bottom: 7px;
 }
 
-/* A landscape phone is short before it is narrow. Stacking the dock, as the phone breakpoint does
-   for a portrait one, costs the board more height than it wins the cards in width: measured on a
-   936x432 panel it took the dock to 188px and left the board 0.325 of the screen, under the
-   floor FitBoardViewport accepts, so the board kept a stale viewport. The row comes back here and
-   the cards scroll sideways instead. */
+/* Stacking the dock on a landscape phone drops the board under the floor FitBoardViewport accepts, so
+   the row stays and the cards scroll sideways. */
 .phone.short .hud-dock__row {
     flex-direction: row;
     align-items: center;
@@ -2284,4 +2155,644 @@
     width: 42%;
     min-height: 54px;
     padding: 6px 10px 8px 10px;
+}
+
+/* Never pickable, so the demonstrated gesture lands underneath. */
+.tutorial-guide {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.tutorial-hand {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 76px;
+    height: 92px;
+    transform-origin: 28px 5px;
+}
+
+.match-intro {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--toy-scrim);
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.25s;
+    transition-delay: 0.2s;
+    transition-timing-function: ease-out;
+}
+
+.match-intro--in {
+    opacity: 1;
+    transition-duration: 0.2s;
+    transition-delay: 0s;
+}
+
+.match-intro__band {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+}
+
+.match-intro__side {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    padding-top: var(--toy-space-md);
+    padding-bottom: var(--toy-space-md);
+    transition-property: translate;
+    transition-duration: 0.34s;
+    transition-timing-function: ease-in-cubic;
+}
+
+.match-intro__side--enemy {
+    justify-content: flex-end;
+    padding-right: var(--toy-space-xl);
+    background-color: var(--toy-team-enemy-deep);
+    translate: -100% 0;
+}
+
+.match-intro__side--friendly {
+    justify-content: flex-start;
+    padding-left: var(--toy-space-xl);
+    background-color: var(--toy-team-friendly-deep);
+    translate: 100% 0;
+}
+
+.match-intro--in .match-intro__side {
+    translate: 0 0;
+    transition-duration: 1s;
+    transition-timing-function: ease-out-sine;
+}
+
+.match-intro--in .match-intro__side--friendly {
+    transition-delay: 0.35s;
+}
+
+.match-intro__name {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
+    font-size: 76px;
+    color: var(--toy-text-on-team);
+    letter-spacing: var(--toy-track-display);
+    white-space: nowrap;
+}
+
+.match-intro__versus {
+    width: 128px;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
+    font-size: 64px;
+    -unity-text-align: middle-center;
+    color: var(--toy-primary);
+    text-shadow: 0 4px 20px var(--toy-shadow-stage);
+    opacity: 0;
+    scale: 2.4 2.4;
+    transition-property: opacity, scale;
+    transition-duration: 0.16s, 0.3s;
+    transition-timing-function: ease-out, ease-out-back;
+}
+
+.match-intro--in .match-intro__versus {
+    opacity: 1;
+    scale: 1 1;
+    transition-delay: 1.3s, 1.3s;
+}
+
+.narrow .match-intro__name {
+    font-size: 60px;
+}
+
+.phone .match-intro__name {
+    font-size: 40px;
+}
+
+.phone .match-intro__versus {
+    width: 76px;
+    font-size: 40px;
+}
+
+
+
+/* === HANDHELD ===
+   GameHUDController spans the phase tab across the board, which only live layout can measure. */
+
+.handheld .enemy-unit-cards {
+    height: auto;
+    width: 112px;
+}
+
+.handheld .enemy-unit-cards .unity-scroll-view__content-container,
+.handheld.koth .enemy-unit-cards .unity-scroll-view__content-container,
+.handheld.escort .enemy-unit-cards .unity-scroll-view__content-container {
+    justify-content: flex-start;
+}
+
+.handheld .unit-card__select {
+    padding-bottom: 8px;
+}
+
+.handheld .unit-card__portrait {
+    display: flex;
+    align-self: stretch;
+    height: auto;
+    background-position-x: center;
+    background-repeat: no-repeat;
+}
+
+.handheld .unit-card__flip-indicator {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+}
+
+.handheld .unit-card__flip-icon {
+    width: 8px;
+    height: 8px;
+}
+
+.handheld .unit-card__cooldown {
+    font-size: 17px;
+}
+
+.handheld .unit-card__health {
+    height: 8px;
+}
+
+.handheld .hud-top {
+    position: relative;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: auto;
+    width: 112px;
+}
+
+.handheld #hill-status-readout {
+    justify-content: flex-start;
+    min-height: 0;
+    background-color: var(--toy-ground);
+    border-width: 0;
+    border-bottom-width: var(--toy-accent-rule);
+    border-bottom-color: var(--toy-edge-strong);
+    flex-direction: column;
+    align-items: center;
+    height: auto;
+    padding: 8px 6px;
+}
+
+.handheld .hud-top .hill-status-readout__icon {
+    display: flex;
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    margin-right: 10px;
+    margin: 0 0 4px 0;
+}
+
+.handheld #hill-status-readout .hill-status-readout__key {
+    display: none;
+}
+
+.handheld #hill-status-readout .hill-status-readout__value {
+    align-self: center;
+    height: auto;
+    padding: 0;
+    background-color: var(--toy-transparent);
+    border-width: 0;
+    color: var(--toy-text);
+    max-width: 100%;
+    font-size: 18px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.handheld #hill-status-readout .hill-status--blue {
+    color: var(--toy-team-friendly-copy);
+}
+
+.handheld #hill-status-readout .hill-status--red {
+    color: var(--toy-team-enemy-copy);
+}
+
+.handheld #hill-status-readout .hill-status--contested {
+    color: var(--toy-primary-copy);
+}
+
+.handheld .phase-notch {
+    height: 54px;
+    top: 0;
+    bottom: auto;
+    left: 100%;
+    right: auto;
+}
+
+.handheld .phase-notch .phase-notch__cap {
+    width: 20px;
+    min-width: 20px;
+}
+
+.handheld .phase-notch .phase-cluster {
+    height: 54px;
+    padding: 0 20px;
+}
+
+.handheld .phase-notch .phase-cluster__mark {
+    width: 18px;
+    min-width: 18px;
+    height: 20px;
+    margin-right: 12px;
+}
+
+.handheld .phase-notch .phase-label {
+    font-size: 24px;
+}
+
+.handheld .phase-notch .timer-label {
+    margin-left: 14px;
+    font-size: 34px;
+}
+
+.handheld .phase-notch--urgent .timer-label {
+    font-size: 40px;
+}
+
+.handheld .target-feedback,
+.handheld .coach-prompt__copy {
+    font-size: var(--toy-type-body);
+}
+
+.handheld .toybox-ui.results-overlay .results-panel {
+    width: 100%;
+    max-width: 100%;
+    align-items: stretch;
+}
+
+.handheld .hud-dock {
+    top: 0;
+    left: auto;
+    right: 0;
+    padding: 8px;
+    border-top-width: 0;
+    border-left-width: 1px;
+}
+
+.handheld .enemy-status-strip {
+    left: 0;
+    right: auto;
+    bottom: 0;
+    padding: 8px;
+    border-bottom-width: 0;
+    border-right-width: 1px;
+}
+
+.handheld .game-screen .hud-dock__row {
+    flex-grow: 1;
+    width: 152px;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.handheld .hud-crew {
+    flex-grow: 1;
+}
+
+.handheld .unit-cards {
+    flex-grow: 0;
+    height: auto;
+}
+
+.handheld .unit-cards .unity-scroll-view__content-viewport .unity-scroll-view__content-container,
+.handheld .enemy-unit-cards .unity-scroll-view__content-viewport .unity-scroll-view__content-container {
+    flex-grow: 0;
+    flex-direction: column;
+    width: 100%;
+}
+
+.handheld .unit-card-host,
+.handheld .enemy-unit-card-host {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    min-height: 0;
+    flex-grow: 0;
+    flex-shrink: 0;
+    margin-right: 0;
+    margin-bottom: 6px;
+}
+
+.handheld .unit-card-host--last,
+.handheld .enemy-unit-card-host--last {
+    margin-bottom: 0;
+}
+
+.handheld .unit-card {
+    height: 88px;
+    min-height: 88px;
+}
+
+.handheld .unit-card--enemy {
+    height: 84px;
+    min-height: 84px;
+}
+
+.handheld .unit-card__select,
+.handheld .unit-card--enemy .unit-card__select {
+    padding: 0 0 8px 0;
+}
+
+.handheld .unit-card__portrait,
+.handheld .unit-card--enemy .unit-card__portrait {
+    flex-grow: 1;
+    width: auto;
+    min-width: 0;
+    background-size: cover;
+    background-position-y: top;
+}
+
+.handheld .unit-card__copy,
+.handheld .unit-card__back-name {
+    display: none;
+}
+
+.handheld .unit-card__flip-indicator,
+.handheld .unit-card--enemy .unit-card__flip-indicator {
+    left: auto;
+    right: 4px;
+    bottom: 12px;
+}
+
+.mobile-match .unit-cards,
+.mobile-match .enemy-unit-cards,
+.mobile-match .phase-notch__cap,
+.mobile-match .phase-cluster__mark,
+.handheld .replay-bar,
+.handheld .hud-settings-button {
+    display: none;
+}
+
+.handheld .game-screen .hud-header-actions {
+    margin: 8px 0 0 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+}
+
+.handheld .planning-commit {
+    width: 100%;
+    min-width: 0;
+    min-height: 64px;
+    margin: 0;
+    padding-left: 0;
+}
+
+.handheld .planning-commit__status {
+    display: none;
+}
+
+.handheld .planning-commit__button {
+    flex-grow: 1;
+    min-width: 0;
+    min-height: 64px;
+    padding: 0 10px;
+    font-size: 26px;
+}
+
+.handheld .game-screen .hud-exit-button {
+    min-width: 0;
+    min-height: 56px;
+    margin: 6px 0 0 0;
+    padding: 0 10px;
+    font-size: 16px;
+}
+
+.handheld .hud-top .hill-status-readout,
+.handheld .hud-top .rejoin-notice {
+    position: relative;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    min-height: 0;
+    margin-top: 8px;
+    padding: 8px;
+}
+
+.handheld .hud-top .hill-status-readout__value,
+.handheld .hud-top .rejoin-notice__value {
+    flex-shrink: 1;
+    min-width: 0;
+    font-size: 18px;
+    letter-spacing: 0.5px;
+    white-space: normal;
+}
+
+.handheld .target-feedback {
+    top: auto;
+    left: auto;
+    right: 100%;
+    bottom: 8px;
+    max-width: 480px;
+    margin-left: 0;
+    margin-right: 8px;
+}
+
+.handheld .coach-prompt {
+    top: 66px;
+    left: auto;
+    right: 100%;
+}
+
+.handheld .coach-prompt__copy {
+    max-width: 92%;
+}
+
+.handheld .lesson-popup {
+    top: 0;
+    bottom: 0;
+    left: auto;
+    right: 100%;
+    margin-bottom: 0;
+    justify-content: center;
+}
+
+.handheld .toybox-ui.lesson-popup .lesson-popup__card {
+    max-width: 92%;
+}
+
+.handheld .toybox-ui.results-overlay {
+    padding-left: 96px;
+    padding-right: 96px;
+}
+
+.handheld .results-actions {
+    flex-direction: row;
+    align-items: center;
+}
+
+.handheld .results-button {
+    min-width: 220px;
+    min-height: 64px;
+    margin: 0 12px 0 0;
+}
+
+.handheld .toybox-ui.settings-overlay .settings-panel {
+    max-height: 92%;
+}
+
+
+.phase-notch .lesson-progress {
+    font-size: 16px;
+    color: var(--toy-primary-copy);
+    background-color: var(--toy-primary);
+    border-radius: var(--toy-radius-sm);
+    padding: 2px 9px;
+    margin-right: 12px;
+}
+
+.phase-notch .lesson-title {
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Bold UI SDF.asset");
+    font-size: 24px;
+    color: var(--toy-text);
+    letter-spacing: var(--toy-track-title);
+}
+
+.handheld .phase-notch .lesson-title {
+    font-size: 30px;
+}
+
+.handheld .phase-notch .lesson-progress {
+    font-size: 20px;
+}
+
+.handheld .mobile-match .hud-top {
+    width: auto;
+    max-width: 112px;
+}
+
+.handheld .mobile-match .phase-notch {
+    position: relative;
+    left: 0;
+    height: auto;
+    flex-shrink: 0;
+}
+
+.handheld .mobile-match .phase-notch .phase-cluster {
+    width: 100%;
+    height: auto;
+    flex-direction: column;
+    padding: 8px 4px;
+}
+
+.handheld .mobile-match .phase-notch .phase-label,
+.handheld .mobile-match .phase-notch .lesson-title {
+    width: 100%;
+    height: auto;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    font-size: 20px;
+}
+
+.handheld .mobile-match .phase-notch .lesson-progress,
+.handheld .mobile-match .phase-notch .timer-label {
+    height: auto;
+    margin: 0;
+}
+
+.mobile-match .hud-crew {
+    justify-content: flex-end;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    margin: 0;
+}
+
+.mobile-match .replay-bar.toybox-ui .replay-layers,
+.mobile-match .replay-bar.toybox-ui .replay-bar__steps {
+    width: 100%;
+    justify-content: space-between;
+    margin: 8px 0 0 0;
+}
+
+.mobile-match .replay-bar.toybox-ui .replay-bar__scrubber {
+    width: 100%;
+    min-width: 0;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__step,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-layer,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__scrubber,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__input,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__drag-container {
+    height: 48px;
+    min-height: 48px;
+    margin: 0;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui .replay-layer {
+    width: 48px;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__step {
+    width: 72px;
+}
+
+.mobile-match .phase-notch--urgent .timer-label {
+    color: var(--toy-primary);
+}
+
+.board-countdown {
+    display: none;
+}
+
+.mobile-match .board-countdown {
+    display: flex;
+    position: absolute;
+    right: 100%;
+    top: 0;
+    height: 180px;
+    -unity-text-align: middle-center;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Bold UI SDF.asset");
+    font-size: 120px;
+    color: white;
+    -unity-text-outline-width: 5px;
+    -unity-text-outline-color: rgb(151, 24, 33);
+    text-shadow: 0 4px 10px rgba(35, 5, 10, 0.75);
+    opacity: 0;
+    scale: 0.7 0.7;
+    transition-property: scale, opacity;
+    transition-duration: 0.45s;
+    transition-timing-function: ease-out;
+}
+
+.mobile-match .board-countdown--pulse {
+    opacity: 1;
+    scale: 1.4 1.4;
+    transition-duration: 0.12s;
+}
+
+.mobile-match .board-countdown--dodge {
+    height: 80px;
+    font-size: 52px;
+    opacity: 1;
+    scale: 1 1;
+    transition-duration: 0.12s;
+    color: rgb(255, 224, 120);
+    -unity-text-outline-color: rgb(84, 42, 5);
+}
+
+.mobile-match .board-countdown--announce {
+    height: 160px;
+    font-size: 106px;
 }

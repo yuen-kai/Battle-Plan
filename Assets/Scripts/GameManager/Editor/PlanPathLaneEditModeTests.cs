@@ -2,11 +2,6 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
-/// <summary>
-/// Guards the lane geometry that keeps several units' planned routes readable on one board. Each
-/// case counts real segment intersections between the drawn polylines rather than inspecting lane
-/// sides, so a regression that merely relabels lanes without untangling them still fails.
-/// </summary>
 [TestFixture]
 [Category("PlanPathLanes")]
 public class PlanPathLaneEditModeTests
@@ -55,12 +50,7 @@ public class PlanPathLaneEditModeTests
         return drawn;
     }
 
-    /// <summary>
-    /// Segment intersections in the XZ plane. Both parameters are treated as half-open, so a
-    /// crossing that happens to land on a vertex — which is exactly where one route's turn meets
-    /// another's line — is counted once instead of being missed by both adjoining segments, while
-    /// two routes that merely finish on the same point still count as nothing.
-    /// </summary>
+    // XZ intersections, half-open on both segments: a crossing on a vertex counts once, shared endpoints count as none.
     private static int CountCrossings(List<Vector3> first, List<Vector3> second)
     {
         const float edge = 1e-5f;
@@ -89,11 +79,7 @@ public class PlanPathLaneEditModeTests
         return crossings;
     }
 
-    /// <summary>
-    /// Total length over which two routes are drawn on top of each other. A crossing count alone
-    /// cannot see this — two collinear segments never register an intersection — yet a route buried
-    /// under another reads worse on screen than a clean crossing.
-    /// </summary>
+    // Collinear overlap length, which a crossing count cannot see.
     private static float MeasureOverlap(List<Vector3> first, List<Vector3> second)
     {
         const float collinearTolerance = 0.01f;
@@ -171,11 +157,7 @@ public class PlanPathLaneEditModeTests
         return crossings;
     }
 
-    /// <summary>
-    /// Asserts the crossing count and that no two routes are drawn on top of each other, then
-    /// repeats both with the roster slots reversed — lane order has to come from the geometry, not
-    /// from which unit sits in which card.
-    /// </summary>
+    // Repeats with roster slots reversed: lane order must come from geometry, not card order.
     private static void AssertCrossings(int expected, Vector3[][] routes, params int[] rosterSlots)
     {
         int[] reversed = new int[rosterSlots.Length];
@@ -247,9 +229,7 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void RunsThatOnlyTouchAtOneCell_DoNotGiveWayToEachOther()
     {
-        // Both approach cell (2,0) along row 0 from opposite ends and then both turn north, so
-        // their row-0 runs cover disjoint stretches and meet at a single point. Neither should step
-        // aside on the approach for a pass that never happens.
+        // Their row-0 runs are disjoint and meet at one point, so neither should step aside on the approach.
         Vector3[] first =
         {
             Cell(0, 0),
@@ -329,9 +309,7 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void TJunction_UsesTwoLanesRatherThanOnePerRoute()
     {
-        // Two routes arrive at the junction from opposite ends and both turn off; a third runs
-        // straight through. The two arms cover disjoint stretches of the row, so they can share a
-        // lane and the junction needs two lanes rather than three.
+        // The two turning arms cover disjoint stretches, so the junction needs two lanes, not three.
         Vector3[] fromWest = { Cell(1, 0), Cell(2, 0), Cell(3, 0), Cell(3, 1), Cell(3, 2) };
         Vector3[] fromEast = { Cell(5, 0), Cell(4, 0), Cell(3, 0), Cell(3, 1), Cell(3, 2) };
         Vector3[] straight =
@@ -370,9 +348,8 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void RoutesSharingAWholeCorridor_StaySeparatedEvenAtItsEnds()
     {
-        // The control for the case above. At either end of a fully shared corridor both routes
-        // merely terminate, so any structural "do they both stop here" rule would fold them into
-        // one lane and draw them as a single line. Their extents overlap, so they must not.
+        // Control for the case above: both routes terminate at the corridor ends but their extents
+        // overlap, so they must not fold into one lane.
         Vector3[] first = { Cell(0, 3), Cell(1, 3), Cell(2, 3), Cell(3, 3) };
         Vector3[] second = { Cell(0, 3), Cell(1, 3), Cell(2, 3), Cell(3, 3) };
 
@@ -634,9 +611,7 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void StaggeredMergesFromTheNorth_PutTheLateJoinerNearestTheNorth()
     {
-        // Mirror of the merge-from-the-south case. Whoever joins first must sit furthest from the
-        // side they all came from, which runs the opposite way round the ordering when that side is
-        // the north, so the late joiner can drop straight into the near lane without cutting across.
+        // Mirror of the merge-from-the-south case: the first joiner sits furthest from the side they came from.
         AssertCrossings(
             0,
             new[]
@@ -669,10 +644,8 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void RouteJoiningWhereAnotherFinishes_IsFreeToTakeTheLaneItLeavesBy()
     {
-        // Three share one row. The first joins at the very cell where the third finishes, and later
-        // turns off north. Because a finished route has no line carrying on, the joiner is free to
-        // take the north lane straight away instead of being pinned south and cutting back across.
-        // A brute force over every fixed lane order confirms zero is achievable here.
+        // The first joiner enters where the third finishes, so it may take the north lane immediately.
+        // A brute force over every fixed lane order confirms zero is achievable.
         AssertCrossings(
             0,
             new[]
@@ -709,9 +682,7 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void RoutesJoiningAColumnAtDifferentHeights_SplitCleanlyAtTheTop()
     {
-        // Both run east in separate rows, climb the same column, then leave in opposite directions.
-        // The lower unit joins the column where the other is not yet present, so its uncontested
-        // entry must not outrank the other's contested need for that same lane.
+        // The lower unit's uncontested entry to the shared column must not outrank the other's contested need.
         AssertCrossings(
             0,
             new[]
@@ -780,9 +751,7 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void RouteWhoseEntryAndExitWantOppositeLanes_CrossesExactlyOnce()
     {
-        // The first route joins the column from the west with the other alongside, then leaves east
-        // with it still alongside. It has to change sides while sharing, so one crossing is the
-        // minimum rather than a defect.
+        // The first route changes sides while sharing the column, so one crossing is the minimum.
         AssertCrossings(
             1,
             new[]
@@ -863,10 +832,7 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void WeavingRoute_CrossesAStraightRunOnlyOnce()
     {
-        // The weaver joins the row from the north and leaves it to the south with the straight run
-        // alongside at both ends, so it has to change sides while sharing. One crossing is the
-        // minimum, and it lands exactly on a vertex — which an interior-only intersection test
-        // would quietly miss.
+        // The weaver changes sides while sharing the row, so one crossing is the minimum, landing exactly on a vertex.
         AssertCrossings(
             1,
             new[]
@@ -937,9 +903,7 @@ public class PlanPathLaneEditModeTests
     [Test]
     public void RoutesThatMustSwapSides_CrossExactlyOnce()
     {
-        // One enters the corridor from the south and leaves north while the other does the
-        // reverse, so their order across the corridor has to invert. A single crossing is the
-        // mathematical minimum here, not a defect.
+        // Their order across the corridor must invert, so one crossing is the minimum.
         AssertCrossings(
             1,
             new[]

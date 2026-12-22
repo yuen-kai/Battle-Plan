@@ -4,15 +4,10 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Read-only gallery of the whole roster: a class rail on the left, the roster itself on a
-/// turntable in the middle, and a dossier on the right that follows whichever unit is facing the
-/// camera. Nothing here picks a crew, so the screen stays off the network entirely.
-/// </summary>
 [RequireComponent(typeof(UIDocument))]
 public class CharactersScreenUIController : MonoBehaviour
 {
-    /// <summary>One notch of the wheel is worth one unit.</summary>
+    // One wheel notch steps one unit.
     private const float WheelStepThreshold = 0.01f;
 
     [SerializeField]
@@ -29,17 +24,24 @@ public class CharactersScreenUIController : MonoBehaviour
     private UIDocument document;
     private VisualElement root;
     private VisualElement stage;
+    private VisualElement stageControls;
     private VisualElement classFilters;
     private VisualElement dotStrip;
     private Button titleButton;
     private Button prevButton;
     private Button nextButton;
-    private Label rosterCount;
     private Label unitClassLabel;
     private Label unitNameLabel;
     private Label abilityNameLabel;
     private Label abilityCooldownLabel;
     private Label abilityDetailLabel;
+    private Label bucksBalanceLabel;
+    private Label levelLookLabel;
+    private VisualElement levelPips;
+    private Button upgradeButton;
+    private VisualElement upgradeIcon;
+    private Label upgradeLabel;
+    private IVisualElementScheduledItem balanceTicker;
 
     private UnitClass? activeFilter;
     private bool callbacksRegistered;
@@ -48,6 +50,11 @@ public class CharactersScreenUIController : MonoBehaviour
     private float lastDragX;
     private float lastDragTime;
     private float dragVelocity;
+
+    private UnitInfoPopup info;
+    private Button previewButton;
+
+    private void ShowPreview() => info.Open(carousel?.FocusUnit, previewButton);
 
     private void OnEnable()
     {
@@ -60,6 +67,9 @@ public class CharactersScreenUIController : MonoBehaviour
         }
 
         CacheElements();
+        info = new UnitInfoPopup(root, root.Q(className: "characters-layout"));
+        previewButton = RequireElement<Button>("preview-button");
+        previewButton.clicked += ShowPreview;
         BuildCatalog();
         BuildClassFilters();
         RegisterCallbacks();
@@ -70,6 +80,9 @@ public class CharactersScreenUIController : MonoBehaviour
 
     private void OnDisable()
     {
+        info?.Dispose();
+        if (previewButton != null)
+            previewButton.clicked -= ShowPreview;
         UnregisterCallbacks();
         MobileDisplay.ForgetScreen(document);
         DisposeGeneratedViews();
@@ -78,17 +91,23 @@ public class CharactersScreenUIController : MonoBehaviour
     private void CacheElements()
     {
         stage = RequireElement<VisualElement>("carousel-stage");
+        stageControls = stage?.Q<VisualElement>(className: "carousel-controls");
         titleButton = RequireElement<Button>("title-button");
         prevButton = RequireElement<Button>("carousel-prev-button");
         nextButton = RequireElement<Button>("carousel-next-button");
         classFilters = RequireElement<VisualElement>("class-filters");
         dotStrip = RequireElement<VisualElement>("carousel-dots");
-        rosterCount = RequireElement<Label>("roster-count");
         unitClassLabel = RequireElement<Label>("unit-class");
         unitNameLabel = RequireElement<Label>("unit-name");
         abilityNameLabel = RequireElement<Label>("ability-name");
         abilityCooldownLabel = RequireElement<Label>("ability-cooldown");
         abilityDetailLabel = RequireElement<Label>("ability-detail");
+        bucksBalanceLabel = RequireElement<Label>("bucks-balance");
+        levelLookLabel = RequireElement<Label>("level-look");
+        levelPips = RequireElement<VisualElement>("level-pips");
+        upgradeButton = RequireElement<Button>("level-upgrade-button");
+        upgradeIcon = RequireElement<VisualElement>("level-upgrade-icon");
+        upgradeLabel = RequireElement<Label>("level-upgrade-label");
     }
 
     private T RequireElement<T>(string elementName)
@@ -115,6 +134,8 @@ public class CharactersScreenUIController : MonoBehaviour
             prevButton.clicked += SelectPrevious;
         if (nextButton != null)
             nextButton.clicked += SelectNext;
+        if (upgradeButton != null)
+            upgradeButton.clicked += BuyLevel;
         if (carousel != null)
             carousel.FocusChanged += OnFocusChanged;
 
@@ -125,6 +146,7 @@ public class CharactersScreenUIController : MonoBehaviour
             stage.RegisterCallback<PointerUpEvent>(OnStagePointerUp);
             stage.RegisterCallback<PointerCaptureOutEvent>(OnStagePointerCaptureOut);
             stage.RegisterCallback<WheelEvent>(OnStageWheel);
+            stage.RegisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         }
 
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
@@ -143,6 +165,8 @@ public class CharactersScreenUIController : MonoBehaviour
             prevButton.clicked -= SelectPrevious;
         if (nextButton != null)
             nextButton.clicked -= SelectNext;
+        if (upgradeButton != null)
+            upgradeButton.clicked -= BuyLevel;
         if (carousel != null)
             carousel.FocusChanged -= OnFocusChanged;
 
@@ -153,6 +177,7 @@ public class CharactersScreenUIController : MonoBehaviour
             stage.UnregisterCallback<PointerUpEvent>(OnStagePointerUp);
             stage.UnregisterCallback<PointerCaptureOutEvent>(OnStagePointerCaptureOut);
             stage.UnregisterCallback<WheelEvent>(OnStageWheel);
+            stage.UnregisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         }
 
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
@@ -176,8 +201,7 @@ public class CharactersScreenUIController : MonoBehaviour
                 orderedUnits.Add(data);
         }
 
-        // Grouping is the sort: class first in the enum's front-line-to-back-line order, then the
-        // catalog order inside a class so two units of one class never swap seats between visits.
+        // Class enum order first, then catalog order so seats stay stable between visits.
         List<UnitData> catalogOrder = new(orderedUnits);
         orderedUnits.Sort(
             (left, right) =>
@@ -245,12 +269,8 @@ public class CharactersScreenUIController : MonoBehaviour
         foreach (ClassFilterView view in filterViews)
             view.SetActive(view.UnitClass == activeFilter);
 
-        if (rosterCount != null)
-            rosterCount.text = visibleUnits.Count == 1 ? "1 unit" : $"{visibleUnits.Count} units";
-
         BuildDots();
-        // Narrowing to the class you are already reading about should not throw the carousel back
-        // to the first seat, so the focus only moves when it filters itself out.
+        // Focus only moves if the filter removes it.
         carousel?.SetUnits(visibleUnits, previousFocus);
         bool canStep = visibleUnits.Count > 1;
         prevButton?.SetEnabled(canStep);
@@ -297,8 +317,6 @@ public class CharactersScreenUIController : MonoBehaviour
         for (int i = 0; i < dots.Count; i++)
             dots[i].EnableInClassList("carousel-dot--current", i == focus);
 
-        // The class and the weapon together answer "what is this and how does it shoot" in one
-        // line, which is the whole job of an eyebrow above the name.
         if (unitClassLabel != null)
         {
             string role = data != null ? data.unitClass.ToString() : string.Empty;
@@ -321,11 +339,70 @@ public class CharactersScreenUIController : MonoBehaviour
         }
         if (abilityCooldownLabel != null)
         {
-            int rounds = hasAbility ? Mathf.Max(1, data.abilityCooldownRounds) : 0;
-            abilityCooldownLabel.text =
-                rounds == 1 ? "Every other round" : $"Every {rounds + 1} rounds";
+            abilityCooldownLabel.text = UnitInfoPopup.AbilityCycle(data);
             abilityCooldownLabel.EnableInClassList("hidden", !hasAbility);
         }
+
+        ShowLevel(data);
+    }
+
+    private void ShowLevel(UnitData data)
+    {
+        int level = PlayerProfile.GetUnitLevel(data);
+        int cost = PlayerProfile.UpgradeCost(level);
+        int bucks = PlayerProfile.Bucks;
+
+        if (balanceTicker == null || !balanceTicker.isActive)
+            CurrencyTicker.Run(bucksBalanceLabel, bucks, bucks);
+        if (levelLookLabel != null)
+            levelLookLabel.text = UnitCosmetics.LookName(level);
+
+        if (levelPips != null)
+        {
+            for (int index = 0; index < levelPips.childCount; index++)
+            {
+                levelPips[index].style.backgroundColor = index < level
+                    ? new StyleColor(UnitCosmetics.LookColor(index + 1))
+                    : new StyleColor(StyleKeyword.Null);
+            }
+        }
+
+        if (upgradeButton == null)
+            return;
+        bool owned = IsOwned(data);
+        bool maxed = cost < 0;
+        upgradeIcon?.EnableInClassList("toy-icon--lock", !owned);
+        upgradeIcon?.EnableInClassList("toy-icon--bucks", owned);
+        upgradeIcon?.EnableInClassList("hidden", owned && maxed);
+        if (upgradeLabel != null)
+        {
+            upgradeLabel.text = !owned ? string.Empty : maxed ? "MAX" : CurrencyTicker.Format(cost);
+            upgradeLabel.EnableInClassList("hidden", !owned);
+        }
+        upgradeButton.tooltip = !owned ? "Unlock on the trophy road" : maxed ? "Max level" : "Upgrade";
+        upgradeButton.EnableInClassList("level-upgrade--short", owned && !maxed && bucks < cost);
+        upgradeButton.SetEnabled(owned && !maxed && bucks >= cost);
+    }
+
+    private bool IsOwned(UnitData data)
+    {
+        return data != null
+            && allUnits?.units != null
+            && PlayerProfile.IsSelectable(allUnits.units, allUnits.units.IndexOf(data));
+    }
+
+    private void BuyLevel()
+    {
+        UnitData data = carousel != null ? carousel.FocusUnit : null;
+        if (!IsOwned(data) || !PlayerProfile.TryBuyLevel(data))
+            return;
+
+        int spent = PlayerProfile.UpgradeCost(PlayerProfile.GetUnitLevel(data) - 1);
+        AudioManager.Instance?.PlayButtonClick();
+        carousel.RefreshCosmetics(data, celebrate: true);
+        balanceTicker?.Pause();
+        balanceTicker = CurrencyTicker.Run(bucksBalanceLabel, PlayerProfile.Bucks + spent, PlayerProfile.Bucks, 0, 0.5f);
+        ShowLevel(data);
     }
 
     private void OnStagePointerDown(PointerDownEvent evt)
@@ -354,8 +431,7 @@ public class CharactersScreenUIController : MonoBehaviour
         lastDragX = evt.position.x;
         lastDragTime = Time.unscaledTime;
 
-        // Smoothed so the throw speed comes from the whole gesture rather than the last frame,
-        // which is often a near-stationary sample taken as the finger lifts.
+        // Smoothed over the gesture; the last sample is often near-stationary as the finger lifts.
         if (elapsed > 0f)
             dragVelocity = Mathf.Lerp(dragVelocity, delta / elapsed, 0.55f);
 
@@ -399,6 +475,8 @@ public class CharactersScreenUIController : MonoBehaviour
 
     private void OnKeyDown(KeyDownEvent evt)
     {
+        if (info.IsOpen)
+            return;
         switch (evt.keyCode)
         {
             case KeyCode.Escape:
@@ -417,14 +495,38 @@ public class CharactersScreenUIController : MonoBehaviour
         evt.StopImmediatePropagation();
     }
 
-    private void OnGeometryChanged(GeometryChangedEvent evt)
+    private void OnGeometryChanged(GeometryChangedEvent evt) =>
+        MobileDisplay.ApplyMenuBreakpoints(root, evt.newRect.width, evt.newRect.height);
+
+    private void OnStageGeometryChanged(GeometryChangedEvent evt) => FrameStage();
+
+    // The scene camera is framed for desktop; on phones the front seat is fitted to the stage element's rect.
+    private void FrameStage()
     {
-        float width = evt.newRect.width;
-        float height = evt.newRect.height;
-        root.EnableInClassList("compact", width < 1500f);
-        root.EnableInClassList("narrow", width < 1000f);
-        root.EnableInClassList("phone", width < 680f);
-        root.EnableInClassList("short", height < 800f);
+        if (carousel == null || stage == null || root?.panel == null)
+            return;
+
+        Rect panel = root.worldBound;
+        Rect area = stage.worldBound;
+        bool visible = stage.resolvedStyle.display != DisplayStyle.None && area.width > 1f;
+        if (!root.ClassListContains(MobileDisplay.HandheldClass) || !visible || panel.width <= 0f || panel.height <= 0f)
+        {
+            carousel.ReleaseFrame();
+            return;
+        }
+
+        float bottom = stageControls != null && stageControls.worldBound.height > 0f
+            ? stageControls.worldBound.yMin
+            : area.yMax;
+        if (bottom - area.yMin <= 1f)
+            return;
+
+        carousel.FrameIn(new Rect(
+            (area.xMin - panel.xMin) / panel.width,
+            1f - (bottom - panel.yMin) / panel.height,
+            area.width / panel.width,
+            (bottom - area.yMin) / panel.height
+        ));
     }
 
     private void ReturnToTitle()

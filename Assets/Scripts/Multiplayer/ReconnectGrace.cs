@@ -11,22 +11,10 @@ public enum ReconnectSeatStatus : byte
     Forfeited,
 }
 
-/// <summary>
-/// Server-side record of which player identity owns which logical team, and how long a dropped
-/// seat is held open before the match resolves as a forfeit.
-/// <para>
-/// NGO hands out a fresh client ID on every connection, so a seat is keyed on the reconnect token
-/// the client presents in its approval payload; the client ID is only a cache of whichever
-/// connection currently holds the seat. Bots never occupy a seat: they have no connection to lose.
-/// </para>
-/// </summary>
+// NGO issues a fresh client ID per connection, so seats are keyed on the reconnect token from the approval
+// payload; the client ID only caches whichever connection currently holds the seat.
 public sealed class ReconnectGrace
 {
-    /// <summary>
-    /// How long a dropped seat is held open. Long enough to cover a router blip plus a fresh Relay
-    /// allocation and NGO resynchronisation, short enough that the player still at the board is
-    /// never waiting on an opponent who is not coming back.
-    /// </summary>
     public const float GraceSeconds = 45f;
 
     private sealed class Seat
@@ -43,29 +31,16 @@ public sealed class ReconnectGrace
 
     private static ReconnectGrace server = new();
 
-    /// <summary>The registry for the match this process is hosting.</summary>
     public static ReconnectGrace Server => server;
 
-    /// <summary>
-    /// Wall clock. A dropped connection is a real-world event, so the hold is counted in real
-    /// seconds and never stretches or shrinks with <see cref="Time.timeScale"/>. This agrees in
-    /// rate with NGO's <c>ServerTime</c>, which the dodge window uses: that advances on
-    /// <c>RealTimeProvider.UnscaledDeltaTime</c> and is equally unaffected by dev fast-forward. So
-    /// both windows are the length they claim at any speed setting, and the two clocks differ only
-    /// in epoch — never mix them in the same subtraction.
-    /// </summary>
+    // Same rate as NGO ServerTime but a different epoch: never mix the two in one subtraction.
     public static double Now => Time.realtimeSinceStartupAsDouble;
 
-    /// <summary>Drops all seats and identities; used between matches and by tests.</summary>
     public static void ResetServer()
     {
         server = new ReconnectGrace();
     }
 
-    /// <summary>
-    /// Remembers the identity a connection presented at approval so a later drop knows whose seat
-    /// to hold. An unusable token simply leaves the connection without reconnect rights.
-    /// </summary>
     public void RegisterConnection(ulong clientId, string token)
     {
         if (!ReconnectSession.IsValidToken(token))
@@ -82,10 +57,7 @@ public sealed class ReconnectGrace
         return tokensByClientId.TryGetValue(clientId, out token);
     }
 
-    /// <summary>
-    /// Binds each holdable seat to the identity currently occupying it. Callers pass remote human
-    /// seats only: the host is the server, so its seat cannot outlive the session it would rejoin.
-    /// </summary>
+    // Remote human seats only: the host's seat cannot outlive the session it would rejoin.
     public void BeginMatch(IEnumerable<(int teamIndex, ulong clientId)> humanSeats)
     {
         seatsByTeam.Clear();
@@ -108,7 +80,7 @@ public sealed class ReconnectGrace
         }
     }
 
-    /// <summary>Forgets every seat; identities stay so a fresh match can rebind them.</summary>
+    // Identities are kept so a fresh match can rebind them.
     public void EndMatch()
     {
         seatsByTeam.Clear();
@@ -116,11 +88,7 @@ public sealed class ReconnectGrace
 
     public int SeatCount => seatsByTeam.Count;
 
-    /// <summary>
-    /// Starts the hold for the seat a lost connection was occupying. Returns false for the bot,
-    /// for connections that never owned a seat, and for a seat whose occupant already left on
-    /// purpose — all of which fall through to the caller's immediate forfeit path.
-    /// </summary>
+    // False for bots, seatless connections and deliberate leavers; callers fall through to an immediate forfeit.
     public bool TryBeginGrace(ulong clientId, double now, out int teamIndex)
     {
         teamIndex = -1;
@@ -135,11 +103,7 @@ public sealed class ReconnectGrace
         return true;
     }
 
-    /// <summary>
-    /// Hands a held seat to a connection that proved it owns that seat's identity. A token that
-    /// matches nothing, matches a seat somebody is still sitting in, or arrives after the window
-    /// closed is refused, so a stale or hostile client cannot take another player's crew.
-    /// </summary>
+    // Refuses unknown tokens, occupied seats and closed windows so a stale or hostile client cannot take another crew.
     public bool TryClaimSeat(string token, ulong claimantClientId, double now, out int teamIndex)
     {
         teamIndex = -1;
@@ -161,7 +125,6 @@ public sealed class ReconnectGrace
         return true;
     }
 
-    /// <summary>Closes a seat immediately: its occupant left deliberately rather than dropping.</summary>
     public bool Forfeit(ulong clientId)
     {
         Seat seat = seatsByTeam.Values.FirstOrDefault(entry =>
@@ -176,10 +139,7 @@ public sealed class ReconnectGrace
         return true;
     }
 
-    /// <summary>
-    /// Consumes the first seat whose window has closed. Consuming it marks the seat forfeited so
-    /// the match ends exactly once no matter how often the caller polls.
-    /// </summary>
+    // Marks the seat forfeited so the match ends exactly once however often this is polled.
     public bool TryConsumeExpiredSeat(double now, out int teamIndex)
     {
         teamIndex = -1;
@@ -196,7 +156,7 @@ public sealed class ReconnectGrace
         return true;
     }
 
-    /// <summary>Pulls a held seat's deadline to <paramref name="now"/>; dev hook for expiry tests.</summary>
+    // Dev hook for expiry tests.
     public bool ExpireNow(double now)
     {
         Seat seat = FindSeat(ReconnectSeatStatus.AwaitingRejoin, _ => true);
@@ -241,7 +201,6 @@ public sealed class ReconnectGrace
         return false;
     }
 
-    /// <summary>One-line snapshot for DevInput.Dump().</summary>
     public string Describe(double now)
     {
         if (seatsByTeam.Count == 0)

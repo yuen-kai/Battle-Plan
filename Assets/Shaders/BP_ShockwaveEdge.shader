@@ -1,19 +1,7 @@
 // Battle Plan — the burning near face of an impact shockwave, on a default Unity Quad laid flat.
-// It is not a ring and it is not a stroke. It is a handful of separate arcs of very different
-// widths, each a slab of incandescent matter some tens of pixels deep, riding the dust front's own
-// leading boundary and torn by the same lumps the dust is shaded with.
 //   The boundary and relief fields here are the ones BP_ShockwaveDust evaluates; feed both
 //   materials the same _ShapeSeed, _Seed, _LumpScale, _RagCount, _OuterRag, _Lean, _BiasDir and
 //   vent settings and the arcs track the dust exactly, including its tears and its surface.
-//   Saturated colour and clipping are only compatible on a secondary axis, where two channels may
-//   clip and the third holds the hue: authored near 190 degrees the green and blue channels go and
-//   red is held down, which is the one cool arc that reaches luminance 205-225 while staying above
-//   0.5 saturation. Depth is therefore spent on AREA, never on amplitude — dimming a slab drops it
-//   under luminance 200 and hands the colour straight back.
-//   Nothing here is allowed to approach white. A hot core on the crest line reads as a specular
-//   highlight, and dust has no specular lobe; it also spends the frame's only clipping pixels on a
-//   hairline where they cannot be seen. The flash belongs to BP_ShockwaveCore, which owns the whole
-//   white budget and can hold it as area. This layer stays entirely inside its hue.
 //   Magnitude lives in _Intensity; colours arrive as LINEAR rgb through SetVector.
 Shader "BattlePlan/ShockwaveEdge"
 {
@@ -254,8 +242,6 @@ Shader "BattlePlan/ShockwaveEdge"
                 float outwardReach = _Width * max(_OutReach, _GroundReach);
                 clip(min(fromEdge + inwardReach, outwardReach - fromEdge));
 
-                // The crest only exists where there is material to crest, so it dies in the vents
-                // with the dust instead of hanging over bare deck.
                 float onMaterial = smoothstep(0.15, 0.60, open);
 
                 float height;
@@ -264,8 +250,6 @@ Shader "BattlePlan/ShockwaveEdge"
                 Relief(offset, _LumpScale, _Seed, height, lumpSlope, fine);
                 float2 slope = lumpSlope * _LumpRelief;
                 float invLen = rsqrt(dot(slope, slope) + 1.0);
-                // Which lumps present a face to the crest. The burning slab lives on those and
-                // skips the hollows, so it is the dust's own surface alight rather than a decal.
                 float crestFace = saturate(dot(-slope * invLen, facing));
                 float lumpDepth = 0.55 + 0.80 * saturate(0.5 + 0.5 * height);
                 float streak = lerp(
@@ -285,8 +269,6 @@ Shader "BattlePlan/ShockwaveEdge"
                     float power = Hash11(_ArcSeed * 1.3 + k * 2.57 + 7.9);
                     float push = Hash11(_ArcSeed * 5.9 + k * 6.41 + 1.1);
 
-                    // Squaring the width roll spreads the arcs over better than a 3:1 range, so
-                    // one of them dominates and the rest read as fragments of the same crest.
                     float centre = (k + 0.08 + 0.84 * place) * 0.125 + arcPhase;
                     float halfSpan = _ArcSpan * (0.26 + 0.74 * spanRoll * spanRoll);
                     float gap = abs(frac(turns - centre + 0.5) - 0.5);
@@ -295,9 +277,6 @@ Shader "BattlePlan/ShockwaveEdge"
 
                     float d = fromEdge - _Width * (_RimPush + 0.30 * (push - 0.5));
 
-                    // How far the burning face runs, not how bright it is. Its inner edge follows
-                    // the lumps and is combed by the streaks, so the slab is torn rather than a
-                    // constant-width insert — and every pixel of it stays above luminance 200.
                     float depth = _SlabDepth * _Width * (0.70 + 0.60 * spanRoll) * lumpDepth * streak;
                     float shape = along * (0.80 + 0.34 * power) * lerp(0.86, 1.10, heavy)
                         * lerp(1.0 - _ReliefBite, 1.0, pow(max(crestFace, 1e-5), _ReliefGamma));
@@ -307,16 +286,13 @@ Shader "BattlePlan/ShockwaveEdge"
                         * (1.0 - smoothstep(0.0, _SlabOut * _Width, d))
                         * lerp(1.0 - _SlabSwing, 1.0 + _SlabSwing * 0.4, saturate(0.5 + 0.5 * fine));
 
-                    // Light around the burning matter, which is the one thing here allowed to be
-                    // soft: inward it dies into the dust, outward it crosses onto bare deck.
                     float tail = _TailAmp * pow(max(1.0 + d / (_TailIn * _Width), 1e-5), _TailPow);
                     float spread = _OutAmp * pow(max(1.0 - d / (_OutReach * _Width), 1e-5), _OutPow);
                     float halo = saturate(d > 0.0 ? spread : tail) * along * lerp(0.86, 1.10, heavy);
 
                     float env = max(body, halo);
 
-                    // Two channels clip and one is held down, so the hot core moves up the same
-                    // hue instead of bleaching across it. Nowhere on the crest goes to white.
+                    // Two channels clip and one is held down so the core keeps its hue.
                     float emberW = pow(max(1.0 - abs(d + _Width * 0.02) / (_Width * _EmberShare), 1e-5), 1.6);
                     half3 arc = lerp(_GlowColor.rgb, _EmberColor.rgb, emberW) * env;
 
@@ -325,8 +301,7 @@ Shader "BattlePlan/ShockwaveEdge"
                     accum = max(accum, arc);
                 }
 
-                // The blast lights the deck all the way round, not only where the crest burns, and
-                // it does so unevenly. This is the only part of the effect that touches bare floor.
+                // Ground glow: the only part of the effect that touches bare floor.
                 float ground = _GroundAmp
                     * pow(max(1.0 - fromEdge / (_GroundReach * _Width), 1e-5), _GroundPow)
                     * step(0.0, fromEdge)

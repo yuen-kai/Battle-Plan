@@ -3,12 +3,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>
-/// Two walls touching only at a corner must not be shootable between. The octagonal collider
-/// trims each corner by just enough for a projectile to peek past one wall diagonally, so two
-/// trims facing each other leave twice that clearance and the projectile fits. Squaring the
-/// shared corner off closes it without costing any single-wall peek.
-/// </summary>
+// Two walls touching only at a corner must block projectiles: facing octagonal corner trims would otherwise leave a gap.
 [TestFixture]
 [Category("WallCornerPeek")]
 public class WallDiagonalPinchEditModeTests

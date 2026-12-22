@@ -1,31 +1,15 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// The rounded slab a raised shield is made of, replacing the stock cube the prefabs carry.
-///
-/// A shield is the one piece of geometry on the board that a player looks straight at for four and
-/// a half seconds at a time, and a sharp-cornered box at that size reads as a placeholder however
-/// it is shaded. What this builds instead is the box swept by an ellipsoid: the four corners of the
-/// face turn over on a circular arc and the thin axis rounds off completely, so the slab has a
-/// silhouette that catches the rim light all the way round rather than four hard points.
-///
-/// Corner radii are chosen in WORLD metres and converted back through the shield's own scale,
-/// because that scale is wildly non-uniform — two-and-a-half cells wide, a body tall, a hand thick,
-/// and wider again once <see cref="ShieldRush.TryExpandShieldFootprint"/> has run. A single radius in
-/// local units would come out as three different roundovers in frame.
-///
-/// The collider is left alone. A rounded mesh inside the same box is a picture change and nothing
-/// else: line of fire, blocked damage and the dodge windows all keep answering exactly as before.
-/// </summary>
+// Corner radii are in world metres, converted back through the shield's non-uniform scale. The
+// collider is left untouched.
 public static class ShieldMesh
 {
     public const string GeneratedMeshName = "ShieldSlab (Rounded)";
 
     private const string StockMeshName = "Cube";
 
-    // Of the slab's shorter face axis, which is its height. Enough that the turn is unmistakable at
-    // the distance the camera holds, short of the point where the face starts reading as an oval.
+    // Fraction of the slab's shorter face axis, its height.
     private const float CornerShare = 0.16f;
 
     private const int RoundSegments = 4;
@@ -40,12 +24,7 @@ public static class ShieldMesh
 
     private static readonly Dictionary<Vector3Int, Mesh> Cache = new();
 
-    /// <summary>
-    /// Swaps <paramref name="shield"/>'s stock cube for a slab rounded to its current world scale.
-    /// Idempotent and cheap to call again: meshes are cached per scale and shared between every
-    /// shield of the same size. Call it after any change to the shield's scale, never before —
-    /// the roundover is sized from that scale.
-    /// </summary>
+    // Idempotent; meshes are cached per scale. Call after any change to the shield's scale, never before.
     public static bool Apply(Transform shield)
     {
         if (shield == null || !shield.TryGetComponent(out MeshFilter filter))
@@ -81,8 +60,7 @@ public static class ShieldMesh
     {
         Vector3 half = scale * 0.5f;
 
-        // One radius for both face axes so the corners are circular arcs rather than ellipses, and
-        // the whole half-thickness on the thin axis so the edge comes off as a full roundover.
+        // One radius for both face axes so corners are circular arcs; the full half-thickness on the thin axis.
         float corner = Mathf.Min(
             CornerShare * Mathf.Min(scale.x, scale.y),
             Mathf.Min(half.x, half.y)
@@ -132,10 +110,8 @@ public static class ShieldMesh
                     );
                     Vector3 outward = (sample - core).normalized;
 
-                    // Built in the space where the sweeping ellipsoid is a unit sphere, then
-                    // carried back out through the radii and down through the shield's own scale.
-                    // Normals take the inverse of each step, which is why they are multiplied by
-                    // the scale the positions are divided by.
+                    // Built where the sweeping ellipsoid is a unit sphere, then scaled out through the radii and the
+                    // shield's scale. Normals take the inverse of each step.
                     Vector3 point = Vector3.Scale(core + outward, radius);
                     vertices.Add(
                         new Vector3(point.x / scale.x, point.y / scale.y, point.z / scale.z)
@@ -183,12 +159,8 @@ public static class ShieldMesh
         return mesh;
     }
 
-    /// <summary>
-    /// Where to sample one axis of the unit-sphere space: the flat middle gets three rows, and the
-    /// roundover at each end gets <see cref="RoundSegments"/> spaced by sine so the arc is even in
-    /// angle rather than in extent. Axes with no flat part left collapse to a single shared centre
-    /// row instead of two coincident ones.
-    /// </summary>
+    // The flat middle gets three rows and each roundover RoundSegments spaced by sine; axes with no flat
+    // part collapse to a single centre row.
     private static float[] AxisSamples(float flatHalf)
     {
         bool hasFlat = flatHalf > 0.0001f;

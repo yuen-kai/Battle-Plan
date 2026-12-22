@@ -6,12 +6,6 @@ using Unity.Netcode;
 using UnityEditor;
 using UnityEngine;
 
-// DashRush's line-sweep, its ally-boost footprint and the aim preview it shares with the old
-// ShieldRush are all pure functions of grid state, so they are exercised directly here the same way
-// GridSystem's and AbilityKnockback's helpers are elsewhere. The knockback/stun it fires off per
-// enemy found and the speed boost it hands each ally are AbilityKnockback's, Unit.ApplyStun's and
-// Movement's own responsibilities, covered by their own suites; this file only checks that DashRush
-// picks the right units out of the board to hand them to.
 [TestFixture]
 [Category("DashRush")]
 public class DashRushEditModeTests
@@ -248,7 +242,6 @@ public class DashRushEditModeTests
         return data;
     }
 
-    /// <summary>Runs a case against a chosen wall layout, restoring the board afterwards.</summary>
     private static void WithWalls(IEnumerable<Vector2Int> walls, Action body)
     {
         MapDefinition original = MapCatalog.Active;

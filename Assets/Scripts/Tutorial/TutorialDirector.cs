@@ -1,537 +1,234 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Lesson = TutorialSession.Lesson;
 
-/// <summary>
-/// Runs the sandboxed tutorial match: sequences the coaching copy off live match state and supplies
-/// the scripted opponent's orders. <see cref="GameLoop"/> attaches this at runtime when a
-/// <see cref="TutorialSession"/> is active, and only ever on the loopback host, so it reads server
-/// state and the local planner directly instead of going through RPCs.
-/// </summary>
 public class TutorialDirector : MonoBehaviour
 {
-    // Instructions: what to do right now. These ride the small line above the dock.
-    public const string DrawRoutePrompt = "Drag your unit to draw a route.";
-    public const string MoveCloserPrompt = "Move toward the enemy.";
-    public const string LockInPrompt = "Lock in.";
-    public const string UseAbilityPrompt = "Press your unit's ability card to use it.";
-    public const string PickTargetPrompt = "Pick a cell. It hits everything nearby.";
-    public const string DodgeNowPrompt = "They aimed at you. Drag your unit clear.";
+    public enum Cue { None, DrawRoute, LockIn, SelectUnit, UseAbility, PickTarget, Dodge, DismissLesson }
 
-    // Lessons: the points worth stopping to read. These get the larger card.
-    public const string AutoShootLesson =
-        "Units shoot on their own once they stop. You choose where they stand, not who they shoot.";
-    public const string EnemyDodgedLesson =
-        "Enemies can dodge your abilities; use them to force advantageous positions.";
-    public const string ClosingLesson =
-        "Real matches are five a side. Drag a unit to draw its route, or press its ability card instead.";
+    public const string AutoShootLesson = "Units shoot automatically";
+    public const string EnemyDodgedLesson = "You forced the enemy into view";
+    public static string ClosingLesson => $"Real matches are {RosterRules.UnitsPerPlayer} v {RosterRules.UnitsPerPlayer}";
 
-    /// <summary>
-    /// The script advances on what the player has actually done, never on a round number, so
-    /// ignoring a prompt stalls that lesson instead of desyncing the script from the board.
-    /// </summary>
-    private enum Stage
+    public static TutorialDirector Current { get; private set; }
+    public Cue ActiveCue { get; private set; }
+    public bool ReadyToCommit => PlanCue() == Cue.LockIn;
+
+    public const float EnemyDodgeDelaySeconds = 1.5f;
+    public const float PlayerDodgeDelaySeconds = 1.5f;
+    public const float DodgeLessonLeadInSeconds = 1.5f;
+
+    private const float HandDelaySeconds = 1.5f;
+    private float showHandAt;
+    private Lesson? displayedLesson;
+    private List<Vector3> route;
+    private bool popupOpen;
+    private bool explainedFire;
+    private float? pausedSpeed;
+
+    private static GameObject Soldier
     {
-        Move,
-        Ability,
-        Dodge,
-        Closing,
-        Done,
+        get
+        {
+            GameObject[] crew = GameLoop.GetTeamUnits(GameLoop.HostTeamIndex);
+            return crew.Length > TutorialSession.SoldierSlot ? crew[TutorialSession.SoldierSlot] : null;
+        }
     }
 
-    /// <summary>
-    /// A player who walks out of the scripted opponent's throwing range would otherwise hold the
-    /// dodge lesson open forever. After this many rounds waiting for the shot, the tutorial gives
-    /// up on it and moves on.
-    /// </summary>
-    private const int MaxRoundsWaitingToThrow = 3;
+    private void OnEnable() => Current = this;
 
-    private Stage stage = Stage.Move;
-    private GameLoop.Phase? lastPhase;
-    private string activeInstruction = string.Empty;
-    private string activeLesson = string.Empty;
-    private bool playerQueuedAbility;
-    private bool enemyWasAlerted;
-    private bool playerWasAlerted;
-    private bool hudPrepared;
-    private int roundsWaitingToThrow;
+    private void OnDisable()
+    {
+        Resume();
+        GameHUDController.Instance?.TutorialGuide?.Hide();
+        if (Current == this)
+            Current = null;
+    }
 
     private void Update()
     {
-        if (!TutorialSession.IsActive)
-            return;
-
-        PrepareHud();
-
-        GameLoop.Phase phase = GameLoop.currentPhase;
-        if (phase != lastPhase)
-        {
-            OnPhaseEntered(phase);
-            lastPhase = phase;
-        }
-
-        if (phase == GameLoop.Phase.Planning)
-        {
-            playerQueuedAbility |= HasQueuedAbility();
-            ShowInstruction(PlanningInstruction());
-        }
-        else if (phase == GameLoop.Phase.Dodging)
-        {
-            LatchDodgeAlerts();
-            ShowInstruction(
-                stage == Stage.Dodge && playerWasAlerted ? DodgeNowPrompt : string.Empty
-            );
-        }
-    }
-
-    /// <summary>
-    /// The HUD comes up on its own schedule relative to the match spawn, so the sandbox's chrome
-    /// changes are applied on the first frame it exists rather than fired once and hoped for.
-    /// </summary>
-    private void PrepareHud()
-    {
-        if (hudPrepared)
-            return;
-
         GameHUDController hud = GameHUDController.Instance;
-        if (hud == null)
+        if (!TutorialSession.IsActive || hud == null)
             return;
 
-        hud.SuppressTimer(true);
-        hud.SetFieldedCardCount(TutorialSession.UnitsPerTeam);
-        // The sandbox cannot be won or lost and its clock is hidden, so it never reaches the
-        // results overlay every other match is left from. Without this there is no way out of it
-        // short of closing the game.
-        hud.ShowExitMatch("Exit tutorial", LeaveTutorial);
-        hudPrepared = true;
+        Lesson lesson = TutorialSession.Current;
+        if (displayedLesson != lesson)
+        {
+            displayedLesson = lesson;
+            hud.SuppressTimer(true);
+            hud.ShowExitMatch("Exit tutorial", LeaveTutorial);
+            string title = lesson switch
+            {
+                Lesson.Battling => "Battling",
+                Lesson.UsingAbilities => "Using Abilities",
+                _ => "Dodging Abilities",
+            };
+            hud.SetTutorialTitle($"LESSON {(int)lesson + 1} / 3", title);
+            route = lesson == Lesson.Battling
+                ? Route(new(7, 1), new(6, 1), new(6, 2), new(6, 3))
+                : Route(new(9, 1), new(8, 1), new(7, 1));
+        }
+
+        Cue cue = Cue.None;
+        if (popupOpen)
+            cue = Cue.DismissLesson;
+        else if (PlanMovement.Instance?.CanEditPlan == true)
+        {
+            cue = PlanCue();
+            if (GameLoop.currentPhase == GameLoop.Phase.Dodging)
+                cue = cue == Cue.LockIn ? Cue.None : Cue.Dodge;
+        }
+
+        if (ActiveCue != cue)
+        {
+            ActiveCue = cue;
+            hud.TutorialGuide.Hide();
+            showHandAt = Time.unscaledTime + HandDelaySeconds;
+            hud.SetCoachPrompt(cue switch
+            {
+                Cue.DrawRoute => "Move your soldier to join the fight!",
+                Cue.SelectUnit => "Tap your Soldier to select it.",
+                Cue.UseAbility => "Tap your Soldier to use its ability",
+                Cue.PickTarget => "Aim just to the right of the enemy.",
+                Cue.LockIn => "Lock in your plan.",
+                Cue.Dodge => "Dodge the ability!",
+                _ => string.Empty,
+            });
+        }
+
+        if (Time.unscaledTime < showHandAt)
+            return;
+
+        TutorialGuide guide = hud.TutorialGuide;
+        switch (cue)
+        {
+            case Cue.DrawRoute:
+            case Cue.Dodge:
+                guide.ShowDrag(route);
+                break;
+            case Cue.LockIn:
+                guide.ShowTap(hud.LockInButton);
+                break;
+            case Cue.SelectUnit:
+            case Cue.UseAbility:
+                guide.ShowTap(GridSystem.GetNearestGridCell(Soldier));
+                break;
+            case Cue.PickTarget:
+                guide.ShowTap(GameLoop.gridCoordToWorld(TutorialSession.GrenadeTarget));
+                break;
+            case Cue.DismissLesson:
+                guide.ShowTap(hud.LessonDismissButton);
+                break;
+            default:
+                guide.Hide();
+                break;
+        }
     }
 
-    /// <summary>
-    /// Leaves partway through. The session is not marked completed — a tutorial walked out of has
-    /// not been taken — and the title screen ends the session on arrival, so nothing here has to
-    /// unwind the sandbox by hand.
-    /// </summary>
-    private static void LeaveTutorial()
+    private Cue PlanCue()
     {
-        GameHUDController.Instance?.SetCoachPrompt(string.Empty);
+        GameObject soldier = Soldier;
+        PlanMovement planner = PlanMovement.Instance;
+        if (soldier == null || planner?.plans == null)
+            return Cue.None;
+
+        // A unit has no plan entry until it is first selected.
+        bool planned = planner.plans.TryGetValue(soldier, out var plan);
+        List<Vector3> cells = plan.Item2;
+        if (TutorialSession.Current == Lesson.UsingAbilities)
+        {
+            if (planned && plan.Item1 && cells.Count >= 2
+                && GridSystem.ConvertToGridCoords(cells[1]) == TutorialSession.GrenadeTarget)
+                return Cue.LockIn;
+            if (planner.selectedUnit != soldier)
+                return Cue.SelectUnit;
+            return plan.Item1 ? Cue.PickTarget : Cue.UseAbility;
+        }
+
+        if (planned && !plan.Item1 && cells.Count > 1 && route != null
+            && GridSystem.ConvertToGridCoords(cells[^1]) == GridSystem.ConvertToGridCoords(route[^1]))
+            return Cue.LockIn;
+        return Cue.DrawRoute;
+    }
+
+    private void LeaveTutorial()
+    {
+        Resume();
+        GameHUDController.Instance?.TutorialGuide?.Hide();
         GameHUDController.Instance?.SetLessonPopup(string.Empty);
         GameLoop.Instance?.ExitToMainMenu();
     }
 
-    private void OnPhaseEntered(GameLoop.Phase phase)
+    public bool PauseBeforeShot(GameObject shooter)
     {
-        switch (phase)
-        {
-            case GameLoop.Phase.Planning:
-                playerQueuedAbility = false;
-                enemyWasAlerted = false;
-                playerWasAlerted = false;
-                if (stage == Stage.Closing)
-                    ShowLesson(ClosingLesson);
-                break;
-
-            case GameLoop.Phase.Dodging:
-                LatchDodgeAlerts();
-                ShowInstruction(string.Empty);
-                break;
-
-            case GameLoop.Phase.Executing:
-                // A dodge window can open and close without ever surfacing to Update, so the round
-                // record is read again here rather than relying on having seen the phase.
-                LatchDodgeAlerts();
-                ShowInstruction(string.Empty);
-                ShowLesson(ExecutionLesson());
-                AdvanceStage();
-                break;
-
-            default:
-                ShowInstruction(string.Empty);
-                break;
-        }
-    }
-
-    /// <summary>
-    /// The sandbox exists to teach three things, so it closes when the last card is dismissed
-    /// rather than running on until a crew dies.
-    /// </summary>
-    private void OnClosingLessonDismissed()
-    {
-        activeLesson = string.Empty;
-        stage = Stage.Done;
-        GameLoop.Instance?.FinishTutorial();
-    }
-
-    private string PlanningInstruction()
-    {
-        switch (stage)
-        {
-            case Stage.Move:
-                return TryGetLocalPlan(out (bool ability, List<Vector3> cells) movePlan)
-                    && !movePlan.ability
-                    && movePlan.cells.Count > 1
-                    ? AdvanceOrLockIn(movePlan.cells)
-                    : DrawRoutePrompt;
-
-            case Stage.Ability:
-                // Out of throwing reach the ability instruction is a dead end, so the student is
-                // steered back into range instead.
-                if (!IsEnemyWithinAbilityReach())
-                    return ApproachInstruction();
-                if (!TryGetLocalPlan(out (bool ability, List<Vector3> cells) plan) || !plan.ability)
-                    return UseAbilityPrompt;
-                return plan.cells.Count >= 2 ? LockInPrompt : PickTargetPrompt;
-
-            default:
-                return string.Empty;
-        }
-    }
-
-    private string ApproachInstruction()
-    {
-        return TryGetLocalPlan(out (bool ability, List<Vector3> cells) plan)
-            && !plan.ability
-            && plan.cells.Count > 1
-            ? AdvanceOrLockIn(plan.cells)
-            : MoveCloserPrompt;
-    }
-
-    /// <summary>
-    /// Withholding the lock-in prompt from a route that backs away is the whole nudge toward the
-    /// opponent. Nothing is blocked: a player who insists can still commit it, and the next round
-    /// asks again.
-    /// </summary>
-    private string AdvanceOrLockIn(List<Vector3> route)
-    {
-        return RouteClosesOnEnemy(route) ? LockInPrompt : MoveCloserPrompt;
-    }
-
-    private string ExecutionLesson()
-    {
-        if (stage == Stage.Move)
-            return AutoShootLesson;
-        if (stage == Stage.Ability && playerQueuedAbility && enemyWasAlerted)
-            return EnemyDodgedLesson;
-        return string.Empty;
-    }
-
-    private void AdvanceStage()
-    {
-        switch (stage)
-        {
-            case Stage.Move:
-                // A student who threw during the movement lesson has already had the next one, and
-                // the cooldown would otherwise hold the tutorial open for rounds.
-                stage = playerQueuedAbility ? Stage.Dodge : Stage.Ability;
-                break;
-
-            case Stage.Ability:
-                if (playerQueuedAbility)
-                {
-                    stage = Stage.Dodge;
-                    roundsWaitingToThrow = 0;
-                }
-                break;
-
-            case Stage.Dodge:
-                // The opponent throws during this round's execution, so the lesson is spent either
-                // way: the player either answered the alert or watched the blast land.
-                if (playerWasAlerted || ++roundsWaitingToThrow >= MaxRoundsWaitingToThrow)
-                    stage = Stage.Closing;
-                break;
-        }
-    }
-
-    /// <summary>
-    /// A window every alerted team answers at once (the opponent always does) can open and close
-    /// inside a single frame, so who was warned comes from the round-scoped record rather than from
-    /// the live alert sets.
-    /// </summary>
-    private void LatchDodgeAlerts()
-    {
-        GameLoop loop = GameLoop.Instance;
-        if (loop == null)
-            return;
-
-        enemyWasAlerted |= loop.WasTeamAlertedToDodgeThisRound(GameLoop.OpponentTeamIndex);
-        playerWasAlerted |= loop.WasTeamAlertedToDodgeThisRound(GameLoop.HostTeamIndex);
-    }
-
-    /// <summary>
-    /// True once the student has an ability order with a target on it. Latched by the caller, since
-    /// the plan is cleared as the round resolves.
-    /// </summary>
-    private bool HasQueuedAbility()
-    {
-        return TryGetLocalPlan(out (bool ability, List<Vector3> cells) plan)
-            && plan.ability
-            && plan.cells.Count >= 2;
-    }
-
-    private bool RouteClosesOnEnemy(List<Vector3> route)
-    {
-        GameObject player = FirstLivingUnit(GameLoop.HostTeamIndex);
-        GameObject enemy = FirstLivingUnit(GameLoop.OpponentTeamIndex);
-        if (player == null || enemy == null || route == null || route.Count == 0)
-            return true;
-
-        Vector2Int target = CellOf(enemy);
-        return GridDistance(GridSystem.ConvertToGridCoords(route[^1]), target)
-            < GridDistance(CellOf(player), target);
-    }
-
-    private bool IsEnemyWithinAbilityReach()
-    {
-        GameObject player = FirstLivingUnit(GameLoop.HostTeamIndex);
-        GameObject enemy = FirstLivingUnit(GameLoop.OpponentTeamIndex);
-        UnitData data = player != null ? player.GetComponent<Movement>()?.unitData : null;
-        if (player == null || enemy == null || data == null)
-            return true;
-
-        return GridDistance(CellOf(player), CellOf(enemy)) <= data.abilitySquareRange;
-    }
-
-    private bool TryGetLocalPlan(out (bool ability, List<Vector3> cells) plan)
-    {
-        plan = default;
-        GameObject unit = FirstLivingUnit(GameLoop.HostTeamIndex);
-        PlanMovement planner = PlanMovement.Instance;
-        if (unit == null || planner == null)
-            return false;
-        if (!planner.plans.TryGetValue(unit, out (bool, List<Vector3>) stored))
+        if (explainedFire || TutorialSession.Current != Lesson.Battling || shooter != Soldier)
             return false;
 
-        plan = (stored.Item1, stored.Item2);
-        return plan.cells != null;
-    }
-
-    private void ShowInstruction(string instruction)
-    {
-        if (instruction == activeInstruction)
-            return;
-
-        activeInstruction = instruction;
-        GameHUDController.Instance?.SetCoachPrompt(instruction);
-    }
-
-    /// <summary>
-    /// Lesson cards have no clock: they stay up across phase changes until the player dismisses
-    /// them, which is why an empty lesson is ignored rather than treated as "clear the card".
-    /// </summary>
-    private void ShowLesson(string lesson)
-    {
-        if (string.IsNullOrEmpty(lesson) || lesson == activeLesson)
-            return;
-
-        activeLesson = lesson;
-        bool closing = lesson == ClosingLesson;
-        GameHUDController.Instance?.SetLessonPopup(
-            lesson,
-            closing ? "Finish" : "Got it",
-            closing ? OnClosingLessonDismissed : ClearActiveLesson
-        );
-    }
-
-    private void ClearActiveLesson()
-    {
-        activeLesson = string.Empty;
-    }
-
-    /// <summary>
-    /// The scripted opponent's orders for the round about to be planned. It holds position through
-    /// the movement and ability lessons so the student always has a still target, then throws its
-    /// own Grenade at them to open the dodge window. Server-only.
-    /// </summary>
-    public PathsDict CreateEnemyPlan()
-    {
-        PathsDict plans = new();
-        GameObject enemy = FirstLivingUnit(GameLoop.OpponentTeamIndex);
-        if (enemy == null)
-            return plans;
-
-        Vector3 start = GridSystem.GetNearestGridCell(enemy);
-        if (stage == Stage.Dodge && TryGetThrowTarget(enemy, out Vector3 target))
-        {
-            plans[enemy] = (true, new List<Vector3> { start, target });
-            return plans;
-        }
-
-        plans[enemy] = (false, new List<Vector3> { start });
-        return plans;
-    }
-
-    /// <summary>
-    /// The scripted opponent's answer to an incoming ability. It dives clear of the blast but
-    /// biases toward the student, so the round it throws back opens from a range that actually
-    /// reaches them instead of from wherever "away" happened to land it. Server-only.
-    /// </summary>
-    public PathsDict CreateEnemyDodge(
-        IReadOnlyCollection<GameObject> alerted,
-        IReadOnlyList<(GameObject unit, Vector3 square, UnitData data)> activations,
-        int diveRange
-    )
-    {
-        PathsDict dives = new();
-        GameObject player = FirstLivingUnit(GameLoop.HostTeamIndex);
-        if (player == null || alerted == null)
-            return dives;
-
-        Vector2Int playerCell = CellOf(player);
-        foreach (GameObject unit in alerted)
-        {
-            if (unit == null)
-                continue;
-
-            Vector2Int from = CellOf(unit);
-            FindNearestBlast(from, activations, out Vector2Int blast, out float blastRadius);
-            if (TryPlanDive(from, blast, blastRadius, playerCell, diveRange, out List<Vector3> dive))
-                dives[unit] = (false, dive);
-        }
-        return dives;
-    }
-
-    /// <summary>
-    /// Picks the dive that clears the blast and finishes nearest the student. Searched breadth
-    /// first rather than as four straight runs, because the cell that both escapes and closes the
-    /// gap is usually round a corner: stepping straight at the student is blocked by the student.
-    /// </summary>
-    private static bool TryPlanDive(
-        Vector2Int from,
-        Vector2Int blast,
-        float blastRadius,
-        Vector2Int playerCell,
-        int diveRange,
-        out List<Vector3> dive
-    )
-    {
-        dive = null;
-        Dictionary<Vector2Int, Vector2Int> cameFrom = new() { [from] = from };
-        List<Vector2Int> reachable = new();
-        Queue<(Vector2Int cell, int depth)> frontier = new();
-        frontier.Enqueue((from, 0));
-
-        while (frontier.Count > 0)
-        {
-            (Vector2Int cell, int depth) = frontier.Dequeue();
-            if (depth >= diveRange)
-                continue;
-
-            foreach (Vector2Int step in Steps)
-            {
-                Vector2Int next = cell + step;
-                if (
-                    cameFrom.ContainsKey(next)
-                    || !GridSystem.IsCellInBounds(next)
-                    || GameLoop.wallLayout.Contains(next)
-                    || next == playerCell
-                )
-                {
-                    continue;
-                }
-
-                cameFrom[next] = cell;
-                reachable.Add(next);
-                frontier.Enqueue((next, depth + 1));
-            }
-        }
-
-        int bestEscaped = -1;
-        int bestCloseness = int.MaxValue;
-        Vector2Int best = from;
-        foreach (Vector2Int cell in reachable)
-        {
-            // The blast resolves on a radius, not on step count, so a diagonal neighbour is still
-            // inside it however many moves it took to get there.
-            int escaped = Vector2Int.Distance(cell, blast) > blastRadius ? 1 : 0;
-            int closeness = GridDistance(cell, playerCell);
-            if (escaped < bestEscaped || (escaped == bestEscaped && closeness >= bestCloseness))
-                continue;
-
-            bestEscaped = escaped;
-            bestCloseness = closeness;
-            best = cell;
-        }
-
-        if (bestEscaped < 0)
-            return false;
-
-        List<Vector2Int> cells = new();
-        for (Vector2Int cursor = best; cursor != from; cursor = cameFrom[cursor])
-            cells.Add(cursor);
-        cells.Add(from);
-        cells.Reverse();
-
-        dive = new List<Vector3>(cells.Count);
-        foreach (Vector2Int cell in cells)
-            dive.Add(GameLoop.gridCoordToWorld(cell));
-        return dive.Count > 1;
-    }
-
-    private static void FindNearestBlast(
-        Vector2Int from,
-        IReadOnlyList<(GameObject unit, Vector3 square, UnitData data)> activations,
-        out Vector2Int blast,
-        out float blastRadius
-    )
-    {
-        blast = from;
-        blastRadius = 0f;
-        int best = int.MaxValue;
-        if (activations == null)
-            return;
-
-        foreach ((GameObject _, Vector3 square, UnitData data) in activations)
-        {
-            Vector2Int cell = GridSystem.ConvertToGridCoords(square);
-            int distance = GridDistance(from, cell);
-            if (distance >= best)
-                continue;
-
-            best = distance;
-            blast = cell;
-            blastRadius = data != null ? data.abilityRadius : 0f;
-        }
-    }
-
-    private static readonly Vector2Int[] Steps =
-    {
-        Vector2Int.up,
-        Vector2Int.down,
-        Vector2Int.left,
-        Vector2Int.right,
-    };
-
-    private bool TryGetThrowTarget(GameObject enemy, out Vector3 target)
-    {
-        target = default;
-        GameObject player = FirstLivingUnit(GameLoop.HostTeamIndex);
-        UnitData data = enemy.GetComponent<Movement>()?.unitData;
-        if (player == null || data == null || enemy.GetComponent<Unit>()?.CanUseAbility != true)
-            return false;
-
-        Vector2Int to = CellOf(player);
-        if (GridDistance(CellOf(enemy), to) > data.abilitySquareRange)
-            return false;
-
-        target = GameLoop.gridCoordToWorld(to);
+        explainedFire = true;
+        pausedSpeed = Time.timeScale;
+        Time.timeScale = 0f;
+        ShowPopup(AutoShootLesson, "Got it", TutorialLessonFigure.Kind.AutoFire);
         return true;
     }
 
-    private static int GridDistance(Vector2Int from, Vector2Int to)
+    private void Resume()
     {
-        return Mathf.Abs(from.x - to.x) + Mathf.Abs(from.y - to.y);
+        if (pausedSpeed.HasValue)
+            Time.timeScale = pausedSpeed.Value;
+        pausedSpeed = null;
+        popupOpen = false;
     }
 
-    private static Vector2Int CellOf(GameObject unit)
+    private void ShowPopup(string text, string button, TutorialLessonFigure.Kind figure)
     {
-        return GridSystem.ConvertToGridCoords(unit.transform.position);
+        popupOpen = true;
+        GameHUDController.Instance.SetLessonPopup(text, button, Resume, figure);
     }
 
-    private static GameObject FirstLivingUnit(int teamIndex)
+    public IEnumerator EndLesson()
     {
-        foreach (GameObject unit in GameLoop.GetTeamUnits(teamIndex))
+        switch (TutorialSession.Current)
         {
-            if (unit != null && unit.GetComponent<Health>()?.IsAlive == true)
-                return unit;
+            case Lesson.Battling:
+                ShowPopup("Battling complete", "Next lesson", TutorialLessonFigure.Kind.None);
+                break;
+            case Lesson.UsingAbilities:
+                ShowPopup(EnemyDodgedLesson, "Next lesson", TutorialLessonFigure.Kind.ForcedDodge);
+                break;
+            case Lesson.DodgingAbilities:
+                ShowPopup(ClosingLesson, "Finish", TutorialLessonFigure.Kind.FullCrews);
+                break;
         }
-        return null;
+        while (popupOpen)
+            yield return null;
+        if (TutorialSession.Current == Lesson.DodgingAbilities)
+            GameLoop.Instance.FinishTutorial();
+    }
+
+    private static List<Vector3> Route(params Vector2Int[] cells)
+    {
+        List<Vector3> path = new(cells.Length);
+        foreach (Vector2Int cell in cells)
+            path.Add(GameLoop.gridCoordToWorld(cell));
+        return path;
+    }
+
+    public PathsDict CreateEnemyPlan()
+    {
+        GameObject enemy = GameLoop.GetTeamUnits(GameLoop.OpponentTeamIndex)[0];
+        PathsDict plans = new();
+        plans[enemy] = TutorialSession.Current == Lesson.DodgingAbilities
+            ? (true, Route(new(9, 5), new(9, 1)))
+            : (false, new List<Vector3> { GridSystem.GetNearestGridCell(enemy) });
+        return plans;
+    }
+
+    public PathsDict CreateEnemyDodge(IReadOnlyCollection<GameObject> alerted)
+    {
+        PathsDict dives = new();
+        foreach (GameObject enemy in alerted)
+            dives[enemy] = (false, Route(new(7, 6), new(6, 6), new(5, 6)));
+        return dives;
     }
 }

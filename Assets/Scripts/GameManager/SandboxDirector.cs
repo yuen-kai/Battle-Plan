@@ -1,19 +1,10 @@
 using UnityEngine;
 
-/// <summary>
-/// Runs the sandbox match. <see cref="GameLoop"/> attaches this at runtime when a
-/// <see cref="SandboxSession"/> is active, and only ever on the loopback host, so it reads server
-/// state and the local planner directly instead of going through RPCs — the same arrangement
-/// <see cref="TutorialDirector"/> uses.
-///
-/// Three jobs, none of which the session's pure setup state can do for itself: keep the sandbox
-/// panel attached to the live HUD, hold the HUD in its sandbox presentation, and own the board-edit
-/// gesture that drags a unit from one square to another. Everything the panel's buttons actually do
-/// to the board is a <see cref="GameLoop"/> call, because the board is the round loop's to rebuild.
-/// </summary>
+// Attached by GameLoop only on the loopback host, so it reads server state and the local planner directly instead of through RPCs.
 public class SandboxDirector : MonoBehaviour
 {
     private GameObject draggedUnit;
+    private Vector2Int? pressedWallCell;
 
 #if UNITY_EDITOR
     private SandboxPanel panel;
@@ -41,14 +32,9 @@ public class SandboxDirector : MonoBehaviour
         panel ??= SandboxPanel.TryCreate();
         panel?.Tick();
 #endif
-        UpdateBoardEditDrag();
+        UpdateBoardEdit();
     }
 
-    /// <summary>
-    /// The sandbox is paced by the designer, so the countdown is hidden the way the tutorial hides
-    /// it, and the exit is offered from the dock because a sandbox match need never reach a result
-    /// screen to be over.
-    /// </summary>
     private void PrepareHud()
     {
         if (hudPrepared || GameHUDController.Instance == null)
@@ -62,20 +48,23 @@ public class SandboxDirector : MonoBehaviour
         );
     }
 
-    private void UpdateBoardEditDrag()
+    private void UpdateBoardEdit()
     {
-        if (Mouse.CameraGestureActive)
+        if (Mouse.CameraGestureActive || !SandboxSession.IsBoardEditLive)
         {
             draggedUnit = null;
+            pressedWallCell = null;
             return;
         }
 
-        if (!SandboxSession.IsBoardEditLive)
-        {
-            draggedUnit = null;
-            return;
-        }
+        if (SandboxSession.WallEditActive)
+            UpdateWallEdit();
+        else
+            UpdateUnitDrag();
+    }
 
+    private void UpdateUnitDrag()
+    {
         if (Mouse.PrimaryPointerDown)
             draggedUnit = Mouse.GetUnitUnderMouse();
 
@@ -88,8 +77,6 @@ public class SandboxDirector : MonoBehaviour
         if (draggedUnit == null || !Mouse.PrimaryPointerHeld)
             return;
 
-        // The unit follows the pointer square by square rather than jumping on release: a grid
-        // board has nowhere in between to draw a ghost, so the unit itself is the preview.
         Vector3? hovered = Mouse.GetGridCellUnderMouse();
         if (hovered == null)
             return;
@@ -98,5 +85,44 @@ public class SandboxDirector : MonoBehaviour
             draggedUnit,
             GridSystem.ConvertToGridCoords(hovered.Value)
         );
+    }
+
+    // A tap edits the square it was pressed and released on, so a press that wanders off edits nothing.
+    private void UpdateWallEdit()
+    {
+        if (Mouse.PrimaryPointerDown)
+            pressedWallCell = GetBoardCellUnderPointer();
+
+        if (!Mouse.PrimaryPointerUp)
+            return;
+
+        Vector2Int? pressed = pressedWallCell;
+        pressedWallCell = null;
+        if (pressed == null || GetBoardCellUnderPointer() != pressed)
+            return;
+
+        if (!SandboxSession.TryToggleWall(pressed.Value))
+        {
+            if (GridSystem.IsCellInBounds(pressed.Value))
+                GameHUDController.Instance?.SetTargetFeedback("A unit stands there.", true);
+            return;
+        }
+
+#if UNITY_EDITOR
+        SandboxLauncher.SaveSetup();
+#endif
+        GameLoop.Instance?.RequestSandboxRebuild();
+    }
+
+    // Cover is in the mask so a press on a wall reads as that wall's square, not the floor behind it.
+    private static Vector2Int? GetBoardCellUnderPointer()
+    {
+        RaycastHit? hit = Mouse.GetHitUnderMouse(LayerMask.GetMask("Grid", "Walls"));
+        if (hit == null)
+            return null;
+
+        CoverVariant wall = hit.Value.collider.GetComponentInParent<CoverVariant>();
+        Vector3 point = wall != null ? wall.transform.position : hit.Value.point;
+        return GridSystem.ConvertToGridCoords(GridSystem.GetNearestGridCell(point));
     }
 }

@@ -1,10 +1,7 @@
 using System;
 using UnityEngine;
 
-/// <summary>
-/// The player's volume and display choices, stored in PlayerPrefs and applied on launch by
-/// GameSettingsLifetime. Shaped like MatchOptions: one value type plus a static current copy.
-/// </summary>
+// Applied on launch by GameSettingsLifetime.
 public struct GameSettings : IEquatable<GameSettings>
 {
     public const string MasterVolumeKey = "BattlePlan.Audio.MasterVolume";
@@ -12,10 +9,7 @@ public struct GameSettings : IEquatable<GameSettings>
     public const string SfxVolumeKey = "BattlePlan.Audio.SfxVolume";
     public const string QualityLevelKey = "BattlePlan.Graphics.QualityLevel";
 
-    /// <summary>
-    /// Stored only once the player picks a level. Until then the project's own default stands,
-    /// which is also what the platform picked on first launch.
-    /// </summary>
+    // Until the player picks a level, the project's own default stands.
     public const int UnsetQualityLevel = -1;
     public const float DefaultVolume = 1f;
 
@@ -29,7 +23,6 @@ public struct GameSettings : IEquatable<GameSettings>
 
     public static event Action<GameSettings> Changed;
 
-    /// <summary>Every channel open: the authored mix is the mix until a player moves a slider.</summary>
     public static GameSettings Default =>
         new()
         {
@@ -56,10 +49,7 @@ public struct GameSettings : IEquatable<GameSettings>
         return Mathf.RoundToInt(Mathf.Clamp01(volume) * 100f);
     }
 
-    /// <summary>
-    /// Drops the loaded copy and every listener. Statics survive a reload-free Play session, where
-    /// last session's subscribers would otherwise still be attached to destroyed objects.
-    /// </summary>
+    // Statics survive a reload-free Play session, where old subscribers would still be attached to destroyed objects.
     public static void ClearRuntimeState()
     {
         Changed = null;
@@ -82,7 +72,6 @@ public struct GameSettings : IEquatable<GameSettings>
         Apply(current.qualityLevel >= 0);
     }
 
-    /// <summary>Re-reads PlayerPrefs the way a fresh launch would.</summary>
     public static void Reload()
     {
         loaded = false;
@@ -131,10 +120,7 @@ public struct GameSettings : IEquatable<GameSettings>
         SetCurrent(next);
     }
 
-    /// <summary>
-    /// Pushes the in-memory copy to disk. Volume changes stream in while a slider is dragged, so
-    /// the disk write waits until the player leaves the panel.
-    /// </summary>
+    // Volume streams in while a slider drags, so callers write to disk only when the panel closes.
     public static void Flush()
     {
         EnsureLoaded();
@@ -165,10 +151,7 @@ public struct GameSettings : IEquatable<GameSettings>
         return sanitized;
     }
 
-    /// <summary>
-    /// Whole percent steps. The readouts are percentages and a slider's arrow-key step is a
-    /// hundredth of its range, so a finer stored value could only ever disagree with the panel.
-    /// </summary>
+    // Whole percent steps, matching the panel readouts and slider step.
     private static float SanitizeVolume(float volume)
     {
         if (float.IsNaN(volume))
@@ -185,10 +168,7 @@ public struct GameSettings : IEquatable<GameSettings>
         PlayerPrefs.SetInt(QualityLevelKey, current.qualityLevel);
     }
 
-    /// <summary>
-    /// Master rides AudioListener so sources nobody classified still obey it; the music and effects
-    /// levels are applied per source by AudioManager.
-    /// </summary>
+    // Master rides AudioListener so unclassified sources obey it; music and effects are applied per source by AudioManager.
     private static void Apply(bool applyQuality)
     {
         AudioListener.volume = current.masterVolume;

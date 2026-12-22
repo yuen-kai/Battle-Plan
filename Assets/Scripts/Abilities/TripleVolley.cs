@@ -50,7 +50,18 @@ public class TripleVolley : Ability
         Vector3[] fanDirections = ComputeFanDirections(direction3D);
         Vector3 origin = transform.position;
         foreach (Vector3 fanDirection in fanDirections)
+        {
             CreateVolleyProjectile(origin, fanDirection, data, authoritative: true);
+            GameLoop.Instance?.RecordReplayShot(
+                gameObject,
+                origin,
+                fanDirection,
+                data.bulletRange * GameLoop.cellSize,
+                data.bulletSpeed * GameLoop.cellSize,
+                pierces: true,
+                volley: true
+            );
+        }
 
         FireVolleyClientRpc(origin, fanDirections[0], fanDirections[1], fanDirections[2]);
         GetComponent<AnimationHandler>()?.TriggerAnimation("Shoot");
@@ -133,14 +144,13 @@ public class TripleVolley : Ability
             : data.redBulletPrefab;
     }
 
-    private static void ApplyVolleyVisualDimensions(GameObject projectile)
+    public static void ApplyVolleyVisualDimensions(GameObject projectile)
     {
         Renderer visual = projectile.GetComponentInChildren<Renderer>();
         if (visual == null)
             return;
 
-        // Enlarge only the renderer child so the ability reads as heavy without silently widening
-        // the ordinary arrow collider or changing Farsight's basic shots.
+        // Scale only the renderer child so the arrow collider stays unchanged.
         visual.transform.localScale = new Vector3(
             VolleyVisualLocalWidth,
             VolleyVisualLocalLength,

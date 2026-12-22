@@ -1,24 +1,11 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// The sandbox's controls, in the running game rather than in an Editor window: compose both crews,
-/// hold the board open to be rearranged by hand, and put it back. A designer never leaves the board
-/// to change what is on it.
-///
-/// It docks inside the HUD's own visual tree instead of standing up a second panel. That is what
-/// makes it pick like the HUD — <see cref="GameHUDController.IsPointerOverUI"/> reads one panel, and
-/// a click on a sandbox control must not also land on the board behind it — and it means the game's
-/// stylesheets already apply.
-///
-/// Crew composition lives on the unit cards and on the right-hand quick-add catalog. The cards are
-/// the crew as fielded; the catalog is for stacking several units onto a side without opening the
-/// modal each time. Slot swaps and removals still happen on the card that already stands for that
-/// unit.
-/// </summary>
+// Docks inside the HUD's visual tree so GameHUDController.IsPointerOverUI covers it and the game's stylesheets apply.
 public sealed class SandboxPanel
 {
     private const string LayoutPath = "Assets/UI/Game/SandboxPanel.uxml";
@@ -30,6 +17,8 @@ public sealed class SandboxPanel
     private readonly VisualElement body;
     private readonly Button collapseButton;
     private readonly Button moveButton;
+    private readonly Button wallsButton;
+    private readonly Button clearWallsButton;
     private readonly Label ownCount;
     private readonly Label enemyCount;
     private readonly Toggle fog;
@@ -58,6 +47,8 @@ public sealed class SandboxPanel
         body = layer.Q<VisualElement>("sandbox-body");
         collapseButton = layer.Q<Button>("sandbox-collapse");
         moveButton = layer.Q<Button>("sandbox-move");
+        wallsButton = layer.Q<Button>("sandbox-walls");
+        clearWallsButton = layer.Q<Button>("sandbox-clear-walls");
         ownCount = layer.Q<Label>("sandbox-own-count");
         enemyCount = layer.Q<Label>("sandbox-enemy-count");
         fog = layer.Q<Toggle>("sandbox-fog");
@@ -74,12 +65,16 @@ public sealed class SandboxPanel
         pickerTitle = layer.Q<Label>("sandbox-picker-title");
 
         collapseButton.clicked += ToggleCollapsed;
-        moveButton.clicked += ToggleBoardEdit;
+        moveButton.clicked += () => ToggleBoardEdit(false);
+        wallsButton.clicked += () => ToggleBoardEdit(true);
+        clearWallsButton.clicked += ClearWalls;
+        layer.Q<Button>("sandbox-set-map").clicked += OpenMapPicker;
         layer.Q<Button>("sandbox-reset").clicked += () => Rebuild();
         layer.Q<Button>("sandbox-clear").clicked += ClearCrews;
         layer.Q<Button>("sandbox-recharge").clicked += () =>
             GameLoop.Instance?.SandboxClearAbilityCooldowns();
         layer.Q<Button>("sandbox-copy").clicked += CopyRound;
+        layer.Q<Button>("sandbox-load").clicked += LoadRound;
         layer.Q<Button>("sandbox-picker-close").clicked += ClosePicker;
         teamBlue.clicked += () => SetQuickAddTeam(GameLoop.HostTeamIndex);
         teamRed.clicked += () => SetQuickAddTeam(GameLoop.OpponentTeamIndex);
@@ -136,11 +131,7 @@ public sealed class SandboxPanel
         layer.RemoveFromHierarchy();
     }
 
-    /// <summary>
-    /// Keeps the panel on the live HUD and its readouts on the live setup. The HUD rebuilds its tree
-    /// whenever the Game scene is re-enabled, which takes the panel and the add-unit tiles with it,
-    /// so being attached is checked rather than assumed.
-    /// </summary>
+    // The HUD rebuilds its tree whenever the Game scene is re-enabled, so attachment is checked rather than assumed.
     public void Tick()
     {
         if (GameHUDController.Instance?.Root == null)
@@ -173,10 +164,6 @@ public sealed class SandboxPanel
         appliedSignature = null;
     }
 
-    /// <summary>
-    /// The tile that closes a card strip. It belongs on the strip rather than in the panel: the
-    /// strip is the crew, so the slot that is not filled yet is read at the end of it.
-    /// </summary>
     private Button AttachAddSlot(Button existing, VisualElement strip, int teamIndex)
     {
         if (strip == null)
@@ -217,12 +204,19 @@ public sealed class SandboxPanel
         ownImmortal.SetValueWithoutNotify(own.immortal);
         enemyImmortal.SetValueWithoutNotify(enemy.immortal);
 
-        bool editing = SandboxSession.BoardEditActive;
+        bool editingWalls = SandboxSession.BoardEditActive && SandboxSession.WallEditActive;
+        bool movingUnits = SandboxSession.BoardEditActive && !SandboxSession.WallEditActive;
         bool fogging = SandboxSession.FogOfWar;
-        moveButton.EnableInClassList("sandbox-button--armed", editing);
-        moveButton.text = editing ? "Moving units" : "Move units";
-        hint.text = editing
+        moveButton.EnableInClassList("sandbox-button--armed", movingUnits);
+        moveButton.text = movingUnits ? "Moving units" : "Move units";
+        wallsButton.EnableInClassList("sandbox-button--armed", editingWalls);
+        wallsButton.text = editingWalls ? "Editing walls" : "Edit walls";
+        clearWallsButton.SetEnabled(SandboxSession.Walls.Any());
+        hint.text = movingUnits
             ? "Drag any unit to an empty square, between rounds. Turn this off to give orders again."
+            : editingWalls
+                ? "Tap an empty square to raise cover there, or tap cover to clear it, between "
+                    + "rounds. Turn this off to give orders again."
             : fogging
                 ? "Fog hides each crew from the other, so a unit you cannot see is a unit you "
                     + "cannot order. Turn fog off to plan the far side."
@@ -245,10 +239,6 @@ public sealed class SandboxPanel
         RefreshQuickAdd();
     }
 
-    /// <summary>
-    /// Fills the right-hand catalog once. Tiles stay up so each press fields another unit instead of
-    /// closing a modal, which is the whole point of having the catalog beside the board.
-    /// </summary>
     private void EnsureQuickAddGrid()
     {
         if (quickGrid == null || quickGrid.childCount > 0)
@@ -301,11 +291,6 @@ public sealed class SandboxPanel
         Rebuild();
     }
 
-    /// <summary>
-    /// What pressing a character's portrait offers: any other character for that slot, or taking it
-    /// off the board. One list rather than a menu in front of a list — changing and removing are the
-    /// same decision about the same slot.
-    /// </summary>
     private void OpenSlotMenu(int teamIndex, int slot)
     {
         SandboxCrew crew = SandboxSession.Crew(teamIndex);
@@ -323,16 +308,14 @@ public sealed class SandboxPanel
         );
     }
 
-    /// <summary>
-    /// What the panel is showing right now. Comparing it is what keeps the panel off the per-frame
-    /// path: rebinding the cards' controls every frame would re-close the picker under the pointer.
-    /// </summary>
+    // Compared so the cards are not rebound every frame, which would re-close the picker under the pointer.
     private string BuildSignature()
     {
         SandboxCrew own = SandboxSession.Crew(OwnTeamIndex);
         SandboxCrew enemy = SandboxSession.Crew(EnemyTeamIndex);
         return $"{own.Count}:{own.immortal}:{enemy.Count}:{enemy.immortal}:"
-            + $"{SandboxSession.FogOfWar}:{SandboxSession.BoardEditActive}:{GameLoop.currentPhase}";
+            + $"{SandboxSession.FogOfWar}:{SandboxSession.BoardEditActive}:{SandboxSession.WallEditActive}:"
+            + $"{SandboxSession.Walls.Any()}:{GameLoop.currentPhase}";
     }
 
     private void RemoveUnit(int teamIndex, int slot)
@@ -354,6 +337,18 @@ public sealed class SandboxPanel
         Rebuild();
     }
 
+    private void ClearWalls()
+    {
+        SandboxSession.ClearWalls();
+        Rebuild();
+    }
+
+    private void SetMap(MapDefinition map)
+    {
+        SandboxSession.SetMapWalls(map);
+        Rebuild();
+    }
+
     private void Rebuild()
     {
         SandboxLauncher.SaveSetup();
@@ -368,10 +363,7 @@ public sealed class SandboxPanel
         appliedSignature = null;
     }
 
-    /// <summary>
-    /// Fog is a live match-wide setting rather than a board one, so it takes hold on the running
-    /// round instead of waiting for a rebuild. Remembered with the rest of the setup all the same.
-    /// </summary>
+    // Fog is match-wide, so it applies to the running round rather than waiting for a rebuild.
     private void SetFog(bool enabled)
     {
         SandboxSession.FogOfWar = enabled;
@@ -380,11 +372,6 @@ public sealed class SandboxPanel
         appliedSignature = null;
     }
 
-    /// <summary>
-    /// Puts the round on the clipboard: the board as it stands and the orders standing on it, in
-    /// text a coding agent can be handed to write a test case from. Logged as well, so a paste that
-    /// goes astray is still recoverable from the console.
-    /// </summary>
     private void CopyRound()
     {
         string summary = SandboxRoundSummary.Build();
@@ -393,9 +380,24 @@ public sealed class SandboxPanel
         GameHUDController.Instance?.SetTargetFeedback("Round copied to the clipboard.", false);
     }
 
-    private void ToggleBoardEdit()
+    private void LoadRound()
     {
-        SandboxSession.BoardEditActive = !SandboxSession.BoardEditActive;
+        if (!SandboxRoundSummary.TryLoad(GUIUtility.systemCopyBuffer, out string error))
+        {
+            GameHUDController.Instance?.SetTargetFeedback(error);
+            return;
+        }
+
+        GameLoop.Instance?.SetFogOfWarEnabled(SandboxSession.FogOfWar);
+        Rebuild();
+        GameHUDController.Instance?.SetTargetFeedback("Round loaded from the clipboard.", false);
+    }
+
+    private void ToggleBoardEdit(bool walls)
+    {
+        bool armed = SandboxSession.BoardEditActive && SandboxSession.WallEditActive == walls;
+        SandboxSession.BoardEditActive = !armed;
+        SandboxSession.WallEditActive = walls;
         appliedSignature = null;
     }
 
@@ -433,6 +435,58 @@ public sealed class SandboxPanel
 
         picker.RemoveFromClassList("hidden");
         pickerPanel.Focus();
+    }
+
+    private void OpenMapPicker()
+    {
+        pickedAction = null;
+        pickerTitle.text = "Choose a map";
+        pickerGrid.Clear();
+        foreach (MapDefinition map in MapCatalog.All)
+            pickerGrid.Add(BuildMapPick(map));
+
+        picker.RemoveFromClassList("hidden");
+        pickerPanel.Focus();
+    }
+
+    private VisualElement BuildMapPick(MapDefinition map)
+    {
+        Button pick = new(() =>
+        {
+            ClosePicker();
+            SetMap(map);
+        })
+        {
+            tooltip = map.Caption,
+        };
+        pick.AddToClassList("sandbox-pick");
+        pick.AddToClassList("sandbox-pick--map");
+        pick.EnableInClassList("sandbox-pick--current", SandboxSession.WallsMatch(map));
+
+        VisualElement layout = new();
+        layout.AddToClassList("sandbox-pick__layout");
+        for (int row = map.RowCount - 1; row >= 0; row--)
+        {
+            VisualElement cells = new();
+            cells.AddToClassList("sandbox-pick__layout-row");
+            for (int column = 0; column < map.ColumnCount; column++)
+            {
+                VisualElement cell = new();
+                cell.AddToClassList("sandbox-pick__layout-cell");
+                cell.EnableInClassList(
+                    "sandbox-pick__layout-cell--wall",
+                    map.Walls.Contains(new Vector2Int(column, row))
+                );
+                cells.Add(cell);
+            }
+            layout.Add(cells);
+        }
+        pick.Add(layout);
+
+        Label name = new(map.DisplayName);
+        name.AddToClassList("sandbox-pick__name");
+        pick.Add(name);
+        return pick;
     }
 
     private VisualElement BuildRemoveTile(Action onRemove)

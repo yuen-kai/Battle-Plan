@@ -11,24 +11,14 @@ public enum ReconnectTransportMode : byte
     Relay,
 }
 
-/// <summary>
-/// The client half of reconnect grace: a stable identity the server can recognise across
-/// connections, and enough of the route back to re-establish it.
-/// <para>
-/// The identity is a locally generated token persisted per player profile, sent as the NGO
-/// connection-approval payload. It is deliberately not the UGS player ID: Relay authentication is
-/// optional here (direct and loopback matches never sign in), and a token the server only ever
-/// compares against a seat it already issued needs no authority behind it beyond being
-/// unguessable.
-/// </para>
-/// </summary>
+// A locally generated token sent as the NGO approval payload, not the UGS player ID, since direct and
+// loopback matches never sign in.
 public static class ReconnectSession
 {
-    /// <summary>Guid.ToString("N"): 32 lowercase hex characters.</summary>
+    // Guid.ToString("N").
     public const int TokenLength = 32;
 
-    // The payload is read from an unauthenticated peer, so it is length-capped before it is ever
-    // decoded rather than trusted to be the token this build writes.
+    // Read from an unauthenticated peer, so length-capped before decoding.
     private const int MaximumPayloadBytes = 64;
     private const string TokenPrefsKeyPrefix = "BattlePlan.ReconnectToken.";
 
@@ -36,17 +26,12 @@ public static class ReconnectSession
     private static ReconnectTransportMode transportMode = ReconnectTransportMode.None;
     private static string relayJoinCode;
 
-    /// <summary>How this client would reach the host again if it dropped.</summary>
     public static ReconnectTransportMode TransportMode => transportMode;
 
     public static bool CanAttemptRejoin =>
         transportMode != ReconnectTransportMode.None && IsValidToken(LocalToken);
 
-    /// <summary>
-    /// This installation's identity for the active player profile. MPPM virtual players share the
-    /// machine's PlayerPrefs store, so the key carries the same launch profile Relay uses; without
-    /// that, a host and its clone would present the same identity and race for one seat.
-    /// </summary>
+    // MPPM virtual players share PlayerPrefs, so the key includes the launch profile or a host and its clone race for one seat.
     public static string LocalToken
     {
         get
@@ -91,7 +76,6 @@ public static class ReconnectSession
         return IsValidToken(token) ? Encoding.ASCII.GetBytes(token) : Array.Empty<byte>();
     }
 
-    /// <summary>Reads an approval payload back into a token, or null if it is not one.</summary>
     public static string DecodeToken(byte[] payload)
     {
         if (payload == null || payload.Length != TokenLength || payload.Length > MaximumPayloadBytes)
@@ -101,7 +85,6 @@ public static class ReconnectSession
         return IsValidToken(token) ? token : null;
     }
 
-    /// <summary>Stamps this client's identity onto the next connection attempt.</summary>
     public static void ApplyConnectionPayload(NetworkManager networkManager)
     {
         if (networkManager == null || networkManager.NetworkConfig == null)
@@ -110,14 +93,12 @@ public static class ReconnectSession
         networkManager.NetworkConfig.ConnectionData = EncodePayload(LocalToken);
     }
 
-    /// <summary>Records that a dropped connection can be retried against the current transport.</summary>
     public static void RememberDirectClient()
     {
         transportMode = ReconnectTransportMode.Direct;
         relayJoinCode = null;
     }
 
-    /// <summary>Records the Relay allocation a dropped connection would have to re-enter.</summary>
     public static void RememberRelayClient(string joinCode)
     {
         if (!RelayManager.TryNormalizeJoinCode(joinCode, out string normalized))
@@ -130,18 +111,14 @@ public static class ReconnectSession
         relayJoinCode = normalized;
     }
 
-    /// <summary>Forgets the route back. Called whenever this client leaves a match on purpose.</summary>
+    // Called whenever this client leaves a match on purpose.
     public static void Clear()
     {
         transportMode = ReconnectTransportMode.None;
         relayJoinCode = null;
     }
 
-    /// <summary>
-    /// Reconfigures the transport for another connection attempt. Direct and loopback matches keep
-    /// the endpoint the transport already holds; Relay has to re-enter the allocation, because the
-    /// client's own binding to it went down with the connection.
-    /// </summary>
+    // Relay must re-enter the allocation because the client's binding went down with the connection.
     public static Task PrepareTransportAsync()
     {
         return transportMode == ReconnectTransportMode.Relay
@@ -154,8 +131,7 @@ public static class ReconnectSession
         RelayManager relayManager = RelayManager.Instance;
         GameObject temporaryHost = null;
 
-        // The scene-owned RelayManager lives in JoinGame; a match rejoining from the Game scene has
-        // to stand one up for the duration of the call.
+        // RelayManager lives in JoinGame, so a rejoin from the Game scene stands one up for the call.
         if (relayManager == null)
         {
             temporaryHost = new GameObject("ReconnectRelayManager");

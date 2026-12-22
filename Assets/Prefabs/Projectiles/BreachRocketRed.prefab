@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &1112958127866342452
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 159886843250319452, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 159886843250319452, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 70b4b77f10d96442ea1db97696d8ea87, type: 2}
+    - target: {fileID: 159886843250319452, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: 'm_Materials.Array.data[2]'
+      value: 
+      objectReference: {fileID: 2100000, guid: da1ca4c600cbc43baa78063ea081e59e, type: 2}
+    - target: {fileID: 159886843250319452, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: 'm_Materials.Array.data[3]'
+      value: 
+      objectReference: {fileID: 2100000, guid: bdb725331fcdb4c5d9ad7c86e96799b3, type: 2}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 614493789553751538, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5793367004619842165, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_Name
+      value: BreachRocketRed
+      objectReference: {fileID: 0}
+    - target: {fileID: 8708979579769727773, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 572bd76259fe74bdc9c7faecc9895bc6, type: 2}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: cd808d6b90b2a964da30d95c1f92bf68, type: 3}

@@ -2,9 +2,6 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// A simple reference to a dictionary that maps GameObjects (units) to a tuple containing a boolean and their movement paths (list of Vector3 positions).
-/// </summary>
 public class PathsDict : Dictionary<GameObject, (bool, List<Vector3>)>, INetworkSerializable
 {
     public PathsDict()

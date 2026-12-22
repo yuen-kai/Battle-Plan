@@ -9,20 +9,11 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Drives the sandboxed tutorial end to end from the title screen: launches it, plays the three
-/// scripted lessons by writing plans straight into the client planner, and checks that each
-/// coaching prompt appeared at the moment it was meant to. Self-stopping, so a verification run
-/// never leaves the editor sitting in Play mode.
-/// </summary>
 public static class DevTutorialE2ETest
 {
     private const string AutoRunKey = "BattlePlan.TutorialE2E.AutoRun";
 
-    /// <summary>
-    /// Exiting Play mode reloads the domain and takes the console buffer with it, so the report is
-    /// parked in session state where it can still be read once the editor is back.
-    /// </summary>
+    // Exiting Play reloads the domain and clears the console, so the report is parked in SessionState.
     public const string LastReportKey = "BattlePlan.TutorialE2E.LastReport";
 
     public static string LastReport => UnityEditor.SessionState.GetString(LastReportKey, string.Empty);
@@ -108,11 +99,7 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             UnityEditor.EditorApplication.isPlaying = false;
     }
 
-    /// <summary>
-    /// Executions run at wall-clock speed in a normal match, which makes an unattended verification
-    /// run look like a hung editor. GameLoop only writes timeScale at the top of each round, so
-    /// re-applying it here holds for the execution without fighting the round loop.
-    /// </summary>
+    // GameLoop only writes timeScale at the top of each round, so re-applying it here holds for the execution.
     private const float ExecutionFastForward = 3f;
 
     private void Update()
@@ -123,7 +110,7 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
 
         if (
             GameLoop.currentPhase == GameLoop.Phase.Executing
-            && Time.timeScale < ExecutionFastForward
+            && Time.timeScale > 0f && Time.timeScale < ExecutionFastForward
         )
             Time.timeScale = ExecutionFastForward;
     }
@@ -180,6 +167,24 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         return HudRoot()?.Q<Label>("coach-prompt-label")?.text ?? string.Empty;
     }
 
+    private static TutorialDirector.Cue Cue()
+    {
+        return TutorialDirector.Current != null
+            ? TutorialDirector.Current.ActiveCue
+            : TutorialDirector.Cue.None;
+    }
+
+    private static bool GuideVisible()
+    {
+        VisualElement guide = HudRoot()?.Q<VisualElement>("tutorial-guide");
+        return guide != null && !guide.ClassListContains("hidden");
+    }
+
+    private static bool Showing(TutorialDirector.Cue cue)
+    {
+        return Cue() == cue && GuideVisible();
+    }
+
     private static string LessonText()
     {
         return HudRoot()?.Q<Label>("lesson-popup-label")?.text ?? string.Empty;
@@ -220,11 +225,6 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         return GridSystem.ConvertToGridCoords(unit.transform.position);
     }
 
-    private static int GridDistance(Vector2Int from, Vector2Int to)
-    {
-        return Mathf.Abs(from.x - to.x) + Mathf.Abs(from.y - to.y);
-    }
-
     private static bool Alive(GameObject unit)
     {
         return unit != null && unit.GetComponent<Health>()?.IsAlive == true;
@@ -249,40 +249,16 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Walks the alerted unit directly away from the thrower, as far as the dive allows, stopping
-    /// at the first cell that is out of bounds, walled, or already taken.
-    /// </summary>
-    private static bool TryDive(GameObject unit, GameObject thrower)
+    private static bool SubmitDive()
     {
         PlanMovement planner = PlanMovement.Instance;
-        if (planner == null || unit == null || thrower == null)
-            return false;
-        if (!planner.plans.ContainsKey(unit))
-            return false;
-
-        Vector2Int from = Cell(unit);
-        Vector2Int away = from - Cell(thrower);
-        Vector2Int step =
-            Mathf.Abs(away.x) >= Mathf.Abs(away.y)
-                ? new Vector2Int(away.x >= 0 ? 1 : -1, 0)
-                : new Vector2Int(0, away.y >= 0 ? 1 : -1);
-
-        List<Vector3> path = new() { GameLoop.gridCoordToWorld(from) };
-        Vector2Int cursor = from;
-        for (int i = 0; i < 2; i++)
-        {
-            Vector2Int next = cursor + step;
-            if (!GridSystem.IsCellInBounds(next) || GameLoop.wallLayout.Contains(next))
-                break;
-            cursor = next;
-            path.Add(GameLoop.gridCoordToWorld(cursor));
-        }
-
-        if (path.Count <= 1)
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        FieldInfo version = typeof(PlanMovement).GetField("planningSessionVersion", flags);
+        MethodInfo submit = typeof(PlanMovement).GetMethod("SubmitCurrentPlan", flags);
+        if (planner == null || version == null || submit == null)
             return false;
 
-        planner.plans[unit] = (false, path);
+        submit.Invoke(planner, new object[] { version.GetValue(planner) });
         return true;
     }
 
@@ -329,17 +305,17 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             () =>
                 GameLoop.Instance != null
                 && GameLoop.currentPhase == GameLoop.Phase.Planning
-                && GameLoop.GetTeamUnits(GameLoop.HostTeamIndex).Length == 1
+                && GameLoop.GetTeamUnits(GameLoop.HostTeamIndex).Length == 2
                 && GameLoop.GetTeamUnits(GameLoop.OpponentTeamIndex).Length == 1,
             120f,
             "tutorial match reaching planning"
         );
-        Check(!timedOut, "tutorial reached planning with one unit a side");
+        Check(!timedOut, "tutorial reached planning with two allies and one enemy");
         if (timedOut)
             yield break;
 
         // === Board and chrome ===
-        GameObject player = Unit(GameLoop.HostTeamIndex);
+        GameObject player = GameLoop.GetTeamUnits(GameLoop.HostTeamIndex)[1];
         GameObject enemy = Unit(GameLoop.OpponentTeamIndex);
         GameLoop loop = GameLoop.Instance;
 
@@ -350,7 +326,7 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         Check(loop.Options.IsBotMatch, "sandbox uses the AI match path");
         Check(!loop.FogOfWarEnabled, "fog is off so the lesson stays visible");
         Check(
-            Cell(player) == TutorialSession.PlayerSpawn && Cell(enemy) == TutorialSession.EnemySpawn,
+            Cell(player) == new Vector2Int(7, 1) && Cell(enemy) == new Vector2Int(8, 4),
             "crews spawned on the scripted cells",
             $"player {Cell(player)} enemy {Cell(enemy)}"
         );
@@ -362,34 +338,28 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             HudRoot()
                 ?.Q<VisualElement>("unit-cards")
                 ?.Children()
-                .Count(card => !card.ClassListContains("hidden")) == 1,
-            "only the fielded unit keeps a card"
+                .Count(card => !card.ClassListContains("hidden")) == 2,
+            "both allies have cards"
         );
 
         // === Lesson one: draw a route, then lock in ===
-        // Prompts are pushed from the director's own Update, so every prompt assertion waits a
-        // beat rather than sampling the exact frame a phase flipped.
+        // Cues are pushed from the director's own Update, so cue assertions wait a beat rather than sampling the flip frame.
         yield return WaitFor(
-            () => CoachText() == TutorialDirector.DrawRoutePrompt,
+            () => Showing(TutorialDirector.Cue.DrawRoute),
             5f,
-            "the opening prompt"
+            "the opening gesture"
         );
-        Check(!timedOut, "opens by asking for a route", CoachText());
-
-        Vector2Int lane = TutorialSession.PlayerSpawn;
-        SetMovementPlan(
-            player,
-            new Vector2Int(lane.x, lane.y + 1),
-            new Vector2Int(lane.x, lane.y + 2),
-            new Vector2Int(lane.x, lane.y + 3)
-        );
-        yield return null;
-        yield return null;
+        Check(!timedOut, "opens by demonstrating a route drag", Cue().ToString());
         Check(
-            CoachText() == TutorialDirector.LockInPrompt,
-            "a drawn route asks for the lock-in",
-            CoachText()
+            HudRoot()?.Q<VisualElement>("tutorial-hand") != null,
+            "the demonstration is performed by the ghost hand"
         );
+        Check(CoachText() == "Move your soldier to join the fight!", "the opening objective is visible");
+        SetMovementPlan(player, new(6, 1), new(6, 2), new(6, 3));
+        yield return WaitFor(() => Cue() == TutorialDirector.Cue.LockIn, 5f, "the lock-in prompt");
+        Check(!timedOut && !GuideVisible(), "the prompt appears before the hand");
+        yield return WaitFor(() => Showing(TutorialDirector.Cue.LockIn), 5f, "the lock-in tap");
+        Check(!timedOut, "a drawn route moves the hand to the lock-in", Cue().ToString());
 
         Check(PlanMovement.Instance.TryLockIn(), "orders submitted");
         yield return WaitForPhase(GameLoop.Phase.Executing, 60f);
@@ -404,14 +374,18 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
         Check(!timedOut, "automatic fire is explained on the lesson card while it happens");
         Check(
-            CoachText() != TutorialDirector.AutoShootLesson,
-            "lessons stay on the card instead of the instruction line"
+            HudRoot()?.Q<VisualElement>("lesson-popup-figure")?.ClassListContains("hidden") == false,
+            "the lesson card shows its diagram"
         );
+        Check(Time.timeScale == 0f, "simulation pauses before the first Soldier shot");
         Check(LessonDismissLabel() == "Got it", "the card is dismissed by the player, not a clock");
 
         Check(DismissLesson(), "the lesson card can be dismissed");
         yield return null;
         Check(!LessonCardVisible(), "dismissing clears the lesson card");
+
+        yield return WaitFor(() => LessonDismissLabel() == "Next lesson" && LessonCardVisible(), 90f, "battle complete");
+        Check(DismissLesson(), "advance to the grenade scenario");
 
         // === Lesson two: the ability, and watching the opponent step clear ===
         yield return WaitForPhase(GameLoop.Phase.Planning, 90f);
@@ -419,22 +393,40 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         if (timedOut)
             yield break;
 
-        yield return null;
+        yield return WaitFor(
+            () => Showing(TutorialDirector.Cue.SelectUnit),
+            5f,
+            "the Soldier selection tap"
+        );
         Check(
-            CoachText() == TutorialDirector.UseAbilityPrompt,
-            "the second round asks for the ability",
-            CoachText()
+            !timedOut && GameHUDController.Instance.TutorialGuide.Current == TutorialGuide.Gesture.TapBoard,
+            "the hand points to the Soldier on the board"
         );
 
-        Vector2Int enemyCellBeforeThrow = Cell(enemy);
-        SetAbilityPlan(player, enemyCellBeforeThrow);
-        yield return null;
-        yield return null;
-        Check(
-            CoachText() == TutorialDirector.LockInPrompt,
-            "a targeted ability asks for the lock-in",
-            CoachText()
+        player = Unit(GameLoop.HostTeamIndex);
+        enemy = Unit(GameLoop.OpponentTeamIndex);
+        Check(GameLoop.wallLayout.SetEquals(new[] { new Vector2Int(7, 5) }), "grenade cover is isolated");
+        Check(PlanMovement.Instance.TrySelectPlanningUnit(player), "the first tap selects the Soldier");
+        yield return WaitFor(
+            () => Showing(TutorialDirector.Cue.UseAbility),
+            5f,
+            "the Soldier ability tap"
         );
+        Check(!timedOut, "a selected Soldier is prompted to use Grenade", Cue().ToString());
+        Check(
+            PlanMovement.Instance.TrySwitchToAbilityPlan(player),
+            "tapping the selected Soldier arms Grenade"
+        );
+        yield return WaitFor(
+            () => Showing(TutorialDirector.Cue.PickTarget),
+            5f,
+            "the target tap"
+        );
+        Check(!timedOut, "an armed ability moves the hand onto the target", Cue().ToString());
+
+        SetAbilityPlan(player, TutorialSession.GrenadeTarget);
+        yield return WaitFor(() => Showing(TutorialDirector.Cue.LockIn), 5f, "the lock-in tap");
+        Check(!timedOut, "a targeted ability moves the hand to the lock-in", Cue().ToString());
         Check(PlanMovement.Instance.TryLockIn(), "ability orders submitted");
 
         yield return WaitFor(
@@ -462,66 +454,28 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         );
         Check(!timedOut, "the opponent's dodge is explained after the throw");
 
-        Check(DismissLesson(), "the dodged-ability card can be dismissed");
-
-        // === Lesson three: the scripted opponent throws back ===
-        yield return WaitForPhase(GameLoop.Phase.Planning, 90f);
-        Check(!timedOut, "round three reached planning");
-        if (timedOut)
-            yield break;
-
-        Check(Alive(player) && Alive(enemy), "both crews survived to the dodge lesson");
-
-        // Measured now rather than at execution start, because the dive is movement and takes the
-        // round to play out.
-        Vector2Int enemyAfterDive = Cell(enemy);
-        int abilityReach = enemy.GetComponent<Movement>().unitData.abilitySquareRange;
-        string dive = $"{enemyCellBeforeThrow} -> {enemyAfterDive}, player {Cell(player)}";
-        Check(enemyAfterDive != enemyCellBeforeThrow, "the opponent actually dived", dive);
-        Check(
-            Vector2Int.Distance(enemyAfterDive, enemyCellBeforeThrow)
-                > enemy.GetComponent<Movement>().unitData.abilityRadius,
-            "the dive cleared the blast rather than shuffling inside it",
-            dive
-        );
-        // The point of biasing the dive toward the student: whatever cell it lands on has to keep
-        // the opponent's own throw in range for the next round.
-        Check(
-            GridDistance(enemyAfterDive, Cell(player)) <= abilityReach,
-            "the dive left the opponent in range to throw back",
-            $"{dive}, reach {abilityReach}"
-        );
-
-        SetMovementPlan(player);
-        Check(PlanMovement.Instance.TryLockIn(), "holding orders submitted");
-
-        yield return WaitFor(
-            () =>
-                GameLoop.currentPhase == GameLoop.Phase.Dodging
-                || GameLoop.currentPhase == GameLoop.Phase.Executing,
-            60f,
-            "the opponent's throw"
-        );
-        Check(
-            GameLoop.currentPhase == GameLoop.Phase.Dodging,
-            "the scripted opponent threw its own ability at the student",
-            GameLoop.currentPhase.ToString()
-        );
+        Check(Cell(enemy) == new Vector2Int(5, 6), "the enemy dived out of cover");
+        Check(DismissLesson(), "advance to the dodge scenario");
+        yield return WaitForPhase(GameLoop.Phase.Dodging, 60f);
+        player = Unit(GameLoop.HostTeamIndex);
+        enemy = Unit(GameLoop.OpponentTeamIndex);
+        Check(GameLoop.wallLayout.Contains(new Vector2Int(5, 6)), "the normal walls returned");
         Check(
             loop.dodgeAlerted?.ContainsKey(GameLoop.HostTeamIndex) == true,
             "the student's unit was alerted to dodge"
         );
 
         yield return WaitFor(
-            () => CoachText() == TutorialDirector.DodgeNowPrompt,
+            () => Showing(TutorialDirector.Cue.Dodge),
             30f,
-            "the dodge instruction"
+            "the dodge gesture"
         );
-        Check(!timedOut, "the dodge instruction appeared inside the window");
+        Check(!timedOut, "the hand drags the unit clear inside the window", Cue().ToString());
 
-        // Answer the alert the way a player would: the dodge session takes a movement path for the
-        // alerted unit and submits it when the window closes.
-        Check(TryDive(player, enemy), "a dive was drawn away from the blast");
+        SetMovementPlan(player, new(8, 1), new(7, 1));
+        Check(TutorialDirector.Current.ReadyToCommit, "the dive clears the blast");
+        // A planner-written plan never gets the drag release that closes the window, so stand in for it.
+        Check(SubmitDive(), "the dive was committed as a release would commit it");
 
         // === The sandbox closes itself once the last lesson has been read ===
         yield return WaitFor(
@@ -535,7 +489,6 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
 
         Check(LessonDismissLabel() == "Finish", "the closing card offers to finish the tutorial");
 
-        // Nothing may end the sandbox on a clock: it waits here until the card is dismissed.
         float held = Time.realtimeSinceStartup + 8f;
         while (Time.realtimeSinceStartup < held && !loop.LastMatchResult.HasValue)
             yield return null;
@@ -595,16 +548,16 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
 
         Check(TutorialSession.IsActive, "the replay runs as a sandbox again");
         Check(
-            GameLoop.GetTeamUnits(GameLoop.HostTeamIndex).Length == 1
-                && Cell(Unit(GameLoop.HostTeamIndex)) == TutorialSession.PlayerSpawn,
-            "the replay redeploys the one-unit board"
+            GameLoop.GetTeamUnits(GameLoop.HostTeamIndex).Length == 2
+                && Cell(GameLoop.GetTeamUnits(GameLoop.HostTeamIndex)[1]) == new Vector2Int(7, 1),
+            "the replay redeploys the opening board"
         );
         yield return WaitFor(
-            () => CoachText() == TutorialDirector.DrawRoutePrompt,
+            () => Showing(TutorialDirector.Cue.DrawRoute),
             5f,
-            "the replayed opening prompt"
+            "the replayed opening gesture"
         );
-        Check(!timedOut, "the replay starts the script from the beginning", CoachText());
+        Check(!timedOut, "the replay starts the script from the beginning", Cue().ToString());
     }
 }
 #endif

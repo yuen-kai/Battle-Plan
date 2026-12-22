@@ -5,14 +5,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.TestTools.Utils;
 
-// ShieldStance is the stationary half of what used to be ShieldRush's kit: it reuses ShieldRush's own
-// static footprint/collision helpers rather than duplicating them, so this suite exercises that
-// reuse directly on a bare, unspawned GameObject the same way GameplayNetworkEditModeTests exercises
-// those helpers against the live Ramrod prefab -- ApplyShieldState and EnsureExpandedShieldFootprint
-// are private here, so they are driven by reflection the same way WallDestructionEditModeTests drives
-// GameLoop's own IsServer-gated private helpers. ExecuteAbility's WaitForSeconds hold is runtime
-// acceptance and is intentionally not exercised here, mirroring StunEditModeTests' own carve-out for
-// the wall-clock half of a stun.
+// Private helpers are driven by reflection on a bare, unspawned GameObject; the WaitForSeconds hold is left to runtime tests.
 [TestFixture]
 [Category("ShieldStance")]
 public class ShieldStanceEditModeTests
@@ -26,6 +19,7 @@ public class ShieldStanceEditModeTests
     [SetUp]
     public void SetUp()
     {
+        MapCatalog.SetActive(TestBoards.Concourse);
         unitObject = new GameObject("ShieldStanceTestUnit");
         shieldStance = unitObject.AddComponent<ShieldStance>();
 
@@ -39,8 +33,7 @@ public class ShieldStanceEditModeTests
     [TearDown]
     public void TearDown()
     {
-        // A raised shield detaches to world space, so it can outlive unitObject's destruction if
-        // not cleaned up separately.
+        // A raised shield can outlive unitObject, so it is cleaned up separately.
         if (shieldChild != null)
             Object.DestroyImmediate(shieldChild.gameObject);
         if (unitObject != null)
@@ -51,6 +44,7 @@ public class ShieldStanceEditModeTests
                 Object.DestroyImmediate(spawned);
         }
         spawnedObjects.Clear();
+        MatchOptions.Reset();
     }
 
     [Test]
@@ -143,6 +137,99 @@ public class ShieldStanceEditModeTests
         routine.MoveNext();
 
         Assert.That(GetShieldDirection(), Is.EqualTo(new Vector2Int(1, 0)));
+        Assert.That(
+            shieldStance.ShieldAnchor,
+            Is.EqualTo(unitObject.transform.position).Using(Vector3EqualityComparer.Instance)
+        );
+    }
+
+    [Test]
+    public void ApplyShieldState_LeavesTheRaisedShieldWhereItWasRaisedWhenTheCasterMoves()
+    {
+        unitObject.transform.position = GameLoop.gridCoordToWorld(new Vector2Int(3, 3));
+        shieldChild.localPosition = new Vector3(0f, 0.3f, 1.5f);
+        SetShieldAnchor(unitObject.transform.position);
+        SetShieldDirection(new Vector2Int(1, 0));
+
+        InvokeApplyShieldState(true);
+        Vector3 raisedPosition = shieldChild.position;
+        Quaternion raisedRotation = shieldChild.rotation;
+
+        unitObject.transform.SetPositionAndRotation(
+            GameLoop.gridCoordToWorld(new Vector2Int(5, 6)),
+            Quaternion.Euler(0f, 135f, 0f)
+        );
+        shieldChild.GetComponent<FixedWorldFacing>().Apply();
+
+        Assert.That(shieldChild.position, Is.EqualTo(raisedPosition).Using(Vector3EqualityComparer.Instance));
+        Assert.That(Quaternion.Angle(shieldChild.rotation, raisedRotation), Is.LessThan(0.01f));
+    }
+
+    [Test]
+    public void ExecuteAbility_PinsTheShieldToTheCentreOfTheCellItWasRaisedOn()
+    {
+        SetIsServer(shieldStance, true);
+        Vector3 cellCentre = GameLoop.gridCoordToWorld(new Vector2Int(3, 3));
+        unitObject.transform.position =
+            cellCentre + new Vector3(0.12f * GameLoop.cellSize, 0.5f, -0.08f * GameLoop.cellSize);
+
+        var routine = shieldStance.ExecuteAbility(
+            GameLoop.gridCoordToWorld(new Vector2Int(4, 3)),
+            0f
+        );
+        routine.MoveNext();
+
+        Assert.That(
+            shieldStance.ShieldAnchor,
+            Is.EqualTo(new Vector3(cellCentre.x, unitObject.transform.position.y, cellCentre.z))
+                .Using(Vector3EqualityComparer.Instance),
+            "A caster nudged off centre when the shield goes up must still pin it where the preview showed it."
+        );
+    }
+
+    [Test]
+    public void FixedWorldFacing_PinsAfterTheHitReactionHasPosedTheCastersBody()
+    {
+        System.Type driverType = typeof(HitReaction).Assembly.GetType("HitReactionDriver");
+        Assert.That(driverType, Is.Not.Null, "Missing HitReactionDriver.");
+
+        Assert.That(
+            ExecutionOrderOf(typeof(FixedWorldFacing)),
+            Is.GreaterThan(ExecutionOrderOf(driverType)),
+            "HitReactionDriver poses every mesh child of the caster, the shield included, in LateUpdate. "
+                + "The pin must run after it or a hit drags the raised shield back onto the caster."
+        );
+    }
+
+    [Test]
+    public void RaisedShield_StaysPinnedThroughAHitReactionOnTheCaster()
+    {
+        GiveTheShieldAMesh();
+        unitObject.transform.position = GameLoop.gridCoordToWorld(new Vector2Int(3, 3));
+        shieldChild.localPosition = new Vector3(0f, 0.3f, 1.5f);
+        SetShieldAnchor(unitObject.transform.position);
+        SetShieldDirection(new Vector2Int(1, 0));
+        InvokeApplyShieldState(true);
+        FixedWorldFacing facing = shieldChild.GetComponent<FixedWorldFacing>();
+        Vector3 raisedPosition = shieldChild.position;
+        Quaternion raisedRotation = shieldChild.rotation;
+
+        unitObject.transform.rotation = Quaternion.Euler(0f, 135f, 0f);
+        Component driver = unitObject.AddComponent(
+            typeof(HitReaction).Assembly.GetType("HitReactionDriver")
+        );
+        InvokePrivate(driver, "EnsureBody");
+        InvokePrivate(driver, "ApplyPose", 0.3f, 0.05f, 4f, 7f, 0.05f, 0.09f, 0.03f, 1f);
+        facing.Apply();
+
+        Assert.That(shieldChild.position, Is.EqualTo(raisedPosition).Using(Vector3EqualityComparer.Instance));
+        Assert.That(Quaternion.Angle(shieldChild.rotation, raisedRotation), Is.LessThan(0.01f));
+
+        InvokePrivate(driver, "Restore");
+        facing.Apply();
+
+        Assert.That(shieldChild.position, Is.EqualTo(raisedPosition).Using(Vector3EqualityComparer.Instance));
+        Assert.That(Quaternion.Angle(shieldChild.rotation, raisedRotation), Is.LessThan(0.01f));
     }
 
     [Test]
@@ -223,14 +310,15 @@ public class ShieldStanceEditModeTests
             Is.True
         );
 
+        SetShieldAnchor(unitObject.transform.position);
         SetShieldDirection(new Vector2Int(1, 0));
         InvokeApplyShieldState(true);
         FixedWorldFacing facing = shieldChild.GetComponent<FixedWorldFacing>();
         Assert.That(
             slab.Position,
-            Is.EqualTo(unitObject.transform.position + facing.worldOffset)
+            Is.EqualTo(facing.worldPosition)
                 .Using(Vector3EqualityComparer.Instance),
-            "A preview that does not stand on the shield's own pinned offset promises cover "
+            "A preview that does not stand where the raised shield is pinned promises cover "
                 + "somewhere the slab will not be."
         );
         Assert.That(
@@ -493,6 +581,29 @@ public class ShieldStanceEditModeTests
         var shieldDirection = (NetworkVariable<Vector2Int>)GetShieldDirectionField()
             .GetValue(shieldStance);
         shieldDirection.Value = direction;
+    }
+
+    private void SetShieldAnchor(Vector3 anchor)
+    {
+        FieldInfo field = typeof(ShieldStance).GetField(
+            "shieldAnchor",
+            BindingFlags.Instance | BindingFlags.NonPublic
+        );
+        Assert.That(field, Is.Not.Null, "Missing private field shieldAnchor.");
+        ((NetworkVariable<Vector3>)field.GetValue(shieldStance)).Value = anchor;
+    }
+
+    private static int ExecutionOrderOf(System.Type type) =>
+        type.GetCustomAttribute<DefaultExecutionOrder>()?.order ?? 0;
+
+    private static void InvokePrivate(Component target, string methodName, params object[] arguments)
+    {
+        MethodInfo method = target.GetType().GetMethod(
+            methodName,
+            BindingFlags.Instance | BindingFlags.NonPublic
+        );
+        Assert.That(method, Is.Not.Null, $"Missing private method {target.GetType().Name}.{methodName}.");
+        method.Invoke(target, arguments);
     }
 
     private static FieldInfo GetShieldDirectionField()

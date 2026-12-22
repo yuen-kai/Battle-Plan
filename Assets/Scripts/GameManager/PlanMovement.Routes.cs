@@ -5,12 +5,7 @@ using UnityEngine;
 
 public partial class PlanMovement
 {
-    /// <summary>
-    /// Claims a press for the team unit standing on the given cell, preparing that unit's movement
-    /// path for editing. This is essential during dodge windows, where the unit cards don't map to
-    /// the alerted set. A press on the unit already being edited is claimed too, without disturbing
-    /// it, so that the square a unit is standing on always answers for the unit.
-    /// </summary>
+    // Needed during dodge windows, where the unit cards don't map to the alerted set.
     public bool TrySelectUnitForMovementAtCell(Vector3 cell)
     {
         GameObject unit = FindPlanningUnitAtCell(cell);
@@ -20,10 +15,7 @@ public partial class PlanMovement
         return unit == selectedUnit || TrySetSelectionMode(unit, false);
     }
 
-    /// <summary>
-    /// The unit of this team that is standing on the given cell and may still be given orders, or
-    /// null for an empty square. Two units never share a square, so the first match is the answer.
-    /// </summary>
+    // Null for an empty square.
     public GameObject FindPlanningUnitAtCell(Vector3 cell)
     {
         if (!CanEditPlan)
@@ -42,12 +34,7 @@ public partial class PlanMovement
     // Two routes drawn closer together than this within one cell count as pointed at equally.
     private const float LaneTieDistance = 0.02f;
 
-    /// <summary>
-    /// Finds the drawn movement route nearest the pointer inside the cell it is over, reporting the
-    /// owner and the index of that cell within the owner's plan. Candidates are compared against
-    /// the position each ribbon actually drew, so where several routes share a cell you get the one
-    /// you are pointing at; the selected unit only breaks a genuine tie.
-    /// </summary>
+    // Compares against where each ribbon actually drew; the selected unit only breaks a genuine tie.
     public bool TryFindPlannedRouteAtPoint(
         Vector3 worldPoint,
         out GameObject unit,
@@ -81,10 +68,7 @@ public partial class PlanMovement
         return unit != null;
     }
 
-    /// <summary>
-    /// Flat distance from the pointer to where a unit's ribbon drew the given plan step, falling
-    /// back to the cell centre for a plan too short to have been drawn.
-    /// </summary>
+    // Falls back to the cell centre for a plan too short to have been drawn.
     private float GetDrawnRouteDistance(
         GameObject unit,
         int planIndex,
@@ -124,9 +108,6 @@ public partial class PlanMovement
         return planIndex >= 0;
     }
 
-    /// <summary>
-    /// Selects the unit that owns a drawn route and prepares that unit for movement editing.
-    /// </summary>
     public bool TrySelectUnitForRoute(GameObject unit)
     {
         if (!CanEditPlan || unit == null)
@@ -135,15 +116,9 @@ public partial class PlanMovement
         return unit == selectedUnit || TrySetSelectionMode(unit, false);
     }
 
-    /// <summary>
-    /// Turns the unit being edited to its ability, for the board-side click on a unit that is not
-    /// going anywhere. A unit holding a route keeps it, so the click that gives up a route is never
-    /// also the one that changes what the unit is doing with its round.
-    /// </summary>
     public bool TrySwitchToAbilityPlan(GameObject unit)
     {
-        // A dodge response is movement only — the server throws away an ability-flagged plan — so
-        // the gesture is offered in the same window the cards are, and nowhere else.
+        // The server discards ability-flagged dodge plans, so this is offered only in the window the cards are.
         if (!CanEditPlan || !useUnitCards || unit == null || unit != selectedUnit)
             return false;
         if (!plans.TryGetValue(unit, out (bool, List<Vector3>) plan))
@@ -154,14 +129,7 @@ public partial class PlanMovement
         return TrySetSelectionMode(unit, true);
     }
 
-    /// <summary>
-    /// Resolves a click that landed on one of your own units rather than on the board. Pointing at
-    /// a unit asks for that unit: another unit takes over the selection, and the unit already
-    /// holding it turns over to its other order. The dock reaches the same two states from the
-    /// ability's side, so a player who never discovers this gesture is not locked out of anything.
-    /// Returns true when the click was spent on the selection and must not also be read as naming
-    /// a square.
-    /// </summary>
+    // Returns true when the click was spent on the selection and must not also be read as naming a square.
     public bool TrySelectPlanningUnit(GameObject unit)
     {
         // teamCharacters is the set that may be given orders, which during a dodge window is only
@@ -180,8 +148,6 @@ public partial class PlanMovement
         bool abilityMode = plans.TryGetValue(unit, out (bool, List<Vector3>) plan) && plan.Item1;
         return abilityMode
             ? TrySetSelectionMode(unit, false)
-            // Turning the other way has rules of its own — no abilities in a dodge, and a drawn
-            // route is given up before it is replaced — and they are kept in one place.
             : TrySwitchToAbilityPlan(unit);
     }
 
@@ -190,15 +156,14 @@ public partial class PlanMovement
         if (unit == null || !unit.activeInHierarchy)
             return false;
 
+        if (TutorialSession.IsActive && unit.GetComponent<Unit>().RosterSlot != TutorialSession.SoldierSlot)
+            return false;
+
         Health health = unit.GetComponent<Health>();
         return health == null || health.IsAlive;
     }
 
-    /// <summary>
-    /// The units this session may give orders to: the local client's crew, or both crews when the
-    /// sandbox has the designer commanding them. Ordered by team and then roster slot, so the list
-    /// reads in the same order as the two card strips.
-    /// </summary>
+    // Ordered by team then roster slot to match the card strips.
     private List<GameObject> PopulateTeamCharacters()
     {
         List<GameObject> commandedCharacters = new();
@@ -225,8 +190,6 @@ public partial class PlanMovement
                     && unit.TeamIndex >= 0
                     && unit.RosterSlot >= 0
                 )
-                // The local crew stays first, so the unit selected up front is one of the
-                // designer's own rather than whichever team happened to spawn first.
                 .OrderBy(unit => unit.TeamIndex == localTeamIndex ? 0 : 1)
                 .ThenBy(unit => unit.RosterSlot)
                 .Select(unit => unit.gameObject)
@@ -235,12 +198,7 @@ public partial class PlanMovement
         return commandedCharacters;
     }
 
-    /// <summary>
-    /// Whether two units answer to the same set of destination rules. Two units of one crew cannot
-    /// finish the round on the same square; two units of opposing crews can, and the server shoves
-    /// them apart when they do — a rule the sandbox must not quietly tighten just because one
-    /// person is planning both sides.
-    /// </summary>
+    // Opposing crews may finish on one square (the server shoves them apart); the sandbox must not tighten that.
     private static bool SharesDestinationRules(GameObject unit, GameObject other)
     {
         return !DualControl || TeamOf(unit) == TeamOf(other);
@@ -256,12 +214,7 @@ public partial class PlanMovement
         return true;
     }
 
-    /// <summary>
-    /// Which entry of a plan holds the cell its unit is standing on when the round resolves: the
-    /// last step of a route, or the first cell for a unit spending the round on an ability, since
-    /// a caster stays on its own cell unless the ability itself carries it somewhere.
-    /// -1 for a plan with nothing in it.
-    /// </summary>
+    // The last route step, or the first cell for an ability plan; -1 for an empty plan.
     public static int GetPlannedEndIndex(bool abilityMode, int planLength)
     {
         if (planLength <= 0)
@@ -270,12 +223,7 @@ public partial class PlanMovement
         return abilityMode ? 0 : planLength - 1;
     }
 
-    /// <summary>
-    /// The cell a plan leaves its unit standing on: where a route stops, where a rush or a jump
-    /// sets its caster down, or the cell the unit already holds for anything else. An ability that
-    /// moves its caster therefore gives up the square it launches from and holds the square it is
-    /// aimed at, which is the pair of cells the rest of the team plans around.
-    /// </summary>
+    // A caster-moving ability holds the square it is aimed at, not the one it launches from.
     public static Vector2Int GetPlannedEndCell(
         GameObject unit,
         bool abilityMode,
@@ -291,11 +239,7 @@ public partial class PlanMovement
         return GridSystem.ConvertToGridCoords(plan[endIndex]);
     }
 
-    /// <summary>
-    /// Where a unit's ability puts it down, asked of the ability itself so a new one that moves its
-    /// caster needs nothing here changed. An ability plan carries its target square as its last
-    /// entry, so a plan without one is fired on the caster's own cell and moves nobody.
-    /// </summary>
+    // An ability plan carries its target square as its last entry; without one it moves nobody.
     private static bool TryGetCasterDestinationCell(
         GameObject unit,
         List<Vector3> plan,
@@ -315,17 +259,13 @@ public partial class PlanMovement
             );
     }
 
-    /// <summary>The cell a plan leaves its unit standing on; the unit's own cell without one.</summary>
     private Vector2Int GetPlannedEndCell(GameObject unit)
     {
         plans.TryGetValue(unit, out (bool, List<Vector3>) plan);
         return GetPlannedEndCell(unit, plan.Item1, plan.Item2);
     }
 
-    /// <summary>
-    /// Whether another unit of this team already finishes the round standing on the given cell.
-    /// Two units cannot share a square, so this is the cell a route may pass over but not stop on.
-    /// </summary>
+    // A route may pass over this cell but not stop on it.
     public bool IsEndCellHeldByAnotherUnit(Vector3 cell, GameObject excludedUnit)
     {
         Vector2Int target = GridSystem.ConvertToGridCoords(cell);
@@ -341,11 +281,7 @@ public partial class PlanMovement
         return false;
     }
 
-    /// <summary>
-    /// Whether a unit's route currently stops on a square a team-mate finishes on. Routes are free
-    /// to run through those squares, so this end state is reachable mid-drag and is drawn as
-    /// unusable until the route is settled.
-    /// </summary>
+    // Reachable mid-drag because routes may run through team-mates' destinations.
     public bool IsRouteEndBlocked(GameObject unit)
     {
         if (unit == null || !plans.TryGetValue(unit, out (bool, List<Vector3>) plan))
@@ -356,12 +292,6 @@ public partial class PlanMovement
         return IsEndCellHeldByAnotherUnit(plan.Item2[^1], unit);
     }
 
-    /// <summary>
-    /// Gives up the trailing cells of a route until it stops somewhere its team leaves free. A
-    /// route may be drawn across a team-mate's destination, so this is what holds the player to a
-    /// destination they can actually keep, rather than letting the server silently cut orders the
-    /// player already believed were given.
-    /// </summary>
     public void TrimRouteToLastFreeCell(GameObject unit)
     {
         if (unit == null || !plans.TryGetValue(unit, out (bool, List<Vector3>) plan))
@@ -383,12 +313,7 @@ public partial class PlanMovement
         RefreshAllRibbons();
     }
 
-    /// <summary>
-    /// Settles every unit's route so no two of them finish on the same square, matching the order
-    /// the server resolves them in so the board a player commits is the board they get. Shorter
-    /// orders are honoured first, which leaves a unit holding its ground on the cell it occupies
-    /// and cuts short the one walking into it.
-    /// </summary>
+    // Must match the server's resolution order: shorter orders are honoured first.
     private void TrimAllRoutesToFreeCells()
     {
         if (!DualControl)

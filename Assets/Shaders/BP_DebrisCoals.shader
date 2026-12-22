@@ -1,14 +1,4 @@
-// Battle Plan — the live embers inside a debris burn.
-// Additive light does not read on this board on its own, but it does read against the char
-// BattlePlan/DebrisScorch has already multiplied into the floor, and that pairing is the only way
-// a ground mark can be both saturated and bright enough to register as colour rather than dirt.
-// Nearly all of the addition goes into red: red buys hue for almost no luminance, which keeps the
-// tile seam under the mark readable instead of flooding it flat.
-// A bed of coals does not dim as one sheet — seams breathe at their own rate and go out one at a
-// time — so extinction here is per patch and never global, because a tail that fades uniformly is
-// a static image on an opacity ramp however long it lasts.
-// Tones are Vector properties so no gamma conversion sits between the value authored in
-// DebrisBurst.cs and the frame.
+// Tones are Vector properties so no gamma conversion sits between the values authored in DebrisBurst.cs and the frame.
 Shader "BattlePlan/DebrisCoals"
 {
     Properties
@@ -104,14 +94,10 @@ Shader "BattlePlan/DebrisCoals"
                 half4 mark = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
                 clip(mark.a - _Cut);
 
-                // Red is the coal seam network; blue is how long the ground beneath it holds its
-                // heat. Together they rank the seams, and _Out walks that rank, so the bed empties
-                // from its coldest filaments inward rather than dimming everywhere at once.
+                // Mask red is the seam network and blue is heat retention; _Out walks their combined rank.
                 float rank = saturate(mark.r * 0.52 + mark.b * 0.48);
                 float alive = saturate((rank - _Out) * _OutEdge);
 
-                // Two incommensurate rates, offset per patch, so the breathing never resolves into
-                // a pulse the whole bed shares.
                 float breath = 1.0
                     + _Flicker * (0.62 * sin(_Phase + rank * 21.0 + mark.g * 7.0)
                         + 0.38 * sin(_Phase * 0.41 + mark.b * 13.0 - mark.r * 9.0));

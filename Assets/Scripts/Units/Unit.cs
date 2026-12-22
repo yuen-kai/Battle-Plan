@@ -10,11 +10,22 @@ public class Unit : NetworkBehaviour
     private readonly NetworkVariable<int> teamIndex = new(-1);
     private readonly NetworkVariable<int> rosterSlot = new(-1);
     private readonly NetworkVariable<int> abilityCooldownRoundsRemaining = new(0);
+    private readonly NetworkVariable<bool> castVisible = new(false);
+    private readonly NetworkVariable<byte> cosmeticLevel = new(0);
 
     private readonly NetworkVariable<StunState> stunState = new();
 
+    public bool CastVisible => castVisible.Value;
+
+    public void SetCastVisible(bool visible)
+    {
+        if (IsServer && IsSpawned)
+            castVisible.Value = visible;
+    }
+
     public int TeamIndex => teamIndex.Value;
     public int RosterSlot => rosterSlot.Value;
+    public int CosmeticLevel => cosmeticLevel.Value;
     public int ConfiguredAbilityCooldownRounds =>
         GetConfiguredAbilityCooldownRounds(GetUnitData(), GetComponent<Ability>() != null);
     public int AbilityCooldownRoundsRemaining => abilityCooldownRoundsRemaining.Value;
@@ -26,6 +37,8 @@ public class Unit : NetworkBehaviour
         && TeamIndex == GameLoop.Instance.LocalTeamIndex;
 
     public bool IsStunned => IsStunnedAt(stunState.Value, CurrentServerTime);
+    internal float? StunProgress =>
+        stunState.Value.Active ? stunState.Value.ProgressAt(CurrentServerTime) : null;
 
     [HideInInspector]
     public bool selectMovement = true;
@@ -47,6 +60,11 @@ public class Unit : NetworkBehaviour
 
         stunState.OnValueChanged += OnStunStateChanged;
         RefreshStunPresentation(stunState.Value);
+
+        cosmeticLevel.OnValueChanged += OnCosmeticLevelChanged;
+        RefreshCosmetics();
+        if (IsOwner && !IsServer)
+            ReportCosmeticLevelServerRpc((byte)PlayerProfile.GetUnitLevel(GetUnitData()));
     }
 
     public override void OnNetworkDespawn()
@@ -54,6 +72,7 @@ public class Unit : NetworkBehaviour
         teamIndex.OnValueChanged -= OnTeamIndexChanged;
         abilityCooldownRoundsRemaining.OnValueChanged -= OnAbilityCooldownRoundsChanged;
         stunState.OnValueChanged -= OnStunStateChanged;
+        cosmeticLevel.OnValueChanged -= OnCosmeticLevelChanged;
         base.OnNetworkDespawn();
     }
 
@@ -90,6 +109,30 @@ public class Unit : NetworkBehaviour
         rosterSlot.Value = value;
     }
 
+    public void SetCosmeticLevel(int level)
+    {
+        if (!IsServer)
+            return;
+        cosmeticLevel.Value = (byte)Mathf.Clamp(level, 0, PlayerProfile.MaxUnitLevel);
+        RefreshCosmetics();
+    }
+
+    [ServerRpc]
+    private void ReportCosmeticLevelServerRpc(byte level)
+    {
+        SetCosmeticLevel(level);
+    }
+
+    private void OnCosmeticLevelChanged(byte previous, byte current)
+    {
+        RefreshCosmetics();
+    }
+
+    private void RefreshCosmetics()
+    {
+        UnitCosmetics.Apply(gameObject, cosmeticLevel.Value);
+    }
+
     public void ApplyStun(float duration)
     {
         if (!IsServer || duration <= 0f)
@@ -120,6 +163,24 @@ public class Unit : NetworkBehaviour
         yield return new WaitForSeconds(duration);
         stunCoroutine = null;
         ClearStun();
+    }
+
+    public void ServerRestoreState(int cooldownRounds)
+    {
+        if (!IsServer)
+            return;
+        if (stunCoroutine != null)
+        {
+            StopCoroutine(stunCoroutine);
+            stunCoroutine = null;
+        }
+        if (stunState.Value.Active)
+            stunState.Value = default;
+        abilityCooldownRoundsRemaining.Value = Mathf.Clamp(cooldownRounds, 0, Mathf.Max(0, ConfiguredAbilityCooldownRounds));
+        GetComponent<Movement>()?.ClearDiveRecovery();
+        GetComponent<Movement>()?.ClearTemporaryMoveSpeedBoost();
+        GetComponent<Health>()?.ClearDamageReduction();
+        GetComponent<Shooting>()?.ServerClearTargetLock();
     }
 
     private void ClearStun()
@@ -191,9 +252,7 @@ public class Unit : NetworkBehaviour
         return true;
     }
 
-    /// <summary>
-    /// Hands the ability straight back, for the sandbox. Reports whether anything was recharging.
-    /// </summary>
+    // Returns whether the ability was recharging.
     public bool ClearAbilityCooldown()
     {
         if (!IsServer || abilityCooldownRoundsRemaining.Value == 0)
@@ -265,12 +324,6 @@ public class Unit : NetworkBehaviour
         RefreshAbilityStatusRing(animate: true);
     }
 
-    /// <summary>
-    /// Points the charge dial on this unit's base plate at its cooldown, building it on first use.
-    /// The HUD card carries the same number, but only for units that fit on the card strip and
-    /// only while the player is looking away from the board — this is the copy that is on screen
-    /// whenever the unit it belongs to is.
-    /// </summary>
     private void RefreshAbilityStatusRing(bool animate)
     {
         int configuredRounds = ConfiguredAbilityCooldownRounds;
@@ -324,14 +377,14 @@ public class Unit : NetworkBehaviour
         if (cone == null)
             return;
 
-        // Raid-style tactical flashlights: friendly cones are neutral white with only a hint of
-        // cool tint; enemy cones remain a dim red warning. Fog hides enemy cones with the unit.
-        // Alphas stay low: cones are additive and overlap, so they sum up fast.
-        // The friendly cone stays near-white on purpose: it is a light volume, not a team badge,
-        // and paint-coloured light reads as an effect. Only the enemy cone carries team identity,
-        // and it now carries the shared enemy red rather than a sixth one of its own.
+        // Cones are additive and overlap, so alphas stay low.
+        ConfigureVisionCone(cone, IsFriendlyToLocalPlayer, GetUnitData());
+    }
+
+    public static void ConfigureVisionCone(VisionConeVisual cone, bool friendly, UnitData unitData)
+    {
         cone.SetColor(
-            IsFriendlyToLocalPlayer
+            friendly
                 ? new Color(0.92f, 0.95f, 1f, 0.18f)
                 : TeamPalette.EnemyBright.WithAlpha(0.10f)
         );
@@ -339,30 +392,28 @@ public class Unit : NetworkBehaviour
         // The flashlight is the weapon envelope, not fog vision:
         // bulletSpread is one side of center, while VisionConeVisual expects the full angle.
         // targetRange is stored in cells, so convert it to world distance.
-        UnitData unitData = GetUnitData();
         if (unitData != null)
         {
             cone.SetWeaponEnvelope(unitData.bulletSpread, unitData.targetRange * GameLoop.cellSize);
         }
     }
 
-    void SetTeamIndicators()
-    {
-        GameObject[] teamIndicators = GetComponentsInChildren<Transform>()
-            .Where(t => t.CompareTag("TeamIndicatorProp"))
-            .Select(t => t.gameObject)
-            .ToArray();
+    void SetTeamIndicators() =>
+        ApplyTeamIndicators(gameObject, teamMaterials, IsFriendlyToLocalPlayer);
 
-        foreach (GameObject indicator in teamIndicators)
+    // A display copy has lost this component, so it is handed the prefab's materials instead.
+    public static void ApplyTeamIndicators(GameObject body, List<Material> materials, bool friendly)
+    {
+        if (body == null || materials == null || materials.Count < 2)
+            return;
+
+        foreach (Transform part in body.GetComponentsInChildren<Transform>())
         {
-            Renderer renderer = indicator.GetComponent<Renderer>();
-            if (renderer != null && teamMaterials != null && teamMaterials.Count >= 2)
-            {
-                renderer.materials = new[]
-                {
-                    IsFriendlyToLocalPlayer ? teamMaterials[0] : teamMaterials[1],
-                };
-            }
+            if (!part.CompareTag("TeamIndicatorProp"))
+                continue;
+            Renderer renderer = part.GetComponent<Renderer>();
+            if (renderer != null)
+                renderer.materials = new[] { friendly ? materials[0] : materials[1] };
         }
     }
 
@@ -372,12 +423,8 @@ public class Unit : NetworkBehaviour
     }
 }
 
-/// <summary>
-/// A stun as replicated: when it landed on the server clock and how long it holds. Mirrors
-/// Movement's DiveRecoveryState — the indicator's fill is a pure function of elapsed time, so this
-/// is written once per stun instead of every frame, and a peer that fog reveals midway through
-/// still draws the right point in it.
-/// </summary>
+// Written once per stun: the indicator fill is a pure function of elapsed server time, so a peer that fog
+// reveals midway still draws the right point.
 public struct StunState : INetworkSerializable, System.IEquatable<StunState>
 {
     public bool Active;
@@ -391,7 +438,7 @@ public struct StunState : INetworkSerializable, System.IEquatable<StunState>
         Duration = Mathf.Max(0.0001f, duration);
     }
 
-    /// <summary>Stun position, 0 the instant it lands through 1 once it has worn off.</summary>
+    // 0 the instant the stun lands, 1 once it has worn off.
     public float ProgressAt(double serverTime)
     {
         return Mathf.Clamp01((float)((serverTime - StartServerTime) / Duration));

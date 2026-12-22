@@ -3,11 +3,7 @@ using UnityEngine;
 
 public partial class PlanMovement
 {
-    /// <summary>
-    /// The unit a card stands for. A card is a roster slot on one of the two strips, which is a
-    /// stabler handle than a position in <c>teamCharacters</c>: the sandbox puts both crews in that
-    /// list, and either crew can lose a unit mid-match.
-    /// </summary>
+    // Roster slot rather than teamCharacters index: the sandbox puts both crews in that list and units can die mid-match.
     private GameObject FindCardUnit(int cardIndex, bool enemyStrip)
     {
         int localTeamIndex = LocalTeamIndex;
@@ -32,25 +28,9 @@ public partial class PlanMovement
         SelectUnit(unitIndex);
     }
 
-    /// <summary>
-    /// Presses a unit's ability card. The card is the ability, so one press orders it: the unit is
-    /// taken over if it was not the one being edited, and its round is spent on the ability instead
-    /// of on movement. Pressing the card of a unit already set to its ability puts that unit back
-    /// on movement.
-    /// </summary>
-    /// <remarks>
-    /// This used to take two presses, the first only selecting the unit, because the card was a
-    /// roster entry that happened to have an ability on its back. A player who wanted an ability
-    /// had to know the card turned over. Selecting a unit to move it is what the board is for —
-    /// <see cref="TrySelectPlanningUnit"/> handles the click that lands on one — so the dock is
-    /// free to be the abilities and nothing else.
-    /// </remarks>
     public bool TryActivateUnitCard(int unitIndex) => TryActivateUnitCard(unitIndex, false);
 
-    /// <summary>
-    /// Presses a card on the enemy strip. Only the sandbox offers this: there the enemy strip is
-    /// the designer's second dock rather than a contact readout.
-    /// </summary>
+    // Sandbox only.
     public bool TryActivateEnemyUnitCard(int cardIndex)
     {
         return DualControl && TryActivateUnitCard(cardIndex, true);
@@ -58,7 +38,7 @@ public partial class PlanMovement
 
     private bool TryActivateUnitCard(int cardIndex, bool enemyStrip)
     {
-        if (Mouse.CameraGestureActive || !CanEditPlan || !useUnitCards)
+        if (Mouse.CameraGestureActive || !CanEditPlan || !useUnitCards || ReplayViewer.IsViewing)
             return false;
 
         GameObject unit = FindCardUnit(cardIndex, enemyStrip);
@@ -72,19 +52,13 @@ public partial class PlanMovement
 
         bool hadRoute = (plan.Item2?.Count ?? 0) > 1;
 
-        // Picked up first, and deliberately before the attempt rather than after it. A press on a
-        // unit whose ability is still recharging is worth something even though it cannot order
-        // anything — that unit is now the one taking a route — and selecting afterwards would wipe
-        // the very message explaining why the ability did not fire.
+        // Select before the attempt: selecting afterwards would wipe the message explaining why the ability did not fire.
         if (selectedUnit != unit)
             SwitchToUnit(unit);
 
         if (!TrySetSelectionMode(unit, true))
             return false;
 
-        // The two orders are exclusive, so arming the ability throws the route away. The press
-        // named which one the player wants, but a route that vanishes without a word reads as the
-        // card having eaten it, so the swap is said out loud.
         if (hadRoute)
         {
             string abilityName =
@@ -115,11 +89,6 @@ public partial class PlanMovement
         TrySetSelectionMode(FindCardUnit(unitIndex, false), abilityMode);
     }
 
-    /// <summary>
-    /// Drops the orders of a unit the sandbox has just stood on a different square. Its route was
-    /// drawn out from the cell it used to hold, so keeping it would leave a plan that starts
-    /// somewhere the unit no longer is.
-    /// </summary>
     public void NotifyUnitPlacementChanged(GameObject unit)
     {
         if (unit == null || !plans.ContainsKey(unit))
@@ -139,6 +108,9 @@ public partial class PlanMovement
 
     private bool TrySetSelectionMode(GameObject unit, bool abilityMode)
     {
+        if (abilityMode && TutorialSession.IsActive && TutorialSession.Current != TutorialSession.Lesson.UsingAbilities)
+            return false;
+
         if (!CanEditPlan || !IsPlanningUnitAvailable(unit))
             return false;
 
@@ -177,7 +149,6 @@ public partial class PlanMovement
         {
             PathSelection.Instance?.CancelCurrentDrag();
             plans[unit] = (abilityMode, new List<Vector3> { GridSystem.GetNearestGridCell(unit) });
-            // Only this unit's target is being abandoned; the rest of the team keeps its plans.
             ClearAbilityIndicator(unit);
             ResetVisualPlan();
         }
@@ -202,7 +173,6 @@ public partial class PlanMovement
         {
             Destroy(moveOverlay);
             RefreshAllRibbons();
-            // Deselecting dims the team's ability plans rather than erasing them.
             RefreshAbilityIndicators();
             RefreshUnitCards();
             return;
@@ -228,7 +198,6 @@ public partial class PlanMovement
         if (selectedUnit == null || !plans.ContainsKey(selectedUnit))
             return;
 
-        // Show the range for the card's current movement or ability face.
         UnitData unitData = selectedUnit.GetComponent<Movement>().unitData;
         bool abilityMode = plans[selectedUnit].Item1;
         int movementRange =
@@ -239,15 +208,12 @@ public partial class PlanMovement
             DisplayAbilityDirections();
         else if (abilityMode && !unitData.selectAbilitySquare)
         {
-            // A self-cast ability has nothing to aim — no target square exists to highlight, so
-            // drawing one (even a single own-cell marker) falsely invites a click that
-            // ValidateAbilityTarget only rejects as TargetNotRequired.
+            // Self-cast abilities have no target square to highlight.
             Destroy(moveOverlay);
             moveOverlay = null;
         }
         else
-            // The same overlay prefab draws both faces of the card, so the mode has to pick the
-            // tint here — otherwise "where I can walk" and "where I can aim" are the same colour.
+            // The same overlay prefab draws both modes, so the tint is picked here.
             DisplayMoveRange(
                 abilityMode ? unitData.abilitySquareRange : movementRange,
                 abilityMode ? TeamPalette.AbilityRange : TeamPalette.MoveRange,

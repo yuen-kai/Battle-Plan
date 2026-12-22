@@ -3,10 +3,7 @@
 
 VisualElement {}
 
-/* The dropdown popup is drawn outside the screen's element tree, so none of the
-   component library reaches it. It gets its chrome restated here: the same
-   near-black plate, the same condensed caps, and the same rule that a chosen
-   row inverts to white with dark ink. */
+/* The dropdown popup is drawn outside the screen's element tree, so component styles never reach it; its chrome is restated here. */
 .unity-base-dropdown {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
     background-color: var(--toy-surface);

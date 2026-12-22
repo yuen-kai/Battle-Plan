@@ -1,7 +1,3 @@
-/* The sandbox panel and its character picker. A development tool, so it deliberately reads as one:
-   it borrows the game's surfaces, strokes and type so it does not look pasted on, but it stays a
-   plain stack of controls rather than trying to be part of the HUD's composition. */
-
 .sandbox-layer {
     position: absolute;
     left: 0;
@@ -91,8 +87,6 @@
     width: 100%;
 }
 
-/* Move-units mode is a mode, so the button that holds it open reads as held rather than as
-   something that was merely clicked a moment ago. */
 .sandbox-button--armed {
     background-color: var(--toy-primary);
     border-color: var(--toy-primary-pressed);
@@ -170,8 +164,6 @@
 
 /* --- crew composing, on the character's own portrait --- */
 
-/* Marked all the time rather than only on hover: a designer who has not found this yet has no
-   reason to try pressing a portrait, and an affordance nobody looks for is not one. */
 .unit-card__portrait--editable {
     border-width: 1px;
     border-color: var(--toy-primary);
@@ -315,8 +307,7 @@
     border-color: var(--toy-primary);
 }
 
-/* 4:3, matching the portrait file, so the character fills the well instead of
-   sitting in the middle of it as a letterboxed strip. */
+/* 4:3, matching the portrait file. */
 .sandbox-pick__portrait {
     width: 80px;
     height: 60px;
@@ -330,6 +321,33 @@
     -unity-text-align: middle-center;
     white-space: normal;
     margin-top: 4px;
+}
+
+.sandbox-pick--map {
+    width: 112px;
+}
+
+.sandbox-pick--current {
+    border-color: var(--toy-primary);
+}
+
+.sandbox-pick__layout {
+    flex-direction: column;
+    padding: 2px;
+    background-color: var(--toy-inset);
+}
+
+.sandbox-pick__layout-row {
+    flex-direction: row;
+}
+
+.sandbox-pick__layout-cell {
+    width: 8px;
+    height: 8px;
+}
+
+.sandbox-pick__layout-cell--wall {
+    background-color: var(--toy-text);
 }
 
 .sandbox-pick--remove {

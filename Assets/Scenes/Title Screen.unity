@@ -149,6 +149,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 91f3493425864502a20d7139052eb06e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TitleScreenUIController
+  allUnits: {fileID: 11400000, guid: 666952f72f05444d48f3f4bd2a96dd5f, type: 2}
+  crewStage: {fileID: 1429715083}
 --- !u!114 &269342971
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -367,6 +369,10 @@ PrefabInstance:
     - target: {fileID: 919132149155446097, guid: 3c7379bbc42882146a1978926917cfc1, type: 3}
       propertyPath: m_Name
       value: Sniper test
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 3c7379bbc42882146a1978926917cfc1, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects:
@@ -587,6 +593,10 @@ PrefabInstance:
     - target: {fileID: 919132149155446097, guid: dbaaac5a3131daf42b55a770c021fb28, type: 3}
       propertyPath: m_Name
       value: Battle Plan character Pogostick Rider
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: dbaaac5a3131daf42b55a770c021fb28, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5866666021909216657, guid: dbaaac5a3131daf42b55a770c021fb28, type: 3}
       propertyPath: m_Controller
@@ -1002,6 +1012,59 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1429715082
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1429715084}
+  - component: {fileID: 1429715083}
+  m_Layer: 0
+  m_Name: Crew Stage
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1429715083
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1429715082}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b8d5b04d84aa4af19f12b8ae8ec6269, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HomeCrewStage
+  stageCamera: {fileID: 1411664836}
+  viewportAnchor: {x: 0.56, y: 0.27}
+  depth: 11
+  spacing: 2.9
+  maxViewportWidth: 0.62
+  arcDepth: 0.9
+  inwardYaw: 9
+  idleBobHeight: 0.05
+  idleBobSpeed: 1.6
+--- !u!4 &1429715084
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1429715082}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &4174049032680164356
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1143,3 +1206,4 @@ SceneRoots:
   - {fileID: 1427294182}
   - {fileID: 5192627001933387774}
   - {fileID: 269342972}
+  - {fileID: 1429715084}

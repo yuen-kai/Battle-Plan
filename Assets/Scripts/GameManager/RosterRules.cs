@@ -61,17 +61,8 @@ public readonly struct RosterValidationResult : System.IEquatable<RosterValidati
 
 public static class RosterRules
 {
-    /// <summary>
-    /// Authoritative player roster size. Change this value to alter the number of units each
-    /// player controls; roster validation, selection UI, and match spawning consume this value.
-    /// </summary>
-    public const int UnitsPerPlayer = 5;
+    public const int UnitsPerPlayer = 4;
 
-    /// <summary>
-    /// Builds a configured roster from a preference seed. Preferred indices are used first, then
-    /// ascending indices fill any remaining slots. Catalog validation later reports if the project
-    /// does not contain enough eligible units.
-    /// </summary>
     public static int[] BuildPreferredRoster(params int[] preferredUnitIndices)
     {
         if (UnitsPerPlayer <= 0)
@@ -97,6 +88,52 @@ public static class RosterRules
         return roster.ToArray();
     }
 
+    // May return fewer than UnitsPerPlayer when the catalog cannot supply them; Validate reports that.
+    public static int[] BuildRandomRoster(
+        IReadOnlyList<UnitData> unitCatalog,
+        System.Random random,
+        int maxPerClass = 2,
+        System.Predicate<int> include = null
+    )
+    {
+        if (random == null)
+            throw new System.ArgumentNullException(nameof(random));
+
+        List<int> pool = new();
+        for (int unitIndex = 0; unitCatalog != null && unitIndex < unitCatalog.Count; unitIndex++)
+        {
+            if (IsUnitEligible(unitCatalog, unitIndex) && (include == null || include(unitIndex)))
+                pool.Add(unitIndex);
+        }
+        for (int i = pool.Count - 1; i > 0; i--)
+        {
+            int j = random.Next(i + 1);
+            (pool[i], pool[j]) = (pool[j], pool[i]);
+        }
+
+        List<int> roster = new(UnitsPerPlayer);
+        Dictionary<UnitClass, int> perClass = new();
+        foreach (int unitIndex in pool)
+        {
+            if (roster.Count == UnitsPerPlayer)
+                break;
+            UnitClass unitClass = unitCatalog[unitIndex].unitClass;
+            perClass.TryGetValue(unitClass, out int count);
+            if (count >= maxPerClass)
+                continue;
+            perClass[unitClass] = count + 1;
+            roster.Add(unitIndex);
+        }
+        foreach (int unitIndex in pool)
+        {
+            if (roster.Count == UnitsPerPlayer)
+                break;
+            if (!roster.Contains(unitIndex))
+                roster.Add(unitIndex);
+        }
+        return roster.ToArray();
+    }
+
     public static RosterValidationResult ValidateCatalog(IReadOnlyList<UnitData> unitCatalog)
     {
         if (unitCatalog == null)
@@ -113,11 +150,7 @@ public static class RosterRules
             : RosterValidationResult.Invalid(RosterValidationReason.InsufficientEligibleUnits);
     }
 
-    /// <summary>
-    /// Validates an externally supplied crew. Failure priority is stable: shape, catalog,
-    /// index range, then per-unit availability. Repeated picks of the same unit are allowed —
-    /// a crew may field the same unit in more than one slot.
-    /// </summary>
+    // Failure priority: shape, catalog, index range, then per-unit availability. Duplicate picks are allowed.
     public static RosterValidationResult Validate(
         IReadOnlyList<int> roster,
         IReadOnlyList<UnitData> unitCatalog

@@ -1,18 +1,7 @@
 // Battle Plan — the hole a dead unit leaves, on a quad laid flat over the cell it stood on.
-// A negative, not a mark: the deck sits at luminance 182 of 255 and this is the one event that has
-// to read as material removed, so the throat floor is authored down at luminance 6 with a hard torn
-// boundary, and the body sinks behind it rather than in front of it.
-//   The quad is yawed so that +v points away from the viewer along the ground. A cylindrical pit of
-//   radius R seen at 73 degrees projects to the rim ellipse with its own floor drawn as the same
-//   ellipse slid down the screen; everything between the two outlines is inner wall and everything
-//   inside the lower one is floor. That single offset is the whole geometry: it puts the lit surface
-//   against the far rim, leaves the near rim overhanging in shadow, and drops the deepest point
-//   below the middle. A hole lit in its middle is a glow inside a stain, which is what this was.
-//   Colour is the other half of the read. A landing owns warm orange, so a death owns cold cyan and
-//   owns it in area rather than as a rim. It is authored so blue clips first and red never does,
-//   which keeps the saturated cyan up at the luminance where it can be seen instead of only down in
-//   the dark, and keeps the bloom in its own colour instead of tonemapping to cream.
-//   Colours arrive as LINEAR rgb through SetVector so the composited value in frame is predictable.
+// The quad is yawed so that +v points away from the viewer along the ground.
+// The pit floor is the rim ellipse slid down the screen: between the outlines is inner wall, inside the lower one is floor.
+// Colours arrive as LINEAR rgb through SetVector.
 Shader "BattlePlan/DeathMark"
 {
     Properties
@@ -125,9 +114,7 @@ Shader "BattlePlan/DeathMark"
                 return frac(sin(n) * 43758.5453);
             }
 
-            /// A network of thin splits rather than a stripe field: three warped sine fronts at
-            /// unrelated orientations, thinned by taking the nearest of the three. Returns the
-            /// distance to the nearest front, so 0 is on a crack and 1 is well clear of one.
+            // Distance to the nearest of three warped sine fronts: 0 on a crack, 1 well clear of one.
             float DeathCrackle(float2 p, float scale, float seed)
             {
                 float2 f = p * scale;
@@ -154,15 +141,11 @@ Shader "BattlePlan/DeathMark"
                 float angle = atan2(p.y, p.x);
                 float aa = max(fwidth(radius), 1e-6) * _EdgePixels;
 
-                // Three harmonics at coprime counts and unequal weights: a torn outline with no
-                // mirror line and no constant width anywhere along it.
                 float rag =
                     sin(angle * _RagCount + _Phase) * 0.52 +
                     sin(angle * (_RagCount * 1.9 + 1.0) - _Phase * 0.6 + _Seed) * 0.31 +
                     sin(angle * (_RagCount * 3.3 + 2.0) + _Phase * 0.35 + _Seed * 1.7) * 0.17;
 
-                // The deck does not close evenly. One flank slides back over the hole ahead of the
-                // other, so the outline and its centroid both keep moving on the way out.
                 float2 outward = p / max(span, 1e-5);
                 float2 closing = normalize(_CloseAxis.xy + float2(1e-5, 1e-5));
                 float lean = 0.55 + 0.45 * dot(outward, closing);
@@ -170,9 +153,6 @@ Shader "BattlePlan/DeathMark"
 
                 half bore = saturate((edge - radius) / aa);
 
-                // The deck closes by taking pieces out, so what survives keeps a hard outline to
-                // the end instead of thinning into a stain. The bite pattern drifts on its own
-                // slow clock, so the pieces that go are different ones every frame.
                 float drift = _Phase * 0.25;
                 float bite =
                     sin(p.x * 13.0 * 0.85 + drift + _Seed * 1.4) *
@@ -183,9 +163,6 @@ Shader "BattlePlan/DeathMark"
                     (intact - _Erode) / max(fwidth(intact) * _EdgePixels, 1e-5)
                 );
 
-                // Fissures run out across the deck ahead of the hole, uneven in aim, width and
-                // length, and they wander as they go. They are what keeps the footprint from
-                // having a circle anywhere on its boundary.
                 float fracture = 0.0;
                 [unroll]
                 for (int i = 0; i < 5; i++)
@@ -194,16 +171,11 @@ Shader "BattlePlan/DeathMark"
                     float aim = _Seed * 0.83 + index * 1.2566 + sin(_Seed + index * 2.7) * 0.66;
                     float delta = angle - aim + 0.14 * sin(radius * 7.0 + _Seed * 1.9 + index * 2.2);
                     delta = atan2(sin(delta), cos(delta));
-                    // Every fissure has to finish clear of the rim or the hole it came from
-                    // swallows it, so the shortest is still two thirds of the longest.
                     float run =
                         _CrackLength
                         * (0.68 + 0.32 * DeathHash(_Seed * 1.7 + index * 5.3))
                         * saturate(_Crack * (1.35 - 0.6 * DeathHash(_Seed * 2.3 + index * 3.9)));
-                    // Widest where it leaves the hole and tapering to a point at the tip, measured
-                    // against the torn boundary rather than the nominal radius. These run across
-                    // ground the hole never darkens, so their width is bought colour area that
-                    // costs the void none of its black.
+                    // Tapers from the torn boundary, not the nominal radius.
                     float along = saturate((run - radius) / max(run - edge, 1e-3));
                     float width = (0.100 + 0.092 * DeathHash(_Seed * 2.9 + index * 7.1)) * along;
                     fracture = max(fracture, saturate(1.0 - abs(delta) / max(width, 1e-5)));
@@ -216,15 +188,13 @@ Shader "BattlePlan/DeathMark"
                 half alpha = max(inside, crackMask);
                 clip(alpha - 0.004);
 
-                // ---- the pit, as the camera actually sees one -------------------------------
+                // ---- pit ----
                 float2 q = p * 2.0 / max(_Radius, 1e-4);
                 float rim = length(q);
                 float2 sunk = q + float2(0.0, _Throat);
                 float below = length(sunk);
 
-                // Everything on the wall is indexed by the angle around the sunk floor, so the
-                // facets, the grooves and the broken base all run down the shaft together instead
-                // of being three unrelated patterns laid over each other.
+                // Wall features are indexed by angle around the sunk floor so they run down the shaft together.
                 float around = atan2(sunk.y, sunk.x + 1e-5);
                 float facet =
                     0.55 * sin(around * 6.0 + _Seed * 1.3) +
@@ -238,11 +208,6 @@ Shader "BattlePlan/DeathMark"
                     saturate((rim - (1.0 - _LipWidth)) / max(_LipWidth, 1e-4))
                     * saturate(-q.y - 0.15);
 
-                // Rubble relief. Four octaves at unrelated orientations so the field is lumpy
-                // rather than a woven grid, with the slope taken analytically so every lump has a
-                // face toward the light and a face away from it. The last octave is deliberately
-                // near the nine-pixel window the interior gets scored in: relief coarser than that
-                // averages out inside the window and measures as a flat fill however it looks.
                 float2 f = p * _GrainScale;
                 float4 ax = float4(1.00, 0.63, 1.71, 2.90);
                 float4 ay = float4(0.31, 1.44, -1.13, 2.30);
@@ -255,9 +220,7 @@ Shader "BattlePlan/DeathMark"
                 float slopeX = dot(amp * ax, ca);
                 float slopeY = dot(amp * ay, ca);
 
-                // The light lives down the throat, so a wall face turned downward catches it while
-                // a floor face turned back up toward the far wall catches it. One key, flipped
-                // between the two surfaces.
+                // One key light, flipped between the wall and floor surfaces.
                 float2 key = float2(-0.26 + 0.50 * floorIn, -0.97 + 1.94 * floorIn);
                 float facing = dot(float2(slopeX, slopeY), key) / (length(key) * 1.6);
                 float shade = saturate(0.5 + 0.5 * tanh(facing * 1.5 * _Grain));
@@ -270,14 +233,12 @@ Shader "BattlePlan/DeathMark"
                 );
                 vein *= _Vein * pow(sink, 1.6) * (0.4 + 0.6 * shade);
 
-                // Runnels down the shaft: the relief squeezed across, so it streaks the way heat
-                // scars a shaft rather than reading as rock texture pasted onto a curve.
                 float2 r = p * _GrainScale * float2(0.62, 0.16);
                 float runnel =
                     0.6 * sin(r.x * 1.07 + 0.8 * sin(r.y * 1.3 + _Seed) + _Seed * 2.6) +
                     0.4 * sin(r.x * 2.13 - 0.5 * sin(r.y * 0.9 - _Seed) + _Seed);
 
-                // ---- matter: dead rock, shaded, never a flat fill ---------------------------
+                // ---- matter ----
                 float boulder = 0.5 + 0.5
                     * sin(p.x * _GrainScale * 0.27 + _Seed * 2.0)
                     * sin(p.y * _GrainScale * 0.21 - _Seed * 1.1);
@@ -287,16 +248,11 @@ Shader "BattlePlan/DeathMark"
                 rock = lerp(rock, _WallColor.rgb, wallBand * 0.85);
                 rock = lerp(rock, _LipColor.rgb, nearLip);
 
-                // ---- light: on the rim and the far inner wall, never in the middle ----------
-                // How far up the shaft this pixel sits: 1 against the rim where the light spills
-                // over the broken edge, 0 at the base where the wall meets the floor.
+                // ---- light ----
+                // 1 against the rim, 0 at the base where the wall meets the floor.
                 float upWall = saturate((rim - _CrestAt) / max(1.0 - _CrestAt, 1e-4));
                 float fall = 0.18 + 0.82 * pow(upWall, 0.8);
 
-                // A shaft is faceted, not turned. The big planes carry the read at thumbnail size,
-                // the rubble relief carries it up close, and the grooves where the planes meet are
-                // what puts sixty to eighty levels between the face toward the light and the face
-                // away from it.
                 float plane = 0.5 + 0.5 * facet;
                 float groove = pow(saturate(1.0 - abs(facet) / 0.13), 1.4);
                 float wallLight = wallBand * fall
@@ -305,19 +261,13 @@ Shader "BattlePlan/DeathMark"
                     * (1.0 - 0.85 * groove) * (1.0 - 0.40 * crevice)
                     * (0.90 + 0.10 * saturate(0.5 + 0.5 * runnel));
 
-                // What is left in the throat once the light has drained out of it. _Fill holds it
-                // brim-full while the body is still going down, so the black arrives three frames
-                // later than the hole does and the corpse has something to be a silhouette
-                // against instead of vanishing into a shape its own colour.
+                // _Fill holds the throat full while the body is still sinking.
                 float throatLight = min(
                     floorIn * saturate(1.0 - sink * 2.6) * (0.05 + 0.16 * shade)
                     + _Fill * floorIn * saturate(1.0 - 0.35 * sink),
                     1.35
                 );
 
-                // The white-hot centre is a glint inside the colour, never a replacement for it:
-                // a couple of hundred pixels scattered along the broken rim where the light comes
-                // over, surrounded by a hundred times as many that are bright and still cyan.
                 float glint = pow(saturate((rim - 0.90) / 0.10), 2.0) * wallBand
                     * saturate((DeathCrackle(p, _CreviceScale * 0.6, _Seed + 9.0) - 0.72) / 0.24);
 
@@ -327,7 +277,7 @@ Shader "BattlePlan/DeathMark"
                     + _GlintColor.rgb * glint
                 ) * _Glow;
 
-                // ---- fissures: broken deck either side of a lit core ------------------------
+                // ---- fissures ----
                 half3 fissure = lerp(
                     _LipColor.rgb, _FloorColor.rgb, saturate((fracture - 0.18) / 0.34)
                 );

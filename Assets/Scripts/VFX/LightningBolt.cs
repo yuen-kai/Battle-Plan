@@ -7,9 +7,6 @@ public sealed class LightningBolt : MonoBehaviour
 
     public static readonly Color ElectricBlue = new(0.28f, 0.6f, 1f, 1f);
 
-    // A wide halo carrying the hue and a thin filament carrying the heat. The board's floor is
-    // bright enough that an additive line trends white on its own, so the blue only survives where
-    // the glow is wide and the white core inside it is narrow.
     private const float CoreWidth = 0.06f;
     private const float GlowWidth = 0.46f;
 

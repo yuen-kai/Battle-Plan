@@ -11,6 +11,18 @@ public class CombatBalanceEditModeTests
     private const float FloatTolerance = 0.001f;
     private const string UnitStatsRoot = "Assets/UnitStats/";
 
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
+    [TearDown]
+    public void RestoreTheShippedBoard()
+    {
+        MatchOptions.Reset();
+    }
+
     [Test]
     public void UnitAssets_MatchAccuracyAdjustedDamageProfile()
     {
@@ -91,8 +103,6 @@ public class CombatBalanceEditModeTests
     [Test]
     public void AbilityLanding_HoldsFireOpenLongEnoughToTurnAroundAndShootBack()
     {
-        // A rider walked into is shot at all the way in; one that is set down arrives at once, and
-        // the defender's answer starts with a turn that can be the full half-circle.
         float worstTurn = 180f / RosterUnits().Min(unit => unit.rotationSpeed);
         float slowestShotInterval = RosterUnits().Max(unit => unit.timeBetweenShots);
 
@@ -117,8 +127,7 @@ public class CombatBalanceEditModeTests
         UnitData sniper = LoadUnit("Sniper");
         UnitData soldier = LoadUnit("Soldier");
 
-        // These are explicit design allowances, not measured hit rates. Replace them with
-        // range-segmented telemetry once representative matches are available.
+        // TODO: replace these provisional allowances with range-segmented telemetry from real matches.
         (string name, float magazines)[] attackModes =
         {
             (

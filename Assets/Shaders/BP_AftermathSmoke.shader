@@ -1,11 +1,5 @@
 // Battle Plan — alpha-blended billboard for one mass of the smoke an impact throws up.
-// One quad draws a whole cluster of sub-lobes rather than a single convex blob, so a plume built
-// from a handful of these has a torn outline instead of reading as a bunch of grapes. Coverage is
-// cut with a near-step so the silhouette is a two-pixel edge and the interior is genuinely opaque;
-// thinning is done by walking that cut inwards and subtracting noise, which tears the mass into
-// pieces rather than greying it out. Shading is a sphere normal taken from whichever sub-lobe owns
-// the fragment, so every lobe carries a lit side and a shadow side. Textureless, driven per-mass
-// from Aftermath.cs; _Seed decorrelates the silhouette between masses and between hits.
+// Textureless, driven per-mass from Aftermath.cs; _Seed decorrelates the silhouette between masses and between hits.
 Shader "BattlePlan/AftermathSmoke"
 {
     Properties
@@ -13,6 +7,7 @@ Shader "BattlePlan/AftermathSmoke"
         _LitColor ("Lit Color", Color) = (0.400, 0.346, 0.280, 1)
         _ShadowColor ("Shadow Color", Color) = (0.005, 0.0041, 0.0033, 1)
         _Opacity ("Opacity", Range(0, 1)) = 1
+        _BoardBounds ("Board Bounds", Vector) = (0, 0, 0, 0)
         _Erode ("Erode", Range(0, 1)) = 0
         _Tear ("Tear", Range(0, 2)) = 0.1
         _EdgeWidth ("Edge Width", Range(0.004, 0.3)) = 0.03
@@ -64,6 +59,7 @@ Shader "BattlePlan/AftermathSmoke"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
+                float4 _BoardBounds;
                 half4 _LitColor;
                 half4 _ShadowColor;
                 half _Opacity;
@@ -96,9 +92,7 @@ Shader "BattlePlan/AftermathSmoke"
 
             #include "BP_BlastShadow.hlsl"
 
-            // Light comes from screen upper-left for every mass in the plume. A shared direction is
-            // what makes a cluster read as one volume instead of as unrelated shaded balls, so
-            // _LightAngle cancels whatever roll the billboard is carrying and holds it there.
+            // _LightAngle cancels the billboard's roll so every mass in a plume shares one light direction.
             static const float3 SmokeLightDir = float3(-0.51, 0.66, 0.55);
 
             struct Attributes
@@ -167,6 +161,14 @@ Shader "BattlePlan/AftermathSmoke"
 
             half4 frag(Varyings IN) : SV_Target
             {
+                if (_BoardBounds.z > _BoardBounds.x)
+                {
+                    // Project the billboard onto the board so the edge holds as the camera turns.
+                    float3 view = GetWorldSpaceViewDir(IN.positionWS);
+                    float2 ground = IN.positionWS.xz - view.xz * (IN.positionWS.y / max(view.y, 1e-4));
+                    clip(min(ground - _BoardBounds.xy, _BoardBounds.zw - ground));
+                }
+
                 float2 p = IN.uv - 0.5;
                 float2 warp = float2(
                     SmokeFbm(p * _WarpScale + _Seed * 0.83),
@@ -187,8 +189,7 @@ Shader "BattlePlan/AftermathSmoke"
                         break;
 
                     float3 h = SmokeHash3(_Seed * 3.11 + i * 7.77 + 1.3);
-                    // Lobe zero is the mass's own dominant body; the rest hang off it at a fraction
-                    // of its size, so even a single quad has an internal size hierarchy.
+                    // Lobe zero is the mass's dominant body; the rest hang off it at a fraction of its size.
                     float2 center = i == 0
                         ? (h.xy - 0.5) * (_Spread * 0.22)
                         : (h.xy - 0.5) * _Spread;
@@ -234,13 +235,10 @@ Shader "BattlePlan/AftermathSmoke"
                     saturate(dot(normal, light))
                 );
 
-                // Form shading across the whole mass, which the lobe term loses as soon as erosion
-                // eats the rims. Without it a thinning mass flattens into one value.
+                // Form shading across the whole mass, which the lobe term loses once erosion eats the rims.
                 half formShade = saturate(
                     0.5 + dot(p, normalize(light.xy)) * _Sweep
                 );
-                // Density pockets ride on the shade rather than on the colour, so the lit-to-shadow
-                // range does the work and the mass keeps a spread even once it is coming apart.
                 half shade = saturate(
                     lerp(formShade, lobeShade, _LobeWeight) + (detail - 0.5) * _Mottle
                 );

@@ -1,11 +1,4 @@
-// Battle Plan — the skirt of hue the shockwave's white core sits inside, on a Unity Quad laid flat.
-// The reference never puts white straight onto the board: there is always saturated colour between
-// the flash and whatever it is standing on. This is that colour, and it is the one part of the core
-// allowed to be soft, because it is light rather than matter.
-//   Additive, and authored on a secondary axis near 190 degrees so green and blue may clip while
-//   red is held down and the hue survives. It reaches from the core's rim outward and dies before
-//   the dust front, so it lights the crater rather than washing the deck.
-//   _Inner and _Reach are normalised to the quad's half-extent. Colour arrives as LINEAR rgb.
+// Drawn on a Unity Quad laid flat. _Inner and _Reach are normalised to its half-extent; colour arrives as linear RGB.
 Shader "BattlePlan/ShockwaveGlow"
 {
     Properties
@@ -116,13 +109,11 @@ Shader "BattlePlan/ShockwaveGlow"
 
                 float along = saturate((radius - _Inner) / max(_Reach, 1e-4));
                 float fall = pow(max(1.0 - along, 1e-5), _Falloff);
-                // A blast does not light its crater evenly, and an even skirt reads as a printed
-                // halo. The core's own rim seed drives this, so the two agree on where the mass is.
+                // Seeded from the core's rim so the two agree on where the mass is.
                 float uneven = lerp(1.0 - _Uneven, 1.0,
                     saturate(0.5 + 0.6 * AngleNoise(turns, _RagCount, _ShapeSeed + 5.9)));
-                // Out before the quad runs out, or the skirt would end on a straight mesh edge.
+                // Fades out before the quad does, or the skirt would end on a straight mesh edge.
                 float3 glow = _GlowColor.rgb * (fall * uneven * _Intensity * saturate((1.0 - radius) / 0.12));
-                // Light out of the crater, so a slab standing in it keeps its own skirt of deck dark.
                 glow *= BlastShadow(IN.positionWS);
                 clip(max(glow.r, max(glow.g, glow.b)) - 0.004);
                 return half4(glow, 1);

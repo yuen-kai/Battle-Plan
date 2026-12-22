@@ -22,6 +22,7 @@ public class WallCornerPeekEditModeTests
     [SetUp]
     public void SetUp()
     {
+        MapCatalog.SetActive(TestBoards.Concourse);
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(WallPrefabPath);
         Assert.That(prefab, Is.Not.Null, $"Could not load {WallPrefabPath}.");
         wall = Object.Instantiate(prefab, TestCenter, Quaternion.identity);
@@ -39,6 +40,7 @@ public class WallCornerPeekEditModeTests
     {
         if (wall != null)
             Object.DestroyImmediate(wall);
+        MatchOptions.Reset();
     }
 
     [Test]

@@ -2,43 +2,20 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// Local-only dive-recovery presentation: the dodger's whole body pulses amber for as long as it is
-/// on the floor, and the pulse quickens as it comes back up, so one effect says both "this unit
-/// cannot shoot" and "it is nearly done". Driven from the replicated <see cref="DiveRecoveryState"/>,
-/// so a peer that fog reveals midway through joins the pulse at the right rate.
-///
-/// Drawn on the character's own renderers through MaterialPropertyBlocks — the route
-/// <see cref="HitFlash"/> already takes — rather than on the floor, because the floor under a unit
-/// is the one place it cannot be read: a unit stands on its own base plate, which covers it.
-///
-/// Each slot is tinted from its own base colour rather than having one assigned, so a pulsing unit
-/// still reads as its team and its character instead of turning into an amber silhouette. Only
-/// <c>_BaseColor</c> is driven: it round-trips exactly, where writing <c>_EmissionColor</c> does not
-/// and left the emissive base plate visibly wrong at the bottom of every beat.
-/// </summary>
+// Local-only; driven from the replicated DiveRecoveryState so a peer revealed midway joins at the right rate.
+// Only _BaseColor is driven: it round-trips exactly through property blocks, where _EmissionColor does not.
 public sealed class DiveRecoveryPulse : MonoBehaviour
 {
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
-    // Amber, matching the language the rest of the dodge already uses, and far enough from the
-    // white of a hit flash and the teal of the speed boost to never be mistaken for either.
     private static readonly Color RecoveryColor = new(1f, 0.52f, 0.12f, 1f);
 
-    // A slow first beat that tightens as the unit gets its feet back under it. Ending well short
-    // of a strobe keeps this readable next to four other units doing their own thing.
     private const float DownPulsesPerSecond = 1.3f;
     private const float RecoveredPulsesPerSecond = 3.6f;
 
-    // How far toward the recovery colour the body travels at the top of a pulse. Short of a full
-    // replacement so the character stays recognisable underneath its own colour.
     private const float PeakTint = 0.72f;
 
-    /// <summary>
-    /// One material slot of the character. Renderers here are not one-material-each — the body mesh
-    /// carries three — and a block set on the whole renderer would flatten every submesh to the
-    /// first material's colour, so each slot is tinted from and restored to its own.
-    /// </summary>
+    // Per material slot: a block set on the whole renderer would flatten every submesh to the first material's colour.
     private readonly struct BodySlot
     {
         public readonly Renderer Renderer;
@@ -63,7 +40,6 @@ public sealed class DiveRecoveryPulse : MonoBehaviour
 
     public bool IsPulsing => recovery.Active;
 
-    /// <summary>Convenience for units that have never dived before, mirroring HitFlash.FlashTarget.</summary>
     public static DiveRecoveryPulse Attach(GameObject unit)
     {
         if (unit == null)
@@ -87,8 +63,6 @@ public sealed class DiveRecoveryPulse : MonoBehaviour
 
         if (!wasPulsing)
         {
-            // Open at the top of the pulse rather than the bottom: the unit has to light up on the
-            // frame it hits the floor, not a half-beat later.
             phase = 0.5f;
         }
 
@@ -171,11 +145,7 @@ public sealed class DiveRecoveryPulse : MonoBehaviour
         propertyBlock ??= new MaterialPropertyBlock();
     }
 
-    /// <summary>
-    /// The character itself, not the effects parked on it. The runtime visuals a unit carries — the
-    /// ground rings, the vision cone, the target laser — drive their own property blocks on
-    /// BattlePlan/* shaders, and clearing the tint would take their state with it.
-    /// </summary>
+    // Excludes BattlePlan/ effect renderers, which drive their own property blocks that clearing the tint would wipe.
     public static bool IsCharacterRenderer(Renderer candidate)
     {
         if (candidate == null || candidate is LineRenderer)

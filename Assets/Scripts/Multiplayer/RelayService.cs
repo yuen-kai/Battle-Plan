@@ -43,10 +43,7 @@ public sealed class RelayManager : MonoBehaviour
             Instance = null;
     }
 
-    /// <summary>
-    /// Allocates a Relay host and prepares Unity Transport. The caller remains responsible for
-    /// starting NGO after confirming that its UI operation is still current.
-    /// </summary>
+    // The caller starts NGO after confirming its UI operation is still current.
     public async Task<string> PrepareHostAsync(
         int maxConnections,
         CancellationToken cancellationToken = default
@@ -80,10 +77,7 @@ public sealed class RelayManager : MonoBehaviour
         return joinCode;
     }
 
-    /// <summary>
-    /// Joins a Relay allocation and prepares Unity Transport. The caller remains responsible for
-    /// starting NGO after confirming that its UI operation is still current.
-    /// </summary>
+    // The caller starts NGO after confirming its UI operation is still current.
     public async Task PrepareClientAsync(
         string joinCode,
         CancellationToken cancellationToken = default
@@ -106,10 +100,7 @@ public sealed class RelayManager : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Invalidates in-flight Relay work immediately. SDK requests already on the wire may still
-    /// finish, but they can no longer reconfigure the transport.
-    /// </summary>
+    // SDK requests already on the wire may still finish but can no longer reconfigure the transport.
     public void CancelPendingPreparation()
     {
         Interlocked.Increment(ref transportPreparationVersion);

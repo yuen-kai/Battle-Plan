@@ -1,7 +1,5 @@
 // Battle Plan — additive sprite for thrown debris: spark streaks and star sparkles.
-// Particle vertex colours are 8-bit, so they can never clear the scene's 1.8 bloom threshold on
-// their own. Brightness therefore lives in _Intensity and _Tint on the material, and the per
-// particle colour is left to carry hue and fade only. See DebrisBurst.cs.
+// Particle vertex colours are 8-bit and cannot clear the 1.8 bloom threshold, so brightness lives in _Intensity and _Tint. See DebrisBurst.cs.
 Shader "BattlePlan/DebrisSpark"
 {
     Properties

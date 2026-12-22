@@ -1,6 +1,4 @@
-// Battle Plan — holographic protection bubble for a guarded unit. Additive fresnel shell so the
-// character stays readable through it, with scrolling latitude bands. Expects a UV capsule (or
-// sphere) whose UV.y runs pole to pole. See GuardOrbVisual.cs.
+// Expects a UV capsule (or sphere) whose UV.y runs pole to pole. See GuardOrbVisual.cs.
 Shader "BattlePlan/GuardOrb"
 {
     Properties
@@ -83,8 +81,6 @@ Shader "BattlePlan/GuardOrb"
                 half3 normalWS = normalize(IN.normalWS);
                 half3 viewDirWS = normalize(IN.viewDirWS);
 
-                // Grazing angles carry the shell; facing the camera it thins out so the unit inside
-                // is never hidden behind its own indicator.
                 half facing = saturate(abs(dot(normalWS, viewDirWS)));
                 half rim = pow(1.0 - facing, _RimPower) * _RimIntensity;
 
@@ -94,8 +90,6 @@ Shader "BattlePlan/GuardOrb"
                 half pulse = 1.0 - _PulseAmount * 0.5
                     + _PulseAmount * 0.5 * sin(_Time.y * _PulseSpeed * 6.2831853);
 
-                // Bands stay faint across the interior and brighten into the rim, so the shell
-                // reads as a surface without painting over the character inside it.
                 half mask = (rim + band * (0.15 + rim)) * pulse * _Bloom;
                 half3 col = _OrbColor.rgb * _OrbColor.a * mask;
                 return half4(col, 1);

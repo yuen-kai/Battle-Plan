@@ -1,6 +1,5 @@
-// Battle Plan — additive energy beam for LineRenderers (Area Lock laser, Target Lock, trails).
-// White-hot core + colored glow falloff across the line width (UV.y), subtle scrolling
-// energy noise along the length (UV.x). Designed for HDR colors so URP Bloom picks it up.
+// Additive beam for LineRenderers: core and glow across UV.y, scrolling noise along UV.x. Expects HDR colours
+// so URP Bloom picks it up.
 Shader "BattlePlan/EnergyBeam"
 {
     Properties
@@ -28,7 +27,7 @@ Shader "BattlePlan/EnergyBeam"
         Pass
         {
             Name "Forward"
-            Blend One One          // additive
+            Blend One One
             ZWrite Off
             Cull Off
 
@@ -62,7 +61,6 @@ Shader "BattlePlan/EnergyBeam"
                 half4 color : COLOR;
             };
 
-            // Cheap 1D value noise, good enough for beam shimmer.
             half hash(half n) { return frac(sin(n) * 43758.5453); }
             half vnoise(half x)
             {
@@ -83,24 +81,19 @@ Shader "BattlePlan/EnergyBeam"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // Distance from beam center line: uv.y in [0,1], center at 0.5
                 half d = abs(IN.uv.y - 0.5) * 2.0; // 0 center -> 1 edge
 
-                // Scrolling energy shimmer along the beam
                 half n = vnoise(IN.uv.x * _NoiseScale - _Time.y * _ScrollSpeed);
                 half shimmer = 1.0 - _NoiseStrength + _NoiseStrength * n;
 
-                // Soft outer glow falloff
                 half glow = saturate(1.0 - d);
                 glow = pow(glow, 1.0 + (1.0 - _EdgeSoftness) * 4.0);
 
-                // Hot core
                 half core = 1.0 - smoothstep(_CoreWidth * 0.5, _CoreWidth, d);
 
                 half3 col = _GlowColor.rgb * glow + _CoreColor.rgb * core;
                 col *= shimmer * _Intensity;
 
-                // Respect LineRenderer vertex color (tint + fade-out animations)
                 col *= IN.color.rgb * IN.color.a;
                 return half4(col, 1);
             }

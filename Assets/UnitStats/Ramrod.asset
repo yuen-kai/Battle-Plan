@@ -18,9 +18,11 @@ MonoBehaviour:
   playStyle: Leads the push, taking the first shots so the crew can move up.
   weaponName: Short-range shotgun
   unitSprite: {fileID: 21300000, guid: de5596e03f34647d29d7f08e3b25ff86, type: 3}
+  previews:
+  - {fileID: 32900000, guid: d7fe29a7f74af4f0bb5f3e56ecc7b0d9, type: 3}
   unavailableForRoster: 0
   abilityName: Ram Charge
-  abilityDescription: Dash forward, ramming every enemy in your path aside and stunning them where they land. Allies beside you gain a movement speed increase for the round.
+  abilityDescription: Shove and stun enemies in your path. Arrows predict landings if units hold. Nearby allies move faster this round.
   abilitySprite: {fileID: 21300000, guid: de5596e03f34647d29d7f08e3b25ff86, type: 3}
   moveDist: 3
   moveSpeed: 1

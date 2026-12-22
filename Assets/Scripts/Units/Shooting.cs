@@ -12,6 +12,8 @@ public class Shooting : NetworkBehaviour
     private TargetLaserVisual targetLaser;
 
     private readonly NetworkVariable<TargetLockState> targetLock = new();
+    private bool replayShotPierces;
+    public TargetLockState CurrentTargetLock => targetLock.Value;
 
     private List<GameObject> bullets = new();
     private int currentAmmo;
@@ -116,6 +118,8 @@ public class Shooting : NetworkBehaviour
             duration
         );
     }
+
+    public void ServerClearTargetLock() => ClearTargetLock();
 
     private void ClearTargetLock()
     {
@@ -266,6 +270,12 @@ public class Shooting : NetworkBehaviour
 
                 FaceTargetHorizontally(target);
 
+                if (TutorialSession.IsActive && TutorialDirector.Current?.PauseBeforeShot(gameObject) == true)
+                {
+                    while (Time.timeScale == 0f)
+                        yield return null;
+                }
+
                 float shotTime = Time.time;
                 if (shotTime - lastShotTime >= unitData.fireRateRampResetDelay)
                     continuousShotsFired = 0;
@@ -367,6 +377,7 @@ public class Shooting : NetworkBehaviour
         float aoeRadius = unitData.bulletAoeRadius;
         range = range == -1 ? unitData.bulletRange : range;
         bool bulletPierces = pierces ?? unitData.bulletPierces;
+        replayShotPierces = bulletPierces;
 
         Vector3 origin = transform.position;
         bullets.Add(
@@ -390,6 +401,14 @@ public class Shooting : NetworkBehaviour
             aoeRadius,
             bulletPierces,
             ignoreAdjacentWalls
+        );
+        GameLoop.Instance?.RecordReplayShot(
+            gameObject,
+            origin,
+            direction,
+            range * GameLoop.cellSize,
+            unitData.bulletSpeed * GameLoop.cellSize,
+            replayShotPierces
         );
 
         if (consumeAmmo)
@@ -761,6 +780,24 @@ public sealed class TargetLaserVisual : MonoBehaviour
             beamMaterial.SetFloat("_NoiseStrength", 0.2f);
             beam.material = beamMaterial;
         }
+    }
+
+    public void ShowAt(Vector3 from, Vector3 to, float progress)
+    {
+        if (beam == null)
+            return;
+        lockState = default;
+        beam.enabled = true;
+        beam.SetPosition(0, from);
+        beam.SetPosition(1, to);
+        beam.startWidth = beam.endWidth = Mathf.Lerp(StartWidth, EndWidth, progress);
+        beam.startColor = beam.endColor = Color.Lerp(StartColor, EndColor, progress);
+    }
+
+    public void Hide()
+    {
+        if (beam != null)
+            beam.enabled = false;
     }
 
     public void SetLock(TargetLockState state)

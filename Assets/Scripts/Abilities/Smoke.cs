@@ -6,12 +6,8 @@ public class Smoke : Ability
 {
     public const int FootprintRadius = 1;
 
-    // Long enough that the canister reads as thrown rather than teleported, short enough that the
-    // sightline the flight leaves open stays incidental instead of becoming the counterplay.
     public const float ThrowSeconds = 0.35f;
 
-    // A flat toss rather than the grenade's high lob: a canister is pitched onto nearby ground,
-    // not arced over cover.
     private const float ArcApexHeight = 1.4f;
 
     private const float TumbleDegreesPerSecond = 540f;
@@ -35,7 +31,6 @@ public class Smoke : Ability
             : AbilityPathKind.None;
     }
 
-    /// <summary>Where the canister comes to rest: the target square at the thrower's own height.</summary>
     private Vector3 GetLandingPosition(Vector3 abilitySquare)
     {
         return abilitySquare + Helper.heightOffset(transform);
@@ -51,12 +46,6 @@ public class Smoke : Ability
         return GameLoop.Instance.TryRegisterSmokeFootprint(center);
     }
 
-    /// <summary>
-    /// Throws the canister, then deploys the screen where it lands. Registering the footprint on
-    /// impact rather than in one batch at the top of the round is what makes the throw honest: the
-    /// cloud a player can see and the occluder that denies a shot begin at the same moment, paid
-    /// for with the brief sightline the flight leaves open.
-    /// </summary>
     public override IEnumerator ExecuteAbility(Vector3 abilitySquare, float AreaRadius = 0)
     {
         if (!IsServer)

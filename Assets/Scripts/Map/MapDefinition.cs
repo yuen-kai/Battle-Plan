@@ -3,54 +3,46 @@ using UnityEngine;
 
 public enum MapId : byte
 {
-    Concourse = 0,
-    ConcourseOblique = 1,
-    Bastion = 2,
-    Foundry = 3,
-    Causeway = 4,
+    ConcourseCompact = 0,
+    ConcourseSpine = 1,
 }
 
-/// <summary>
-/// One board: its blockout, its objective, and where crews deploy. Everything else about the
-/// arena (15x10 size, cell size, camera seats) is shared, so a map is pure data and adding one
-/// costs no scene or prefab work.
-///
-/// Layouts are authored as ASCII rather than coordinate lists because the design plan
-/// (<c>docs/design/MapPlan.md</c>) carries the same pictures — a drift between plan and code is
-/// visible at a glance instead of hiding in eighteen <c>Vector2Int</c> constructors.
-/// </summary>
 public sealed class MapDefinition
 {
-    /// <summary>Central 3x4 objective shared by every current board.</summary>
-    public static readonly HashSet<Vector2Int> CentralHill = BuildCentralHill();
+    public const int ScratchColumnCount = 15;
+    public const int ScratchRowCount = 10;
 
     public readonly MapId Id;
     public readonly string DisplayName;
     public readonly string Caption;
     public readonly HashSet<Vector2Int> Walls;
     public readonly HashSet<Vector2Int> HillCells;
+    public readonly int ColumnCount;
+    public readonly int RowCount;
+    public readonly float RandomPickWeight;
 
-    /// <summary>
-    /// Columns the host crew spreads across on its back rank, opponent mirrored. Null keeps the
-    /// historical behaviour: the widest inset band the unit count allows.
-    /// </summary>
+    // Columns the host crew spreads across on its back rank, opponent mirrored. Null uses the widest inset band.
     public readonly Vector2Int? HostDeploymentColumns;
 
+    // Rows are listed top row first. '#' is a wall, anything else is open.
     public MapDefinition(
         MapId id,
         string displayName,
         string caption,
         string[] layout,
+        HashSet<Vector2Int> hillCells,
         Vector2Int? hostDeploymentColumns = null,
-        HashSet<Vector2Int> hillCells = null
+        float randomPickWeight = 1f
     )
     {
         Id = id;
         DisplayName = displayName;
         Caption = caption;
-        Walls = ParseLayout(layout);
-        HillCells = hillCells ?? CentralHill;
+        Walls = ParseLayout(layout, out ColumnCount, out RowCount);
+        HillCells = hillCells;
+        HillCells.ExceptWith(Walls);
         HostDeploymentColumns = hostDeploymentColumns;
+        RandomPickWeight = randomPickWeight;
     }
 
     private MapDefinition(
@@ -59,29 +51,33 @@ public sealed class MapDefinition
         string caption,
         HashSet<Vector2Int> walls,
         HashSet<Vector2Int> hillCells,
-        Vector2Int? hostDeploymentColumns
+        Vector2Int? hostDeploymentColumns,
+        int columnCount,
+        int rowCount,
+        float randomPickWeight = 1f
     )
     {
         Id = id;
         DisplayName = displayName;
         Caption = caption;
         Walls = walls;
-        HillCells = hillCells ?? CentralHill;
+        HillCells = hillCells;
         HostDeploymentColumns = hostDeploymentColumns;
+        ColumnCount = columnCount;
+        RowCount = rowCount;
+        RandomPickWeight = randomPickWeight;
     }
 
-    /// <summary>
-    /// An off-catalog board built from an explicit wall set, for tests and tools that need to
-    /// isolate behaviour against geometry no shipped map has. It borrows the fallback's id by
-    /// default, so it is never something a peer can select or a lobby can list. A caller mid-match
-    /// (e.g. cloning the live board to make a wall destructible) can pass the real id through so
-    /// anything that later keys off it still names the map actually being played.
-    /// </summary>
+    public static RectInt ScratchGrid => new(0, 0, ScratchColumnCount, ScratchRowCount);
+
+    public static HashSet<Vector2Int> ScratchHill => Cells(new RectInt(6, 3, 3, 4));
+
+    // Off-catalog 15x10 board for tests and tools; pass the live map's id through when it stands in for that map mid-match.
     public static MapDefinition Scratch(
         IEnumerable<Vector2Int> walls,
         HashSet<Vector2Int> hillCells = null,
         Vector2Int? hostDeploymentColumns = null,
-        MapId id = MapId.Concourse
+        MapId id = MapId.ConcourseCompact
     )
     {
         return new MapDefinition(
@@ -89,36 +85,59 @@ public sealed class MapDefinition
             "Scratch board",
             "Ad-hoc geometry",
             new HashSet<Vector2Int>(walls ?? System.Array.Empty<Vector2Int>()),
-            hillCells,
-            hostDeploymentColumns
+            hillCells ?? ScratchHill,
+            hostDeploymentColumns,
+            ScratchColumnCount,
+            ScratchRowCount
         );
     }
 
-    /// <summary>
-    /// Rows are given top-down so the literal reads like the board on screen: the first string is
-    /// row <c>RowCount - 1</c>, the last is row 0. '#' is a wall, anything else is open.
-    /// </summary>
-    private static HashSet<Vector2Int> ParseLayout(string[] rowsTopDown)
+    public MapDefinition WithWalls(IEnumerable<Vector2Int> walls)
     {
-        if (rowsTopDown == null || rowsTopDown.Length != GridSystem.RowCount)
-        {
-            throw new System.ArgumentException(
-                $"Layout needs exactly {GridSystem.RowCount} rows, got {rowsTopDown?.Length ?? 0}."
-            );
-        }
+        return new MapDefinition(
+            Id,
+            DisplayName,
+            Caption,
+            new HashSet<Vector2Int>(walls),
+            HillCells,
+            HostDeploymentColumns,
+            ColumnCount,
+            RowCount,
+            RandomPickWeight
+        );
+    }
 
+    public static HashSet<Vector2Int> Cells(RectInt rect)
+    {
+        HashSet<Vector2Int> cells = new();
+        foreach (Vector2Int cell in rect.allPositionsWithin)
+            cells.Add(cell);
+        return cells;
+    }
+
+    private static HashSet<Vector2Int> ParseLayout(
+        string[] rowsTopDown,
+        out int columnCount,
+        out int rowCount
+    )
+    {
+        if (rowsTopDown == null || rowsTopDown.Length == 0)
+            throw new System.ArgumentException("Layout needs at least one row.");
+
+        rowCount = rowsTopDown.Length;
+        columnCount = rowsTopDown[0]?.Length ?? 0;
         HashSet<Vector2Int> walls = new();
         for (int index = 0; index < rowsTopDown.Length; index++)
         {
             string row = rowsTopDown[index];
-            if (row == null || row.Length != GridSystem.ColumnCount)
+            if (row == null || row.Length != columnCount || columnCount == 0)
             {
                 throw new System.ArgumentException(
-                    $"Layout row {index} needs exactly {GridSystem.ColumnCount} columns, got {row?.Length ?? 0}."
+                    $"Layout row {index} needs exactly {columnCount} columns, got {row?.Length ?? 0}."
                 );
             }
 
-            int y = GridSystem.RowCount - 1 - index;
+            int y = rowCount - 1 - index;
             for (int x = 0; x < row.Length; x++)
             {
                 if (row[x] == '#')
@@ -126,16 +145,5 @@ public sealed class MapDefinition
             }
         }
         return walls;
-    }
-
-    private static HashSet<Vector2Int> BuildCentralHill()
-    {
-        HashSet<Vector2Int> cells = new();
-        for (int x = 6; x <= 8; x++)
-        {
-            for (int y = 3; y <= 6; y++)
-                cells.Add(new Vector2Int(x, y));
-        }
-        return cells;
     }
 }

@@ -9,9 +9,9 @@ using UnityEngine;
 public class BotExplorationEditModeTests
 {
     private const int ProductionMoveDistance = 3;
-    private const int RightColumn = GridSystem.ColumnCount - 1;
-    private const int CenterColumn = GridSystem.ColumnCount / 2;
-    private const int TopRow = GridSystem.RowCount - 1;
+    private static int RightColumn => GridSystem.ColumnCount - 1;
+    private static int CenterColumn => GridSystem.ColumnCount / 2;
+    private static int TopRow => GridSystem.RowCount - 1;
     private const int SpawnInset = 2;
 
     private static readonly Vector2Int[] ProductionBotSpawns =
@@ -20,6 +20,18 @@ public class BotExplorationEditModeTests
         new(CenterColumn, TopRow),
         new(SpawnInset, TopRow),
     };
+
+    [SetUp]
+    public void UseTheConcourseTestBoard()
+    {
+        MapCatalog.SetActive(TestBoards.Concourse);
+    }
+
+    [TearDown]
+    public void RestoreTheShippedBoard()
+    {
+        MatchOptions.Reset();
+    }
 
     [Test]
     public void ProductionSpawns_MoveWithoutEnemyKnowledge()
@@ -240,7 +252,6 @@ public class BotExplorationEditModeTests
             new(3, new Vector2Int(RightColumn, TopRow)),
         };
 
-        // Fog on: only the sighting standing on an observable cell survives.
         List<BotEnemySighting> fogOn = GameLoop.FilterObservableEnemySightings(
             sightings,
             observable,
@@ -250,7 +261,6 @@ public class BotExplorationEditModeTests
         Assert.That(fogOn[0].EnemyId, Is.EqualTo(1));
         Assert.That(fogOn[0].Cell, Is.EqualTo(visibleCell));
 
-        // Fog on with nothing (or no set) observable: no hidden coordinate leaks through.
         Assert.That(
             GameLoop.FilterObservableEnemySightings(sightings, new HashSet<Vector2Int>(), true),
             Is.Empty
@@ -258,7 +268,6 @@ public class BotExplorationEditModeTests
         Assert.That(GameLoop.FilterObservableEnemySightings(sightings, null, true), Is.Empty);
         Assert.That(GameLoop.FilterObservableEnemySightings(null, observable, true), Is.Empty);
 
-        // Fog off is the mirror: every authoritative sighting is visible, ordered by enemy id.
         List<BotEnemySighting> fogOff = GameLoop.FilterObservableEnemySightings(
             sightings,
             observable,

@@ -5,24 +5,8 @@ using System.Text;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// DEV / TESTING no-mouse input API. Every method here is meant to be driven from C# (e.g. the
-/// unityMCP execute_code channel) so an agent can run and observe a full match without a mouse.
-///
-/// All submission runs server-side (call these from the host/main editor). Plans are queued per
-/// unit as grid cells (col,row) and validated with the same rules as mouse input before execution.
-/// Nothing here affects normal gameplay unless <see cref="GameLoop.devMode"/> is on.
-///
-/// Planning model in dev mode: the planning phase waits INDEFINITELY (no wall-clock timer) so the
-/// agent has unbounded time to set paths across multiple execute_code calls; the round advances the
-/// instant SubmitPlans()/EndPlanning() is called. Execution + shooting stay fast via the speed
-/// multiplier (Time.timeScale). Normal (non-dev) planning timing is unchanged.
-///
-/// Typical use from execute_code:
-///   DevInput.StartMatch();                 // host + auto-join clone -> a match begins
-///   DevInput.SetPath(0, 0, 1,4, 1,5, 1,6); // team 0 (Blue), unit 0, walk up 3 cells (no mouse)
-///   DevInput.SubmitPlans();                // ends planning NOW; server auto-fills unset units
-/// </summary>
+// Dev-only no-mouse API for execute_code. Runs server-side and is inert unless GameLoop.devMode.
+// Dev-mode planning and dodge windows wait indefinitely until SubmitPlans() / SubmitDodge().
 public static class DevInput
 {
     // Queued plans for the next SubmitPlans(): unit -> (useAbility, world-space path incl. start).
@@ -31,22 +15,16 @@ public static class DevInput
 
     // ---- Match / mode control -------------------------------------------------------------
 
-    /// <summary>Turn dev mode on and start hosting so a match begins with no menu clicks.</summary>
     public static void StartMatch(float speed = -1f)
     {
         StartConfiguredMatch(GameMode.Elimination, OpponentType.Player, speed, true);
     }
 
-    /// <summary>Start a one-client development match against the real authoritative bot.</summary>
     public static void StartBotMatch(float speed = -1f, bool fogOfWar = true)
     {
         StartConfiguredMatch(GameMode.Elimination, OpponentType.AI, speed, fogOfWar);
     }
 
-    /// <summary>
-    /// Start a King of the Hill dev match. Player matches use the MPPM clone; bot matches stay
-    /// single-client. In both cases the normal server-authoritative objective rules are used.
-    /// </summary>
     public static void StartKingOfTheHillMatch(
         float speed = -1f,
         bool botOpponent = false,
@@ -61,10 +39,7 @@ public static class DevInput
         );
     }
 
-    /// <summary>
-    /// Start an Escort the President dev match at leg 1. Leg 1's escort is drawn at random, so
-    /// pass <paramref name="firstEscortTeamIndex"/> to pin it and get a repeatable deployment.
-    /// </summary>
+    // Leg 1's escort is random; pass firstEscortTeamIndex for a repeatable deployment.
     public static void StartEscortMatch(
         float speed = -1f,
         bool botOpponent = false,
@@ -109,7 +84,6 @@ public static class DevInput
         StartHost();
     }
 
-    /// <summary>Start an NGO host in this editor after configuring direct loopback transport.</summary>
     public static void StartHost()
     {
         var nm = NetworkManager.Singleton;
@@ -129,8 +103,7 @@ public static class DevInput
             Debug.Log("[DevInput] Host/client already running.");
             return;
         }
-        // Mirror the shipped solo path so dev bot matches exercise the same transport
-        // players get; a bot match already disabled Player 2 auto-join above.
+        // Mirrors the shipped solo path so dev bot matches use the same transport.
         if (MatchOptions.Current.IsBotMatch)
         {
             OfflineTransport.Configure(nm);
@@ -159,7 +132,6 @@ public static class DevInput
         Debug.Log($"[DevInput] StartHost() called; {waitState}.");
     }
 
-    /// <summary>Toggle dev mode at runtime and keep Time.timeScale consistent.</summary>
     public static void SetDevMode(bool on)
     {
         GameLoop.devMode = on;
@@ -171,7 +143,6 @@ public static class DevInput
         Debug.Log($"[DevInput] devMode={on} timeScale={Time.timeScale}");
     }
 
-    /// <summary>Enable or disable fog of war match-wide from the host.</summary>
     public static void SetFog(bool on)
     {
         if (GameLoop.Instance == null)
@@ -183,7 +154,6 @@ public static class DevInput
         GameLoop.Instance.SetFogOfWarEnabled(on);
     }
 
-    /// <summary>Toggle fog of war match-wide from the host.</summary>
     public static void ToggleFog()
     {
         if (GameLoop.Instance == null)
@@ -195,7 +165,6 @@ public static class DevInput
         SetFog(!GameLoop.Instance.FogOfWarEnabled);
     }
 
-    /// <summary>Set the execution fast-forward multiplier (movement/shooting/physics).</summary>
     public static void SetSpeed(float multiplier)
     {
         GameLoop.devSpeedMultiplier = Mathf.Max(0.01f, multiplier);
@@ -204,15 +173,11 @@ public static class DevInput
         Debug.Log($"[DevInput] speed={GameLoop.devSpeedMultiplier} timeScale={Time.timeScale}");
     }
 
-    /// <summary>Restore real-time speed (Time.timeScale = 1).</summary>
     public static void ResetSpeed() => Time.timeScale = 1f;
 
     // ---- Plan queueing --------------------------------------------------------------------
 
-    /// <summary>
-    /// Queue a movement path for team/unit using flat col,row pairs, e.g.
-    /// DevInput.SetPath(0, 0, 1,4, 1,5, 1,6). The unit's current cell is prepended automatically.
-    /// </summary>
+    // Flat col,row pairs; the unit's current cell is prepended.
     public static void SetPath(int team, int unitIndex, params int[] colRowPairs)
     {
         var cells = new List<Vector2Int>();
@@ -221,7 +186,6 @@ public static class DevInput
         SetPath(team, unitIndex, cells);
     }
 
-    /// <summary>Queue a movement path for team/unit as a list of grid cells (col,row).</summary>
     public static void SetPath(
         int team,
         int unitIndex,
@@ -252,11 +216,6 @@ public static class DevInput
         );
     }
 
-    /// <summary>
-    /// Queue an ability activation targeting grid cell (col,row) — the unit will use its ability
-    /// instead of moving this round (the planning-phase move-or-ability choice). The opposing
-    /// team gets a dodge window at the start of execution when its units are in response range.
-    /// </summary>
     public static void SetAbility(int team, int unitIndex, int targetCol, int targetRow)
     {
         GameObject unit = GetUnit(team, unitIndex);
@@ -275,7 +234,6 @@ public static class DevInput
         );
     }
 
-    /// <summary>Queue a self-targeted ability — no target square needed.</summary>
     public static void SetAbility(int team, int unitIndex)
     {
         GameObject unit = GetUnit(team, unitIndex);
@@ -289,11 +247,7 @@ public static class DevInput
 
     private static readonly Dictionary<GameObject, List<Vector3>> pendingDodges = new();
 
-    /// <summary>
-    /// Queue a dodge dive path (flat col,row pairs) for an ALERTED unit during a dodge window
-    /// (check Dump() — phase must be "dodging"). Dives are capped at the ability's diveRange
-    /// and replace the unit's planned move.
-    /// </summary>
+    // Only for an alerted unit during a dodge window; capped at the ability's diveRange.
     public static void SetDodgePath(int team, int unitIndex, params int[] colRowPairs)
     {
         GameObject unit = GetUnit(team, unitIndex);
@@ -308,10 +262,7 @@ public static class DevInput
         );
     }
 
-    /// <summary>
-    /// Submit queued dodges and end the dodge window NOW (dev-mode dodge windows wait
-    /// indefinitely for this call). Call with nothing queued to decline dodging entirely.
-    /// </summary>
+    // Call with nothing queued to decline dodging.
     public static void SubmitDodge()
     {
         var gl = GameLoop.Instance;
@@ -329,7 +280,6 @@ public static class DevInput
         pendingDodges.Clear();
     }
 
-    /// <summary>Give every unit without a queued plan a stationary (stay-put) plan.</summary>
     public static void AutoFillRemaining()
     {
         for (int t = 0; t < GameLoop.teamNames.Count; t++)
@@ -348,12 +298,7 @@ public static class DevInput
 
     // ---- Submission -----------------------------------------------------------------------
 
-    /// <summary>
-    /// Submit all queued plans to the server and end the planning phase NOW. Dev-mode planning
-    /// waits indefinitely until this is called, so the agent is never cut off; the moment it is
-    /// called the round advances. The server auto-fills every unit/team the agent did not set with
-    /// a no-move plan, so a single unit's path is enough to resolve the whole round.
-    /// </summary>
+    // The server auto-fills every unset unit with a no-move plan.
     public static void SubmitPlans()
     {
         var gl = GameLoop.Instance;
@@ -376,20 +321,13 @@ public static class DevInput
         pending.Clear();
     }
 
-    /// <summary>End the planning phase now with whatever is queued (all unset units stay put).</summary>
     public static void EndPlanning() => SubmitPlans();
 
-    /// <summary>Alias of SubmitPlans: the server already auto-fills unset units, so this just submits.</summary>
     public static void ResolveRound() => SubmitPlans();
 
     // ---- Reconnect grace -------------------------------------------------------------------
 
-    /// <summary>
-    /// Kick a team's human seat from the host so the real reconnect path runs: the client tears
-    /// NGO down and starts retrying, and the match holds instead of forfeiting. Defaults to the
-    /// opponent seat. Only a remote human can be dropped — a bot has no connection to lose, and
-    /// the host is the server. Watch Dump() for the countdown.
-    /// </summary>
+    // Kicks a remote human seat to exercise the reconnect path; bots and the host cannot be dropped.
     public static bool DropParticipant(int team = GameLoop.OpponentTeamIndex)
     {
         if (GameLoop.Instance == null)
@@ -401,7 +339,6 @@ public static class DevInput
         return GameLoop.Instance.DevDropParticipant(team);
     }
 
-    /// <summary>Close the open rejoin window now, forcing the DisconnectForfeit end condition.</summary>
     public static bool ExpireRejoinGrace()
     {
         if (GameLoop.Instance == null)
@@ -413,11 +350,7 @@ public static class DevInput
         return GameLoop.Instance.DevExpireRejoinGrace();
     }
 
-    /// <summary>
-    /// Push the open dodge window's deadline out so a drop and rejoin fit inside it. The window is
-    /// only a few seconds by default, which is not long enough to reconnect in. Re-issues the
-    /// prompt to everyone still owed one, so extend before anybody draws a dive.
-    /// </summary>
+    // Re-issues the prompt to everyone still owed one, so extend before anyone draws a dive.
     public static bool ExtendDodgeWindow(float extraSeconds = 30f)
     {
         if (GameLoop.Instance == null)
@@ -431,7 +364,7 @@ public static class DevInput
 
     // ---- Observation ----------------------------------------------------------------------
 
-    /// <summary>Grid cell (col,row) of a unit, or (-1,-1) if unavailable.</summary>
+    // (-1,-1) if unavailable.
     public static Vector2Int GridOf(int team, int unitIndex)
     {
         GameObject unit = GetUnit(team, unitIndex);
@@ -441,7 +374,6 @@ public static class DevInput
     }
 
 #if UNITY_EDITOR
-    /// <summary>Ask every connected client to report its received mode and hill-marker count.</summary>
     public static void RequestHillPresentationReports()
     {
         if (GameLoop.Instance == null)
@@ -454,7 +386,6 @@ public static class DevInput
     }
 #endif
 
-    /// <summary>Human-readable snapshot of dev state and every unit's cell (alive/dead). Return this.</summary>
     public static string Dump()
     {
         var sb = new StringBuilder();
@@ -471,7 +402,6 @@ public static class DevInput
                 + $"lastPlanningWait={GameLoop.lastPlanningSeconds:0.###}s"
         );
 
-        // During a dodge window, show which units may dive (SetDodgePath + SubmitDodge).
         var alerted = GameLoop.Instance != null ? GameLoop.Instance.dodgeAlerted : null;
         if (alerted != null)
         {
@@ -498,13 +428,11 @@ public static class DevInput
                 + $"; localRoute={ReconnectSession.TransportMode}"
         );
 
-        // Server set versus this peer's mirror: a seat that rejoined mid-round without being resent
-        // the smoke footprint reads client=0 while the server still holds cells.
+        // A seat that rejoined mid-round without the smoke resend reads client=0 while the server still holds cells.
         if (GameLoop.Instance != null)
             sb.AppendLine(GameLoop.Instance.DevDescribeSmokeModel());
 
-        // Server-side window versus what this peer was actually handed. A seat that came back
-        // without the re-derivation reads localTelegraphs=0 prompt=no while the window is open.
+        // A seat that came back without the re-derivation reads localTelegraphs=0 prompt=no while the window is open.
         if (GameLoop.Instance != null)
             sb.AppendLine(GameLoop.Instance.DevDescribeDodgeWindow());
 
@@ -588,17 +516,12 @@ public static class DevInput
 }
 
 #if UNITY_EDITOR
-/// <summary>
-/// DEV: auto-starts an NGO host in the main editor on Play when gameplay dev mode was explicitly
-/// retained (for example, with domain reload disabled). Player 2 still requires a fresh,
-/// project-scoped directive for this Play session.
-/// </summary>
+// Auto-hosts in the main editor on Play when dev mode was retained (e.g. domain reload disabled).
 public static class DevAutoHost
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Init()
     {
-        // Only the main editor hosts. Virtual players wait for an explicit session directive.
         if (!Unity.Multiplayer.PlayMode.CurrentPlayer.IsMainEditor)
             return;
         if (!GameLoop.devMode)
@@ -619,8 +542,7 @@ public class DevAutoHostRunner : MonoBehaviour
         float deadline = Time.realtimeSinceStartup + 30f;
         while (Time.realtimeSinceStartup < deadline)
         {
-            // Re-checked every iteration (not just once at spawn) so toggling dev mode off during
-            // this window is honored immediately instead of racing ahead and hosting anyway.
+            // Re-checked each iteration so turning dev mode off during this wait is honored.
             if (!GameLoop.devMode)
                 yield break;
 

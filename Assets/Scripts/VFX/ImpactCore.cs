@@ -1,31 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// The impact frame: the single hardest-hitting instant of an ability, when the screen is briefly
-/// dominated by the hit.
-/// <para>
-/// The flash is built as opaque material, not as light. This board's floor renders at luminance 183
-/// of 255 and the scene's Neutral tonemapper resolves pure white to 217, which leaves an additive
-/// layer here almost nowhere to go — measured against the floor, an additive wash a tenth as strong
-/// as another is the same pixel. So the centre is an opaque disc written far above white, and the
-/// falloff drops out of that into the ability's hue at full chroma. The hue only exists where the
-/// white stops, and the whole silhouette terminates on geometry rather than on a gradient.
-/// </para>
-/// <para>
-/// An impact gets one money frame, and a strip sampled at 30 Hz has to be unable to miss it. Every
-/// layer is therefore posed at full strength on frame one and held there for <see cref="PeakHold"/>
-/// before any of them is allowed to start collapsing.
-/// </para>
-/// <para>Purely local and visual. Call on every peer at the exact instant of impact.</para>
-/// </summary>
+// Purely local and visual. Call on every peer at the exact instant of impact.
 public sealed class ImpactCore : MonoBehaviour
 {
     private const string FlashShaderName = "BattlePlan/ImpactCoreBurst";
 
-    // Radii in board cells, because cells are the only unit the frame is ever judged in: one cell
-    // is 2.7 world units, and about 219 px at the distance these are filmed from. The predecessor
-    // to this effect was sized by eye and landed at half a cell of readable flash.
+    // Radii in board cells.
     private const float WhiteRadiusCells = 0.96f;
     private const float BodyRadiusCells = 1.46f;
     private const float ShardBaseCells = 0.35f;
@@ -33,28 +14,19 @@ public sealed class ImpactCore : MonoBehaviour
     private const float ShardTipMaxCells = 2.05f;
     private const float WashRadiusCells = 1.95f;
 
-    // Where the wash stops being solid ground cover and starts being spill, as a fraction of its
-    // radius. Held out far enough that the ability's hue still measures saturated at 1.6 cells.
+    // Fraction of the wash radius.
     private const float WashSolidFraction = 0.8f;
 
-    // How far a rim is allowed off a true circle. A circle this clean reads as a printed mark
-    // rather than as something that just went off, and the ramp rides the wobble with it, so the
-    // blown-out centre ends up with the same irregular boundary the outline has.
     private const float BodyWobble = 0.1f;
     private const float WashWobble = 0.05f;
 
     // The caller passes roughly the hit radius in world units, and a standard hit passes this.
     private const float StandardScale = 2.6f;
 
-    // Low chest height on a 1.6-1.8 unit model: high enough to read as an airburst over the
-    // victim, low enough that it still lands on the cell it belongs to.
     private const float FlashHeight = 0.75f;
     private const float WashHeight = 0.07f;
     private const float BoardPitchDegrees = 73f;
 
-    // The plateau every layer shares. A peak that lasts one 60 Hz tick is sampled on its decayed
-    // frame more often than on its good one, and the panel that ships is then the wreckage rather
-    // than the hit. Three consecutive 30 Hz samples have to land on a full-strength flash.
     private const float PeakHold = 0.105f;
 
     private const float LightLife = 0.185f;
@@ -69,11 +41,6 @@ public sealed class ImpactCore : MonoBehaviour
     private static readonly int OpacityId = Shader.PropertyToID("_Opacity");
     private static readonly int ZTestModeId = Shader.PropertyToID("_ZTestMode");
 
-    /// <summary>
-    /// One element of the flash. Silhouette and colour ramp are both stated on three beats — at
-    /// spawn, at the end of the plateau, and at death — so a layer can hold its money frame and
-    /// still be measurably different in every one of the frames it holds it for.
-    /// </summary>
     private struct Layer
     {
         public Transform Transform;
@@ -91,10 +58,7 @@ public sealed class ImpactCore : MonoBehaviour
 
         public float ShapeHold;
 
-        /// <summary>
-        /// Exponent on the collapse. Above one the layer eases off the plateau instead of falling
-        /// off it, which keeps the frame after the hold from being a cliff of its own.
-        /// </summary>
+        // Exponent on the collapse; above one the layer eases off the plateau.
         public float CollapseShape;
 
         public float Opacity;
@@ -110,13 +74,7 @@ public sealed class ImpactCore : MonoBehaviour
     private float lightPeak;
     private float elapsed;
 
-    /// <summary>
-    /// Fires the core flash at <paramref name="position"/>.
-    /// </summary>
-    /// <param name="position">World position of the hit.</param>
-    /// <param name="color">Ability colour, which owns everything outside the white centre.</param>
-    /// <param name="scale">World-space scale of the flash, roughly its radius in metres.</param>
-    /// <param name="intensity">Multiplier on the hit's weight; 1 is a standard hit.</param>
+    // scale is roughly the flash radius in world units; intensity 1 is a standard hit.
     public static void Spawn(Vector3 position, Color color, float scale = 2f, float intensity = 1f)
     {
         intensity = Mathf.Max(0f, intensity);
@@ -140,8 +98,6 @@ public sealed class ImpactCore : MonoBehaviour
             return;
         }
 
-        // Brightness is pinned at the frame's ceiling either way, so a heavier hit buys area and a
-        // wider blown-out centre rather than a higher number that the tonemapper would discard.
         float punch = Mathf.Clamp(intensity, 0.3f, 2.2f);
         float cell = GameLoop.cellSize > 0.01f ? GameLoop.cellSize : 2.7f;
         float reach =
@@ -157,9 +113,7 @@ public sealed class ImpactCore : MonoBehaviour
         burstPivot.localPosition = new Vector3(0f, Mathf.Max(FlashHeight, position.y + 0.2f), 0f);
         burstPivot.rotation = ViewRotation();
 
-        // The silhouette is seeded from where the hit landed rather than from the session clock, so
-        // a re-shot capture of the same impact produces the same shape and two revisions can be
-        // diffed frame for frame.
+        // Seeded from the hit position rather than the clock so a re-shot capture reproduces the same shape.
         Random.State callerState = Random.state;
         Random.InitState(
             Mathf.RoundToInt(position.x * 64f) * 73856093
@@ -172,17 +126,10 @@ public sealed class ImpactCore : MonoBehaviour
 
         BuildLight(color, unit, punch);
 
-        // A flash that fades up looks soft, and Spawn is called from a coroutine after this frame's
-        // Update pass has already gone by. The peak is therefore posed here rather than waited for,
-        // so the very first rendered frame is already the hardest one.
+        // Spawn runs from a coroutine after this frame's Update, so the peak is posed here to land on the first rendered frame.
         ApplyFrame(0f);
     }
 
-    /// <summary>
-    /// The board repaint. A ground-plane disc that pushes every tile within about 1.6 cells into
-    /// the ability's hue, so the flash is something the scene is standing in rather than a decal
-    /// floating over it. Its outer shoulder is deliberately soft: this layer is light, not material.
-    /// </summary>
     private void BuildWash(Shader shader, float hue, float unit)
     {
         Material material = NewMaterial(
@@ -219,10 +166,6 @@ public sealed class ImpactCore : MonoBehaviour
                 ShapeHold = PeakHold,
                 CollapseShape = 0.7f,
 
-                // Deliberately short of opaque: the deck's tile grid has to stay legible through
-                // this, or it reads as a painted halo instead of as light pooling on the board.
-                // Its chroma is held for the plateau too — the frame that carries the clipped
-                // pixels has to be the frame that carries the colour.
                 Opacity = 0.8f,
                 FadeHold = PeakHold,
                 Life = 0.26f,
@@ -230,11 +173,6 @@ public sealed class ImpactCore : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Ejecta. Five to seven shards of uneven length, width and spacing that break the circle, each
-    /// one asymmetric about its own axis. The unevenness is the whole point: a matched set of arms
-    /// on the cardinals and diagonals reads as a lens flare rather than as something detonating.
-    /// </summary>
     private void BuildShards(Shader shader, float hue, float unit)
     {
         Material material = NewMaterial(
@@ -275,20 +213,6 @@ public sealed class ImpactCore : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// The centre, and the only thing in the frame that is allowed to be white. Opaque, written far
-    /// above the buffer's ceiling so it resolves dead flat, and it never fades — it collapses. A
-    /// white disc that dims drops off the ceiling on its second frame; one that shrinks stays
-    /// blown out for its whole life and changes silhouette every frame instead.
-    /// <para>
-    /// The white's share of the radius is very nearly constant for the whole life, so the disc
-    /// collapses into itself rather than hollowing out. Retracting the ramp while the mesh shrinks
-    /// leaves the hue rim as the widest thing on screen and the panel reads as an eye — a blue iris
-    /// around a white pupil — instead of as a flash. For the same reason the rim's darkest stop is
-    /// held about eighty levels under the board rather than a hundred and forty: past that it
-    /// carries more visual mass than the core it is supposed to be framing.
-    /// </para>
-    /// </summary>
     private void BuildBody(Shader shader, float hue, float unit, float punch)
     {
         Material material = NewMaterial(
@@ -334,11 +258,6 @@ public sealed class ImpactCore : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// A real point light, so surfaces the flash does not cover still take the hit. It carries most
-    /// of the ability's chroma rather than washing to white: on a floor this bright, hue is the only
-    /// thing a light here can still add once the value has run out of room.
-    /// </summary>
     private void BuildLight(Color abilityColor, float unit, float punch)
     {
         GameObject lightObject = new("Pop");
@@ -366,7 +285,6 @@ public sealed class ImpactCore : MonoBehaviour
     )
     {
         Material material = new(shader) { name = $"ImpactCore {name} (Runtime)" };
-        // The flash is light off the blast, so a slab between the two keeps its own skirt dark.
         shadow.Apply(material);
         material.SetVector(CoreColorId, core);
         material.SetVector(MidColorId, mid);
@@ -431,12 +349,7 @@ public sealed class ImpactCore : MonoBehaviour
             popLight.intensity = lightPeak * Falloff(time, LightLife, PeakHold);
     }
 
-    /// <summary>
-    /// A quantity that drifts from <paramref name="from"/> to <paramref name="held"/> across the
-    /// layer's plateau, then runs on to <paramref name="to"/> over whatever life is left. The
-    /// drift is small on purpose: it is what keeps three held frames from being byte-identical
-    /// without costing the hold any of the size it exists to protect.
-    /// </summary>
+    // Drifts from `from` to `held` across the plateau, then on to `to` over the remaining life.
     private static float Plateau(float time, Layer layer, float from, float held, float to)
     {
         float hold = layer.ShapeHold;
@@ -447,12 +360,7 @@ public sealed class ImpactCore : MonoBehaviour
         return Mathf.Lerp(held, to, Mathf.Pow(progress, Mathf.Max(0.05f, layer.CollapseShape)));
     }
 
-    /// <summary>Full strength for <paramref name="holdSeconds"/>, then a decaying tail to zero.</summary>
-    /// <remarks>
-    /// Opacity is the last thing allowed to move on the flash's core: alpha under one blends the
-    /// written radiance back toward the board, and a white disc that does that stops clipping
-    /// while it is still the largest thing on screen.
-    /// </remarks>
+    // Full strength for holdSeconds, then a decaying tail to zero.
     private static float Falloff(float time, float life, float holdSeconds)
     {
         if (time <= holdSeconds)
@@ -463,24 +371,14 @@ public sealed class ImpactCore : MonoBehaviour
         return (1f - progress) * (1f - progress);
     }
 
-    /// <summary>
-    /// A stop on the flash's colour ramp: the ability's own hue at a chosen chroma and value,
-    /// handed over as literal linear radiance. Chroma is stated well above the palette's, because
-    /// a pale tint of a team colour measures as grey once it is on this board.
-    /// </summary>
+    // Returned as literal linear radiance.
     private static Vector4 Stop(float hue, float saturation, float value)
     {
         Color linear = Color.HSVToRGB(hue, saturation, value).linear;
         return new Vector4(linear.r, linear.g, linear.b, 1f);
     }
 
-    /// <summary>
-    /// A flat disc whose rim is pushed off a true circle by <paramref name="wobble"/>, and whose
-    /// vertices carry their normalised radius in uv.x — which is all the ramp in the flash shader
-    /// needs. uv.x stays on the clean fraction while the position takes the wobble, so the colour
-    /// ramp stretches with the outline and the white centre inherits the same irregular boundary.
-    /// Built at radius 0.5, so a layer's world diameter is its local scale.
-    /// </summary>
+    // uv.x carries the clean normalised radius while positions take the wobble, so the ramp follows the outline. Built at radius 0.5.
     private Mesh BuildDiscMesh(string name, float wobble)
     {
         const int Segments = 96;
@@ -533,10 +431,7 @@ public sealed class ImpactCore : MonoBehaviour
         return Finish(name, vertices, uvs, triangles);
     }
 
-    /// <summary>
-    /// Per-segment radius multipliers for a rim: three harmonics at random phase, normalised so the
-    /// rim never strays further than <paramref name="amount"/> off the circle it started as.
-    /// </summary>
+    // Normalised so the rim never strays further than amount off the circle.
     private static float[] BuildWobble(int segments, float amount)
     {
         float[] rim = new float[segments];
@@ -566,12 +461,6 @@ public sealed class ImpactCore : MonoBehaviour
         return rim;
     }
 
-    /// <summary>
-    /// The shards. Count, spacing, length, width and tip skew are all drawn independently, and each
-    /// shard's two flanks are cut to different fractions so it is not symmetric about its own axis
-    /// either. Lengths come off a hierarchy rather than a distribution — one dominant, two mid, the
-    /// rest short — so the set clears the body at a spread of about three to one.
-    /// </summary>
     private Mesh BuildShardMesh(string name)
     {
         int count = Random.Range(5, 8);
@@ -594,8 +483,6 @@ public sealed class ImpactCore : MonoBehaviour
             walk += steps[shard] / total * Mathf.PI * 2f;
         }
 
-        // A pair sitting opposite each other is the one arrangement that reads as an optical
-        // artefact rather than as ejecta, so any near-opposite pair gets pushed off the axis.
         for (int first = 0; first < count; first++)
         {
             for (int second = first + 1; second < count; second++)
@@ -631,16 +518,11 @@ public sealed class ImpactCore : MonoBehaviour
             float tip = reach[shard];
             float span = tip - baseFraction;
 
-            // Width tracks length rather than being drawn beside it, so the dominant shard is also
-            // the chunkiest and the short ones read as slivers. Drawing the two independently let
-            // the set come out at a near-uniform width often enough to read as a printed star.
             float weight = Mathf.InverseLerp(shortFraction, 1f, tip);
             float leftWidth = Mathf.Lerp(0.085f, 0.24f, weight) * Random.Range(0.8f, 1.25f);
             float rightWidth = leftWidth * Random.Range(0.42f, 0.92f);
             float skew = Random.Range(-0.4f, 0.4f) * Mathf.Min(leftWidth, rightWidth);
 
-            // The taper is held off until three quarters of the way out, so what clears the body is
-            // a wedge with mass rather than the needle a base-to-tip triangle would leave.
             int first = shard * 7;
             Place(vertices, uvs, first, angle - leftWidth, baseFraction);
             Place(vertices, uvs, first + 1, angle + rightWidth, baseFraction);
@@ -667,7 +549,6 @@ public sealed class ImpactCore : MonoBehaviour
         triangles.Add(c);
     }
 
-    /// <summary>A vertex whose ramp coordinate is simply where it sits.</summary>
     private static void Place(
         Vector3[] vertices,
         Vector2[] uvs,
@@ -679,10 +560,7 @@ public sealed class ImpactCore : MonoBehaviour
         Place(vertices, uvs, index, angle, radius, radius);
     }
 
-    /// <summary>
-    /// Positions a rim vertex at <paramref name="radius"/> while handing the ramp
-    /// <paramref name="rampCoordinate"/>, which lets a wobbled outline keep a clean colour ramp.
-    /// </summary>
+    // rampCoordinate lets a wobbled outline keep a clean colour ramp.
     private static void Place(
         Vector3[] vertices,
         Vector2[] uvs,

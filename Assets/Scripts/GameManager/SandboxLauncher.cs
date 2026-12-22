@@ -1,23 +1,28 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Gets the sandbox onto the board. One menu item enters Play mode, stands up a loopback host and
-/// loads straight onto a board built from the last setup the designer left behind; everything after
-/// that happens in <see cref="SandboxPanel"/> on the running match.
-///
-/// The setup itself is remembered in <c>EditorPrefs</c> rather than in session state, so a board
-/// worth coming back to survives closing the editor.
-/// </summary>
 public static class SandboxLauncher
 {
     private const string AutoRunKey = "BattlePlan.Sandbox.AutoRun";
     private const string SetupKey = "BattlePlan.Sandbox.Setup";
     private const string FogKey = "BattlePlan.Sandbox.Fog";
+    private static readonly string WallsKey = $"BattlePlan.Sandbox.Walls.{SandboxSession.BoardMapId}";
+
+    private const string ComboKey = "BattlePlan.Sandbox.Shove";
+    private static bool previewCombo;
+    private static bool seedCombo;
+
+    [UnityEditor.MenuItem("Battle Plan/Plays/Ram Charge + Area Lock")]
+    public static void LaunchCombo()
+    {
+        UnityEditor.SessionState.SetBool(ComboKey, true);
+        Launch();
+    }
 
     public static bool IsRunning => Application.isPlaying && SandboxSession.IsActive;
 
@@ -57,16 +62,69 @@ public static class SandboxLauncher
 
     internal static void BeginSessionFromStoredSetup()
     {
-        LoadSetup();
+        previewCombo = UnityEditor.SessionState.GetBool(ComboKey, false);
+        UnityEditor.SessionState.EraseBool(ComboKey);
+        seedCombo = previewCombo;
+        if (previewCombo)
+            SetUpCombo();
+        else
+            LoadSetup();
         SandboxSession.Begin();
     }
 
-    /// <summary>
-    /// Writes both crews down as <c>unit:col:row,… |immortal</c> per team. A hand-editable line
-    /// rather than serialized JSON, because the only thing that ever reads it is this file.
-    /// </summary>
+    public static void SetUpCombo()
+    {
+        var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<UnitDatabase>("Assets/UnitStats/AllUnits.asset");
+        SandboxSession.FogOfWar = false;
+        SandboxSession.ResetWalls();
+        for (int team = 0; team < GameLoop.TeamCount; team++)
+        {
+            SandboxCrew crew = SandboxSession.Crew(team);
+            crew.cells.Clear();
+            crew.unitIndices.Clear();
+            crew.immortal = false;
+        }
+
+        void Place(int team, string name, Vector2Int cell)
+        {
+            SandboxCrew crew = SandboxSession.Crew(team);
+            int index = catalog.units.FindIndex(data => data != null && data.name == name);
+            if (index < 0)
+                throw new System.InvalidOperationException($"No {name} in the sandbox catalog.");
+            crew.unitIndices.Add(index);
+            crew.cells.Add(cell);
+        }
+
+        Place(GameLoop.HostTeamIndex, "Ramrod", new(2, 3));
+        Place(GameLoop.HostTeamIndex, "Sniper", new(0, 4));
+        Place(GameLoop.OpponentTeamIndex, "Soldier", new(4, 3));
+    }
+
+    public static PathsDict TakeComboOrders()
+    {
+        if (!seedCombo || !SandboxSession.IsActive)
+            return null;
+
+        seedCombo = false;
+        PathsDict orders = new();
+        foreach (GameObject unit in GameLoop.GetTeamUnits(GameLoop.HostTeamIndex))
+        {
+            Vector2Int cell = GridSystem.ConvertToGridCoords(unit.transform.position);
+            orders[unit] = (true, new List<Vector3>
+            {
+                GameLoop.gridCoordToWorld(cell),
+                GameLoop.gridCoordToWorld(cell + Vector2Int.right)
+            });
+        }
+        return orders;
+    }
+
+    // Per team: unit:col:row,… |immortal
     public static void SaveSetup()
     {
+        if (previewCombo)
+            return;
+
         StringBuilder setup = new();
         for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
         {
@@ -87,11 +145,16 @@ public static class SandboxLauncher
         }
         UnityEditor.EditorPrefs.SetString(SetupKey, setup.ToString());
         UnityEditor.EditorPrefs.SetBool(FogKey, SandboxSession.FogOfWar);
+        UnityEditor.EditorPrefs.SetString(WallsKey, EncodeWalls(SandboxSession.Walls));
     }
 
+    // Walls load first: a unit stored on a square that is now cover is dropped by TryParseCrew.
     private static void LoadSetup()
     {
         SandboxSession.FogOfWar = UnityEditor.EditorPrefs.GetBool(FogKey, false);
+        ApplyStoredWalls(
+            UnityEditor.EditorPrefs.HasKey(WallsKey) ? UnityEditor.EditorPrefs.GetString(WallsKey) : null
+        );
 
         string stored = UnityEditor.EditorPrefs.GetString(SetupKey, string.Empty);
         if (string.IsNullOrEmpty(stored))
@@ -113,6 +176,40 @@ public static class SandboxLauncher
                 crew.cells.Add(entry.cell);
             }
         }
+    }
+
+    // col:row,…
+    public static string EncodeWalls(IEnumerable<Vector2Int> walls)
+    {
+        return string.Join(
+            ",",
+            walls.OrderBy(cell => cell.y).ThenBy(cell => cell.x).Select(cell => $"{cell.x}:{cell.y}")
+        );
+    }
+
+    // Null is a setup saved before walls were stored, which keeps the map's own cover.
+    public static void ApplyStoredWalls(string encoded)
+    {
+        if (encoded == null)
+        {
+            SandboxSession.ResetWalls();
+            return;
+        }
+
+        List<Vector2Int> cells = new();
+        foreach (string entry in encoded.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] parts = entry.Split(':');
+            if (
+                parts.Length == 2
+                && int.TryParse(parts[0], out int column)
+                && int.TryParse(parts[1], out int row)
+            )
+            {
+                cells.Add(new Vector2Int(column, row));
+            }
+        }
+        SandboxSession.SetWalls(cells);
     }
 
     private static bool TryParseCrew(

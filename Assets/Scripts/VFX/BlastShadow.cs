@@ -1,22 +1,7 @@
 using UnityEngine;
 
-/// <summary>
-/// What a raised shield slab takes away from an explosion's picture of itself.
-///
-/// A blast's flat layers — the dust front, the burning rim, the flash, the burn left in the deck —
-/// are quads centred on the blast, and its thrown material is aimed outward from the same point.
-/// None of them know that a slab is standing in the way, so a grenade landing beside a Sentinel
-/// used to paint its whole ring straight through the shield. What a slab actually removes is the
-/// ground past its own plane inside the angle its width subtends from the blast, plus every piece
-/// of matter whose flight would have to cross it.
-///
-/// Resolved locally on every peer from the shield colliders themselves rather than replicated: the
-/// slabs are active on all peers (see <see cref="ShieldStance"/>), so each screen can answer this
-/// for itself and no explosion has to carry occlusion over the wire.
-///
-/// Slabs occlude whoever they belong to. A shield is a physical object in the middle of a blast,
-/// and the team that raised it is a damage question, not a line-of-sight one.
-/// </summary>
+// Resolved locally on every peer from the shield colliders, which are active on all peers (see ShieldStance),
+// so no explosion carries occlusion over the wire.
 public readonly struct BlastShadow
 {
     private const int MaxSlabs = 2;
@@ -84,7 +69,6 @@ public readonly struct BlastShadow
 
     public bool Any => count > 0;
 
-    /// <summary>Collision mask of both teams' slabs, for anything that wants to bounce off one.</summary>
     public static int ShieldMask
     {
         get
@@ -98,11 +82,7 @@ public readonly struct BlastShadow
         }
     }
 
-    /// <summary>
-    /// The slabs standing within <paramref name="radius"/> of a blast at <paramref name="position"/>,
-    /// nearest first. Two is the cap: a third slab close enough to matter has never been reachable
-    /// on this board, and every layer of a burst pays for the ones it carries on every pixel.
-    /// </summary>
+    // Nearest first, capped at two.
     public static BlastShadow Collect(Vector3 position, float radius)
     {
         int mask = ShieldMask;
@@ -187,7 +167,7 @@ public readonly struct BlastShadow
         return true;
     }
 
-    /// <summary>Hands the wedge to a flat blast layer. See <c>BP_BlastShadow.hlsl</c>.</summary>
+    // See BP_BlastShadow.hlsl.
     public void Apply(Material material)
     {
         if (material == null)
@@ -212,15 +192,8 @@ public readonly struct BlastShadow
         );
     }
 
-    /// <summary>
-    /// Sets every slab standing in this blast reacting, at the point on its face the blast actually
-    /// reached. A barrier that silently subtracts half an explosion does not read as a barrier; one
-    /// that lights up where the blast washed over it does.
-    ///
-    /// Local and unreplicated, because the burst that calls it is already running on every peer.
-    /// <see cref="ShieldBlockPulse"/> folds a wave into one already running at the same spot, so a
-    /// blast that also blocked damage — which reports over the wire — still reads as a single hit.
-    /// </summary>
+    // Local and unreplicated: the calling burst already runs on every peer, and ShieldBlockPulse folds a wave
+    // into one already running at the same spot.
     public void Strike()
     {
         if (count == 0)
@@ -236,8 +209,6 @@ public readonly struct BlastShadow
         if (slab.Face == null || !ShieldRush.TryGetShieldOwner(slab.Face, out GameObject owner))
             return;
 
-        // Nearest point on the slab's own face to the blast, clamped to its width, and low on it:
-        // the charge comes off the deck, so it arrives near the foot rather than at chest height.
         float lateral = Mathf.Clamp(
             Vector2.Dot(origin - slab.Centre, slab.Right),
             -slab.HalfWidth,
@@ -250,11 +221,6 @@ public readonly struct BlastShadow
         );
     }
 
-    /// <summary>
-    /// Whether a slab stands between the blast and <paramref name="point"/>. For the burst's
-    /// discrete matter — thrown chunks, dust lobes, burning ground — which is cheaper and reads
-    /// better to place out of the shadow than to clip inside it.
-    /// </summary>
     public bool IsOccluded(Vector3 point)
     {
         if (count == 0)
@@ -266,14 +232,7 @@ public readonly struct BlastShadow
         return count > 1 && Crosses(second, ground, out _);
     }
 
-    /// <summary>
-    /// How far out from the blast a piece thrown along <paramref name="direction"/> can get before
-    /// a slab stops it, capped at <paramref name="distance"/>. Pieces bank up against the near face
-    /// rather than vanishing, which is what says the shield took the hit.
-    /// <paramref name="apexHeight"/> is the highest the piece gets on the way: anything that clears
-    /// a slab's top edge is thrown over it and is not stopped by it, which is the difference between
-    /// ground dust banking against the shield and hero chunks arcing across it.
-    /// </summary>
+    // Capped at distance; a piece whose apexHeight clears a slab's top edge is not stopped by it.
     public float Reach(Vector3 direction, float distance, float apexHeight = 0f)
     {
         if (count == 0 || distance <= 0f)
@@ -288,10 +247,7 @@ public readonly struct BlastShadow
         return reach;
     }
 
-    /// <summary>
-    /// Fraction of the way from the blast to <paramref name="ground"/> at which the ray meets
-    /// <paramref name="slab"/> inside its width, or false when it never does.
-    /// </summary>
+    // travel is the fraction of the way from the blast to ground where the ray meets slab within its width.
     private bool Crosses(Slab slab, Vector2 ground, out float travel)
     {
         travel = 1f;

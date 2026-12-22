@@ -4,15 +4,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 
-// GameLoop.TryRegisterSmokeFootprint is IsServer-gated the same way TryDestroyWallCell is (see
-// WallDestructionEditModeTests), and IsServer is only meaningful on a spawned NetworkBehaviour,
-// which edit mode cannot provide. These tests instead drive the private core mutations the gated
-// method delegates to -- RegisterSmokeFootprintLocal and the round-boundary tick
-// AdvanceSmokeDeploymentsForRoundBoundary -- via reflection on a bare, unspawned GameLoop
-// component, exercising the exact same production code the server runs without needing IsServer.
-// SmokeScreenEditModeTests already covers the pure footprint/segment/visibility math and the
-// serialized Commander contract; this file is scoped to the round-persistence bookkeeping layered
-// on top of that.
+// IsServer needs a spawned NetworkBehaviour, so these drive the private mutations behind TryRegisterSmokeFootprint via reflection on a bare GameLoop.
 [TestFixture]
 [Category("SmokeScreen")]
 public class SmokePersistenceEditModeTests
@@ -23,6 +15,7 @@ public class SmokePersistenceEditModeTests
     public void SetUp()
     {
         MatchOptions.Reset();
+        MapCatalog.SetActive(TestBoards.Concourse);
         GameLoop.ResetMatchState();
     }
 
@@ -38,6 +31,17 @@ public class SmokePersistenceEditModeTests
 
         GameLoop.ResetMatchState();
         MatchOptions.Reset();
+    }
+
+    [Test]
+    public void CornerDeployment_OnlyRegistersTheFourBoardCells()
+    {
+        GameLoop loop = CreateGameLoop();
+        RegisterFootprint(loop, Vector2Int.zero);
+        Assert.That(
+            loop.ActiveSmokeCells,
+            Is.EquivalentTo(new[] { Vector2Int.zero, Vector2Int.right, Vector2Int.up, Vector2Int.one })
+        );
     }
 
     [Test]
@@ -80,8 +84,7 @@ public class SmokePersistenceEditModeTests
     public void RoundBoundaryTick_OverlappingDeploymentsFromDifferentRoundsExpireIndependently()
     {
         GameLoop gameLoop = CreateGameLoop();
-        // Two 3x3 footprints one cell apart: they share a column, but each also has a cell unique
-        // to itself, so the union can be probed at three distinct points.
+        // Two 3x3 footprints one cell apart: shared column plus a unique cell each, so the union is probed at three points.
         Vector2Int centerA = new(4, 4);
         Vector2Int centerB = new(5, 4);
         Vector2Int onlyA = new(3, 4);
@@ -137,9 +140,7 @@ public class SmokePersistenceEditModeTests
         IList deployments = (IList)GetPrivateField(gameLoop, "smokeDeployments");
         Assert.That(deployments.Count, Is.EqualTo(1), "Precondition: one live deployment.");
 
-        // The four match-lifecycle sites (OnNetworkSpawn, OnNetworkDespawn, ResetMatchState,
-        // FinishGame) clear unconditionally regardless of how many rounds a deployment has left;
-        // this is the shared private method three of them call.
+        // Match-lifecycle sites clear unconditionally; this is the shared private method they call.
         InvokePrivate(gameLoop, "ClearActiveSmokeCells", false);
 
         Assert.That(

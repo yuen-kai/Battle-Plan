@@ -25,10 +25,7 @@ public sealed class DevMppmSessionDirective
     public long createdUtcTicks;
 }
 
-/// <summary>
-/// Explicit, project-scoped coordination for two-player MPPM development sessions. Player 2 does
-/// nothing until the main editor publishes a directive for the current Play session.
-/// </summary>
+// Player 2 does nothing until the main editor publishes a directive for the current Play session.
 public static class DevMppmAutoJoin
 {
     public const string LoopbackAddress = "127.0.0.1";
@@ -76,10 +73,7 @@ public static class DevMppmAutoJoin
         Publish(DevMppmSessionMode.Local, null);
     }
 
-    /// <summary>
-    /// Publishes a one-shot Relay smoke directive. Normal Relay hosts are unaffected unless this
-    /// API is called explicitly after their host has started.
-    /// </summary>
+    // Normal Relay hosts are unaffected unless this is called explicitly after their host has started.
     public static void PublishRelaySmoke(string joinCode)
     {
         RequireMainEditor();

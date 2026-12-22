@@ -4,34 +4,17 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-/// <summary>
-/// Crop convention for <see cref="ModelHeadshotRenderer"/>: the deepest the shot is allowed to
-/// reach down a model, plus how much breathing room to leave around the subject it finds. A field
-/// left at its default (zero) is replaced with the tuned default in
-/// <see cref="ModelHeadshotRenderer"/>, so callers can write <c>default</c> for "the usual
-/// headshot" or override just the field they care about.
-/// </summary>
+// Zero-valued fields resolve to Default, so callers can pass default or override single fields.
 [Serializable]
 public struct HeadshotFraming
 {
-    /// <summary>
-    /// Most of the model's total height the shot will ever take, measured down from the top. The
-    /// crop itself is found per model, from where that model's own gear hangs; this only stops a
-    /// prop that reaches the floor — the pogo stick its rider stands on — from turning a portrait
-    /// into a full-body shot. Set past the deepest real weapon on the roster, which is Salvo's
-    /// launcher blade at just under seven tenths.
-    /// </summary>
+    // Measured down from the top; stops a prop that reaches the floor from turning a portrait into a full-body shot.
     public float MaxHeightFraction;
 
-    /// <summary>Extra room around the subject, as a fraction of its measured size, so it never touches the frame edge.</summary>
+    // Fraction of the subject's measured size.
     public float Margin;
 
-    /// <summary>
-    /// Degrees the camera swings around the model, away from dead-on front. A posed character
-    /// photographed square-on hides the whole depth of what it is holding — a rifle held across the
-    /// chest collapses to a dot — so the hand-made portraits this stands in for are all shot from
-    /// slightly off the shoulder.
-    /// </summary>
+    // Degrees off dead-on front.
     public float Yaw;
 
     public static readonly HeadshotFraming Default = new()
@@ -41,7 +24,6 @@ public struct HeadshotFraming
         Yaw = 22f,
     };
 
-    /// <summary>Fills in any zero-valued field with <see cref="Default"/>'s value.</summary>
     internal HeadshotFraming Resolved()
     {
         return new HeadshotFraming
@@ -53,75 +35,34 @@ public struct HeadshotFraming
     }
 }
 
-/// <summary>
-/// Renders a "headshot" of a 3D model by standing up a throwaway camera and light, pointing them at
-/// the model from the crown down to the bottom of whatever it is holding, and reading the result
-/// back into a <see cref="Texture2D"/>. Used by <c>CharacterBuilder</c> to shoot the roster's
-/// portraits from the characters themselves, so a portrait can never drift from the unit it names —
-/// but it only looks at what renders, so it works on any model.
-/// <para>
-/// Three renders go into one portrait. A side-on profile finds where the gear hangs, which is where
-/// the crop ends; a small front probe measures the alpha of that crop, which gives the crown and the
-/// horizontal centre exactly as the camera sees them; the third is the portrait. Measuring beats
-/// arithmetic on <c>Renderer.bounds</c> here because a skinned renderer's bounds are the bind pose's
-/// conservative box rather than the pixels it draws — trusting them cropped the crown off every
-/// helmet and left the subject sitting off-centre.
-/// </para>
-/// <para>
-/// Editor-only and stateless: every temporary object (model instance, camera, light, render
-/// texture) is created and torn down inside a single call, and nothing is left in whatever scene
-/// happens to be open. Safe to call outside Play mode, which is the expected use — authoring a
-/// portrait for a <c>UnitData</c> asset, not anything that ships.
-/// </para>
-/// </summary>
+// Editor-only and stateless: every temporary object is created and torn down inside one call. Crops are
+// measured from rendered alpha because a skinned renderer's bounds are the bind pose's conservative box.
 public static class ModelHeadshotRenderer
 {
-    /// <summary>
-    /// Portrait aspect: 4:3. The crop is decided by the character's own height — crown down to the
-    /// bottom of the gun — so this only sets how much room either side of them comes with it.
-    /// Sentinel is the widest thing on the roster, shield and all, and wants 1.25; this clears that
-    /// with a little to spare while staying near enough to the near-square wells the cards and
-    /// roster slots give a portrait. The 16:9 it replaces spent a third of every file on empty air
-    /// and then showed up as a letterboxed strip everywhere but the one tile it was cut for.
-    /// </summary>
     public const int DefaultWidth = 640;
     public const int DefaultHeight = 480;
     public const int DefaultResolution = 512;
 
-    /// <summary>Probe target height. Big enough that one row is a fraction of a percent of the subject, small enough to be free.</summary>
     private const int ProbeHeight = 256;
 
-    /// <summary>Side-profile probe height, in rows across the model's whole height. Sets how finely the bottom of a gun can be found.</summary>
+    // Rows across the model's whole height.
     private const int ProfileHeight = 384;
 
-    /// <summary>
-    /// How far clear of the body's median front surface a row has to reach, as a fraction of the
-    /// model's height, before it counts as something held rather than as the body itself. Small,
-    /// because a pistol grip tucked against the chest barely clears the chest.
-    /// </summary>
+    // Fraction of model height a row must clear the body's median front to count as held gear.
     private const float BodySurfaceTolerance = 0.02f;
 
-    /// <summary>
-    /// How far below the lowest row of held gear the crop lands, as a fraction of the model's
-    /// height. The profile finds where a weapon stops standing clear of the body, which is a row or
-    /// two above where the weapon actually ends once its grip tucks back in.
-    /// </summary>
+    // Fraction of model height below the lowest held-gear row where the crop lands.
     private const float GearClearance = 0.02f;
 
-    /// <summary>Shortest crop allowed, as a fraction of the model's height. A model holding nothing still gets a portrait rather than a slice of face.</summary>
+    // Fraction of the model's height.
     private const float MinCropFraction = 0.35f;
 
-    /// <summary>Alpha at or above which a probe pixel counts as subject rather than as the edge of an antialiased nothing.</summary>
     private const byte SubjectAlpha = 8;
 
-    // Tucked far below the world so a temp instance can never overlap anything a live scene camera
-    // would otherwise be pointed at, even though nothing renders it but our own throwaway camera.
+    // Far below the world so a temp instance never overlaps anything a scene camera sees.
     private static readonly Vector3 IsolatedOrigin = new(0f, -8000f, 0f);
 
-    /// <summary>
-    /// Renders <paramref name="modelRoot"/> as a headshot and returns the pixels. The caller owns
-    /// the returned texture and is responsible for destroying it when done.
-    /// </summary>
+    // The caller owns and must destroy the returned texture.
     public static Texture2D RenderHeadshot(
         GameObject modelRoot,
         int resolution = DefaultResolution,
@@ -158,9 +99,7 @@ public static class ModelHeadshotRenderer
             instance = UnityEngine.Object.Instantiate(modelRoot);
             instance.hideFlags = HideFlags.HideAndDontSave;
             instance.name = modelRoot.name + "_HeadshotTemp";
-            // Reset to a known transform: the source may be a live scene instance with an arbitrary
-            // position/rotation, and framing below assumes the model's own local axes (it "faces
-            // +Z") line up with world axes.
+            // Framing assumes the model's local axes (facing +Z) line up with world axes.
             instance.transform.SetPositionAndRotation(IsolatedOrigin, Quaternion.identity);
 
             Bounds bounds = ComputeWorldBounds(instance, IsolatedOrigin);
@@ -209,12 +148,7 @@ public static class ModelHeadshotRenderer
         }
     }
 
-    /// <summary>
-    /// Renders <paramref name="modelRoot"/> and writes the result to <paramref name="assetPath"/>
-    /// (a project-relative path under <c>Assets/</c>) as an imported sprite texture, matching the
-    /// import settings of the hand-made portrait PNGs it stands in for. Returns
-    /// <paramref name="assetPath"/> for convenience.
-    /// </summary>
+    // assetPath is project-relative under Assets/; returns it.
     public static string RenderAndSaveHeadshot(
         GameObject modelRoot,
         string assetPath,
@@ -257,11 +191,7 @@ public static class ModelHeadshotRenderer
         }
     }
 
-    /// <summary>
-    /// Mirrors the importer settings baked into the hand-made Assets/Images/Portraits/*.png sprites
-    /// (single sprite, 100 px/unit, alpha-from-input, no mip chain, non-readable, clamp-wrapped) so a
-    /// generated headshot behaves identically once wired into a UnitData sprite field.
-    /// </summary>
+    // Mirrors the importer settings of the Assets/Images/Portraits sprites.
     private static void ApplyPortraitImporterSettings(string assetPath)
     {
         TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
@@ -285,13 +215,7 @@ public static class ModelHeadshotRenderer
         importer.SaveAndReimport();
     }
 
-    /// <summary>
-    /// Union of the world-space bounds of everything that will actually draw; falls back to a small
-    /// box around <paramref name="fallbackCenter"/> if the model has none. Disabled renderers and
-    /// renderers with no geometry are skipped because the camera skips them too: the hand-made units
-    /// each carry a switched-off duplicate of their own model, and counting those stretched the box
-    /// a third of a unit past the silhouette in every direction.
-    /// </summary>
+    // Disabled and geometry-less renderers are skipped because the camera skips them too.
     private static Bounds ComputeWorldBounds(GameObject root, Vector3 fallbackCenter)
     {
         Bounds bounds = default;
@@ -313,16 +237,6 @@ public static class ModelHeadshotRenderer
         return any ? bounds : new Bounds(fallbackCenter, Vector3.one);
     }
 
-    /// <summary>
-    /// Aims and sizes <paramref name="camera"/> at the subject: find where this model's own gear
-    /// hangs, then frame exactly from there to the crown, plus the margin.
-    /// <para>
-    /// The height is the whole shot. Width follows from the target's own aspect and whatever that
-    /// gives is what you get, so shoulders and elbows run off the sides of a close portrait rather
-    /// than the frame pulling back to collect them — pulling back is what buries the gun halfway up
-    /// a full-body shot instead of leaving it sitting on the bottom edge where it belongs.
-    /// </para>
-    /// </summary>
     private static void FrameSubject(Camera camera, Bounds bounds, HeadshotFraming framing)
     {
         float distance = StandoffDistance(bounds);
@@ -356,24 +270,8 @@ public static class ModelHeadshotRenderer
         AimAt(camera, sliceCenter + camera.transform.right * offsetX + Vector3.up * offsetY, distance);
     }
 
-    /// <summary>
-    /// World Y of the bottom of whatever this model is holding, which is where its portrait ends.
-    /// Profiled from a side-on probe: for every row of the model's height, how far forward the
-    /// silhouette reaches. A body's front is a smooth, shallow surface and the median row describes
-    /// it, so anything standing clear of that median — a rifle held across the chest, a pistol, a
-    /// launcher tube, and the face — is gear rather than body, and the lowest row of it is the
-    /// bottom of the gun.
-    /// <para>
-    /// Profiling beats naming the weapon: half the roster carries its gun as a separate child
-    /// object, half has it welded into one merged body mesh, and two of them have it baked into a
-    /// skinned mesh alongside the character. All three look identical from the side.
-    /// </para>
-    /// <para>
-    /// Clamped between <see cref="MinCropFraction"/> and <paramref name="capFraction"/> of the
-    /// model's height, so neither a model holding nothing nor a prop that reaches the floor can
-    /// take the shot somewhere absurd.
-    /// </para>
-    /// </summary>
+    // World Y of the lowest row standing clear of the body's median front in a side profile, clamped between
+    // MinCropFraction and capFraction of the model's height.
     private static float FindHeldGearBottom(Camera camera, Bounds bounds, float capFraction, float distance)
     {
         float perPixel = bounds.size.y / ProfileHeight;
@@ -443,7 +341,6 @@ public static class ModelHeadshotRenderer
         }
     }
 
-    /// <summary>Tight pixel box of everything <paramref name="pixels"/> holds, or an empty box if it holds nothing.</summary>
     private static RectInt MeasureSilhouette(Color32[] pixels, int width, int height)
     {
         int minX = width;
@@ -473,10 +370,7 @@ public static class ModelHeadshotRenderer
         return maxX < minX ? default : new RectInt(minX, minY, maxX - minX + 1, maxY - minY + 1);
     }
 
-    /// <summary>
-    /// Renders the camera's current frame into a throwaway target and hands back the pixels. Rows
-    /// run bottom-up, matching <see cref="Texture2D.GetPixels32"/>.
-    /// </summary>
+    // Rows run bottom-up, matching Texture2D.GetPixels32.
     private static Color32[] CapturePixels(Camera camera, int width, int height)
     {
         RenderTexture probe = null;
@@ -516,24 +410,18 @@ public static class ModelHeadshotRenderer
         }
     }
 
-    /// <summary>Slides the camera along its own view axis so <paramref name="target"/> sits dead centre of the frame.</summary>
     private static void AimAt(Camera camera, Vector3 target, float distance)
     {
         camera.transform.position = target - camera.transform.forward * distance;
     }
 
-    /// <summary>How far back the camera stands. Irrelevant to framing under an orthographic projection, so it only has to keep the whole model between the clip planes wherever the shot is aimed.</summary>
+    // Irrelevant to orthographic framing; only has to keep the whole model between the clip planes.
     private static float StandoffDistance(Bounds bounds)
     {
         return Mathf.Max(bounds.size.magnitude, 1f) * 2f;
     }
 
-    /// <summary>
-    /// A camera on the model's +Z side looking back at -Z: a character faces +Z, so standing on that
-    /// side and looking back is what frames the front of the face rather than the back of the head.
-    /// Clip planes are sized off the whole model so <see cref="FrameSubject"/> is free to aim it
-    /// anywhere within the silhouette without anything falling out of range.
-    /// </summary>
+    // Characters face +Z, so the camera sits on +Z looking back.
     private static Camera BuildCamera(Transform rig, Bounds bounds, float yaw)
     {
         GameObject cameraObject = new("ModelHeadshotCamera") { hideFlags = HideFlags.HideAndDontSave };
@@ -548,16 +436,13 @@ public static class ModelHeadshotRenderer
         camera.nearClipPlane = 0.05f;
         camera.farClipPlane = StandoffDistance(bounds) * 2f;
         camera.clearFlags = CameraClearFlags.SolidColor;
-        // Transparent clear: portraits composite into UI as sprites, and the existing hand-made
-        // PNGs are alpha-cut rather than filled with a flat backdrop.
+        // Transparent clear: portraits composite into UI as alpha-cut sprites.
         camera.backgroundColor = new Color(0f, 0f, 0f, 0f);
         camera.cullingMask = ~0;
         camera.allowHDR = false;
         camera.allowMSAA = false;
 
-        // A fresh Camera picks up URP's global Volume stack (color grading, bloom, etc.) by
-        // default. A portrait needs to look the same regardless of what post effects happen to be
-        // active in whatever scene is currently open, so this camera opts out of all of it.
+        // Opt out of URP's global Volume stack so the open scene's post effects never reach a portrait.
         UniversalAdditionalCameraData cameraData = cameraObject.AddComponent<UniversalAdditionalCameraData>();
         cameraData.renderType = CameraRenderType.Base;
         cameraData.renderPostProcessing = false;
@@ -567,11 +452,7 @@ public static class ModelHeadshotRenderer
         return camera;
     }
 
-    /// <summary>
-    /// A key/fill directional pair rather than touching scene RenderSettings.ambient*, so the
-    /// model's Lit-shader materials get real, even light without mutating anything about the
-    /// currently open scene's own lighting environment.
-    /// </summary>
+    // Directional lights rather than RenderSettings.ambient so the open scene's lighting is never mutated.
     private static void BuildLights(Transform rig, Vector3 center)
     {
         GameObject keyObject = new("ModelHeadshotKeyLight") { hideFlags = HideFlags.HideAndDontSave };

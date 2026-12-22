@@ -3,26 +3,11 @@ using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
-/// <summary>
-/// Which of its legal ability shots the bot is willing to take.
-/// <para>
-/// The team sees the union of every unit's vision, so a cell one unit is looking at can sit behind
-/// a wall from the unit holding the ability. Planning allows that aim — walls are part of what some
-/// of these abilities are for — so nothing here is about legality. It is about the bot not spending
-/// the round's one ability on a beam that stops at a wall.
-/// </para>
-/// </summary>
 [TestFixture]
 [Category("BotAbilityTargeting")]
 public class BotAbilityTargetingEditModeTests
 {
-    /// <summary>
-    /// A caster, an enemy cell it cannot see past a wall, and one it can.
-    /// <para>
-    /// Board-dependent: <see cref="GameLoop.wallLayout"/> is the live active map, so the geometry
-    /// is searched for rather than written down.
-    /// </para>
-    /// </summary>
+    // Board-dependent: GameLoop.wallLayout is the live active map, so the geometry is searched for.
     private readonly struct Geometry
     {
         public readonly Vector2Int Caster;
@@ -57,11 +42,7 @@ public class BotAbilityTargetingEditModeTests
         return Mathf.Abs(from.x - to.x) + Mathf.Abs(from.y - to.y);
     }
 
-    /// <summary>
-    /// Finds a caster with a blocked cell and a clear one, whose distances from it stand in
-    /// <paramref name="compareDistances"/> to each other — nearer-blocked to show the filter
-    /// working, equidistant to show the tie-break.
-    /// </summary>
+    // compareDistances relates the blocked and clear cells' distances from the caster.
     private static Geometry FindGeometry(System.Func<int, int, bool> compareDistances)
     {
         List<Vector2Int> open = OpenCells().ToList();
@@ -100,13 +81,13 @@ public class BotAbilityTargetingEditModeTests
         return default;
     }
 
-    /// <summary>A nearer blocked cell: the arrangement nearest-first alone picks wrong.</summary>
+    // A nearer blocked cell: the arrangement nearest-first alone picks wrong.
     private static Geometry FindBlockedNearerGeometry()
     {
         return FindGeometry((blocked, clear) => blocked < clear);
     }
 
-    /// <summary>Both cells the same distance out, where only the line can decide between them.</summary>
+    // Both cells the same distance out, where only the line can decide between them.
     private static Geometry FindEquidistantGeometry()
     {
         return FindGeometry((blocked, clear) => blocked == clear);
@@ -146,12 +127,6 @@ public class BotAbilityTargetingEditModeTests
         );
     }
 
-    /// <summary>
-    /// The preference is a tie-break and nothing more. Reaching past a nearer target for a clear
-    /// line at a further one trades a shot that lands for one that may not: this planner measures
-    /// range by how far a player may aim, which for Breach is the whole board, while its rocket
-    /// flies eight cells and detonates wherever it runs out.
-    /// </summary>
     [Test]
     public void APreferredLineNeverReachesPastANearerTarget()
     {
@@ -164,10 +139,6 @@ public class BotAbilityTargetingEditModeTests
         Assert.That(aims, Is.EqualTo(new[] { board.Blocked, board.Clear }));
     }
 
-    /// <summary>
-    /// A lob and a leap clear walls, so nothing about them should have changed: nearest first,
-    /// which is the order this planner picked targets in before any of this existed.
-    /// </summary>
     [Test]
     public void AnIrrelevantLineStillAimsAtWhateverIsNearest()
     {
@@ -252,11 +223,6 @@ public class BotAbilityTargetingEditModeTests
         }
     }
 
-    /// <summary>
-    /// The declarations the bot reads. Each one is a claim about that ability's own resolution —
-    /// a raycast, a ground run, a lob — so a change to how one of them lands has to come back
-    /// through here.
-    /// </summary>
     [Test]
     public void TheLineAbilitiesDeclareTheLinesTheyResolveAlong()
     {
@@ -264,11 +230,6 @@ public class BotAbilityTargetingEditModeTests
             DeclaredBy<AreaLock>(),
             Is.EqualTo(AbilityLineOfFire.Required),
             "The sniper's beam is a raycast that stops at the first wall."
-        );
-        Assert.That(
-            DeclaredBy<ArcSurge>(),
-            Is.EqualTo(AbilityLineOfFire.Required),
-            "Every arc is raycast out of the caster's hands."
         );
         Assert.That(
             DeclaredBy<BunkerBuster>(),
@@ -285,5 +246,6 @@ public class BotAbilityTargetingEditModeTests
         Assert.That(DeclaredBy<ShatterLeap>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
         Assert.That(DeclaredBy<Pogo>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
         Assert.That(DeclaredBy<Smoke>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
+        Assert.That(DeclaredBy<ArcSurge>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
     }
 }

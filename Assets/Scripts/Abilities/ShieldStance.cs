@@ -2,23 +2,7 @@ using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
-/// <summary>
-/// The defensive half of what used to be ShieldRush's kit, with the rush and the ally speed buff both
-/// stripped out: the shield raises facing whichever adjacent direction the caster targeted (same
-/// direction-pick input as DashRush's dash), holds for <see cref="AbilityDurationSeconds"/>, then
-/// lowers. Reuses ShieldRush's static footprint/collision helpers directly rather than duplicating
-/// them, since those are pure functions of a shield transform and a team index that don't care
-/// which ability raised it.
-///
-/// The shield stays parented to the caster the whole time, but while raised its local rotation is
-/// re-solved every frame (see <see cref="LateUpdate"/>) to cancel out the caster's own yaw, so the
-/// world facing holds at whatever direction the player picked. Shooting keeps rotating the caster to
-/// track targets while the shield is up, and a shield that simply inherited that rotation would
-/// swing with every retarget. Counter-rotating rather than detaching to world space is deliberate:
-/// the shield's footprint is sized as a fraction of the caster's own scale (see
-/// <see cref="ShieldRush.TryExpandShieldFootprint"/>), and reparenting it in and out of that scale
-/// compounds the width/height every time it is raised.
-/// </summary>
+// While raised, the shield is pinned in world space where it was raised and no longer follows the caster. It stays parented so its footprint keeps the caster's scale.
 public class ShieldStance : Ability
 {
     public const float AbilityDurationSeconds = ShieldRush.AbilityDurationSeconds;
@@ -29,10 +13,10 @@ public class ShieldStance : Ability
     private Quaternion loweredLocalRotation;
     private bool capturedLoweredTransform;
 
-    // NetworkVariables (not ClientRpc) so shield state survives fog NetworkHide/NetworkShow, same
-    // reasoning as ShieldRush.shieldActive.
+    // NetworkVariables rather than ClientRpc so shield state survives fog NetworkHide/NetworkShow.
     private NetworkVariable<bool> shieldActive = new(false);
     private NetworkVariable<Vector2Int> shieldDirection = new(Vector2Int.zero);
+    private NetworkVariable<Vector3> shieldAnchor = new(Vector3.zero);
 
     public override void OnNetworkSpawn()
     {
@@ -42,6 +26,7 @@ public class ShieldStance : Ability
         EnsureExpandedShieldFootprint();
         shieldActive.OnValueChanged += OnShieldStateChanged;
         shieldDirection.OnValueChanged += OnShieldStateChanged;
+        shieldAnchor.OnValueChanged += OnShieldStateChanged;
         ApplyShieldState(shieldActive.Value);
     }
 
@@ -49,6 +34,7 @@ public class ShieldStance : Ability
     {
         shieldActive.OnValueChanged -= OnShieldStateChanged;
         shieldDirection.OnValueChanged -= OnShieldStateChanged;
+        shieldAnchor.OnValueChanged -= OnShieldStateChanged;
         base.OnNetworkDespawn();
     }
 
@@ -76,11 +62,7 @@ public class ShieldStance : Ability
             )
         )
         {
-            // Reaching here means the plan named a cell that is not adjacent, which the planner and
-            // SanitizeAbilityPlan both reject — so it indicates the caster is misconfigured rather
-            // than misaimed. Raise the shield the way the unit is already facing instead of at a
-            // fixed compass direction: a hardcoded north looks like a working shield pointing the
-            // wrong way, which is far harder to spot than one that simply faces front.
+            // Unreachable with a sanitized plan; fall back to the current facing.
             direction = NearestCardinal(transform.forward);
             Debug.LogWarning(
                 $"[ShieldStance] {name} could not resolve a shield direction from {abilitySquare} "
@@ -89,6 +71,8 @@ public class ShieldStance : Ability
             );
         }
 
+        Vector3 raisedCell = GridSystem.GetNearestGridCell(gameObject);
+        shieldAnchor.Value = new Vector3(raisedCell.x, transform.position.y, raisedCell.z);
         shieldDirection.Value = direction;
         shieldActive.Value = true;
         yield return new WaitForSeconds(AbilityDurationSeconds);
@@ -112,35 +96,53 @@ public class ShieldStance : Ability
         Unit identity = GetComponent<Unit>();
         ShieldRush.TryApplyCollisionLayer(shieldTransform, identity != null ? identity.TeamIndex : -1);
 
-        Vector2Int direction = shieldDirection.Value;
+        PoseShield(
+            shieldTransform,
+            loweredLocalPosition,
+            loweredLocalRotation,
+            shieldDirection.Value,
+            active,
+            shieldAnchor.Value
+        );
+    }
+
+    public bool IsShieldRaised => shieldActive.Value;
+    public Vector2Int ShieldDirection => shieldDirection.Value;
+    public Vector3 ShieldAnchor => shieldAnchor.Value;
+
+    // Works on the live caster or a replay copy. anchor is the caster's world position on the cell where the shield went up.
+    public static void PoseShield(
+        Transform shieldTransform,
+        Vector3 loweredLocalPosition,
+        Quaternion loweredLocalRotation,
+        Vector2Int direction,
+        bool active,
+        Vector3 anchor
+    )
+    {
+        if (shieldTransform == null)
+            return;
+
         if (active && direction != Vector2Int.zero)
         {
-            // The lock lives on the shield itself rather than here: Ability disables its own
-            // component on every non-server peer (see Ability.OnNetworkSpawn), so a LateUpdate on
-            // this class would only ever run on the host and clients would see the shield swing
-            // with the caster.
+            // The lock lives on the shield: Ability disables this component on non-server peers, so clients would never run it here.
             FixedWorldFacing facing = shieldTransform.GetComponent<FixedWorldFacing>();
             if (facing == null)
                 facing = shieldTransform.gameObject.AddComponent<FixedWorldFacing>();
 
             Vector3 worldDirection = new(direction.x, 0f, direction.y);
             facing.worldForward = worldDirection;
-            // The standoff has to be pinned in world space as well as the facing. The shield is
-            // parented to the caster, so its authored local offset (out in front, slightly to one
-            // side, at chest height) is rotated by the caster's own yaw -- and Shooting turns the
-            // caster to track targets all round. Pinning only the rotation therefore produced a
-            // shield that faced the chosen direction while orbiting bodily around the unit, ending up
-            // beside or behind it. Re-aiming the authored offset at the chosen direction keeps the
-            // slab planted on that side for as long as it is raised.
-            facing.pinsWorldOffset = true;
-            facing.worldOffset = Quaternion.LookRotation(worldDirection, Vector3.up)
-                * ScaledLoweredOffset();
+            facing.pinsWorldPosition = true;
+            facing.worldPosition = anchor
+                + Quaternion.LookRotation(worldDirection, Vector3.up)
+                    * ScaledLoweredOffset(shieldTransform, loweredLocalPosition);
+            facing.Apply();
         }
-        else if (capturedLoweredTransform)
+        else
         {
             FixedWorldFacing facing = shieldTransform.GetComponent<FixedWorldFacing>();
             if (facing != null)
-                facing.pinsWorldOffset = false;
+                facing.pinsWorldPosition = false;
             shieldTransform.localRotation = loweredLocalRotation;
             shieldTransform.localPosition = loweredLocalPosition;
         }
@@ -148,13 +150,7 @@ public class ShieldStance : Ability
         shieldTransform.gameObject.SetActive(active);
     }
 
-    /// <summary>
-    /// The mesh and world pose the slab takes when raised toward <paramref name="abilitySquare"/>,
-    /// resolved through the same offset and facing maths <see cref="ApplyShieldState"/> raises it
-    /// with, so a preview stands exactly where the shield will. Answerable on every peer: the
-    /// lowered transform and the footprint expansion are both captured at spawn, before this
-    /// component disables itself off the server.
-    /// </summary>
+    // Works on every peer: the lowered transform and footprint expansion are captured at spawn, before this component disables itself off the server.
     public bool TryGetRaisedSlab(Vector3 abilitySquare, out RaisedSlab slab)
     {
         slab = default;
@@ -189,14 +185,13 @@ public class ShieldStance : Ability
         );
         slab = new RaisedSlab(
             mesh,
-            shieldTransform.parent.position + rotation * ScaledLoweredOffset(),
+            shieldTransform.parent.position + rotation * ScaledLoweredOffset(shieldTransform, loweredLocalPosition),
             rotation,
             Vector3.Scale(shieldTransform.parent.lossyScale, shieldTransform.localScale)
         );
         return true;
     }
 
-    /// <summary>Where a raised shield stands, and the geometry that stands there.</summary>
     public readonly struct RaisedSlab
     {
         public readonly Mesh Mesh;
@@ -213,12 +208,7 @@ public class ShieldStance : Ability
         }
     }
 
-    /// <summary>
-    /// The shield's authored resting offset with the caster's scale applied but its rotation removed,
-    /// so it can be re-aimed at an arbitrary world direction. Read from the captured lowered position
-    /// rather than hardcoded, so moving the shield on the prefab moves the raised one with it.
-    /// </summary>
-    private Vector3 ScaledLoweredOffset()
+    private static Vector3 ScaledLoweredOffset(Transform shieldTransform, Vector3 loweredLocalPosition)
     {
         Vector3 parentScale = shieldTransform.parent != null
             ? shieldTransform.parent.lossyScale
@@ -230,7 +220,6 @@ public class ShieldStance : Ability
         );
     }
 
-    /// <summary>The grid direction a world-space forward vector points most nearly along.</summary>
     private static Vector2Int NearestCardinal(Vector3 worldForward)
     {
         if (Mathf.Abs(worldForward.x) > Mathf.Abs(worldForward.z))

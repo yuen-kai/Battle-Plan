@@ -1,17 +1,7 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Draws the path an ability travels — the Ramrod's rush across the board, the Soldier's
-/// grenade arc, the Pogo Rider's jump — from points the ability itself sampled. Ground runs lie
-/// flat and end in the same chevron a planned route does, so they read as movement; lobs are drawn
-/// through the air over a faint track on the board, which is what tells you where an arc that has
-/// left the ground is going to come back down.
-/// <para>
-/// The caller owns the host object and picks the colour, so one indicator serves the private
-/// planning preview and any public telegraph without knowing which ability it is drawing.
-/// </para>
-/// </summary>
 public class AbilityPathIndicator : MonoBehaviour
 {
     private const float PathWidthCells = 0.085f;
@@ -29,8 +19,7 @@ public class AbilityPathIndicator : MonoBehaviour
     {
         GameObject host = new(name);
         host.transform.SetParent(parent, false);
-        // Line positions are world space, so this rotation only orients the flat-aligned lines,
-        // laying them against the board instead of billboarding them toward the camera.
+        // Line positions are world space; this rotation only lays the flat-aligned lines against the board.
         host.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(-90f, 0f, 0f));
 
         AbilityPathIndicator indicator = host.AddComponent<AbilityPathIndicator>();
@@ -43,8 +32,7 @@ public class AbilityPathIndicator : MonoBehaviour
         material = new Material(Shader.Find("Sprites/Default"))
         {
             name = "Ability Path (Runtime)",
-            // Same reasoning as planned routes: the move-range tile is transparent at queue 3000
-            // with its depth test disabled, so anything sharing that queue gets cut into by it.
+            // The move-range tile is transparent at queue 3000 with depth test off, so routes must queue after it.
             renderQueue = PlanPathStyle.RouteRenderQueue,
         };
 
@@ -78,11 +66,7 @@ public class AbilityPathIndicator : MonoBehaviour
         return line;
     }
 
-    /// <summary>
-    /// Redraws for a path an ability sampled. A ground run is lifted onto the preview plane, so an
-    /// ability is free to report its route at board level; a lob keeps every height it was sampled
-    /// at, since that curve is the entire reason for drawing it.
-    /// </summary>
+    // Ground runs are lifted onto the preview plane; lobs keep the heights they were sampled at.
     public void Show(IReadOnlyList<Vector3> sampled, AbilityPathKind kind, Color color)
     {
         Clear();
@@ -91,8 +75,7 @@ public class AbilityPathIndicator : MonoBehaviour
             return;
 
         bool grounded = kind != AbilityPathKind.Lob;
-        // An arc leaves the board, so it has to face the camera to keep its shape from collapsing
-        // as the view turns. A run stays flat against the board like a route does.
+        // A lob must face the camera or its arc collapses as the view turns.
         path.alignment = grounded ? LineAlignment.TransformZ : LineAlignment.View;
         path.startColor = path.endColor = color;
         path.widthMultiplier = PathWidthCells * GameLoop.cellSize;
@@ -106,7 +89,40 @@ public class AbilityPathIndicator : MonoBehaviour
             ShowGroundTrack(sampled[0], sampled[count - 1], color);
     }
 
-    /// <summary>Caps a run the way a planned route is capped, pointing where the unit ends up.</summary>
+    public void Reveal(float duration)
+    {
+        if (path.positionCount >= 2)
+            StartCoroutine(TracePath(duration));
+    }
+
+    private IEnumerator TracePath(float duration)
+    {
+        Vector3[] points = new Vector3[path.positionCount];
+        path.GetPositions(points);
+        chevronLine.enabled = false;
+        groundTrack.enabled = false;
+        int completed = 0;
+        for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+        {
+            float position = (points.Length - 1) * elapsed / duration;
+            int segment = Mathf.Min(Mathf.FloorToInt(position), points.Length - 2);
+            path.positionCount = segment + 2;
+            while (completed < segment)
+            {
+                completed++;
+                path.SetPosition(completed, points[completed]);
+            }
+            Vector3 tip = Vector3.Lerp(points[segment], points[segment + 1], position - segment);
+            path.SetPosition(segment + 1, tip);
+            yield return null;
+        }
+
+        path.positionCount = points.Length;
+        path.SetPositions(points);
+        chevronLine.enabled = true;
+        groundTrack.enabled = true;
+    }
+
     private void ShowChevron(Vector3 tip, Vector3 approach, Color color)
     {
         if (!PlanPathStyle.TryBuildEndChevron(OnPreviewPlane(tip), approach, chevron))
@@ -118,10 +134,6 @@ public class AbilityPathIndicator : MonoBehaviour
         chevronLine.SetPositions(chevron);
     }
 
-    /// <summary>
-    /// The board track beneath a lob. Under this camera an arc drawn on its own gives no reliable
-    /// read on which cells it passes over, so the throw is anchored to the board as well.
-    /// </summary>
     private void ShowGroundTrack(Vector3 from, Vector3 to, Color color)
     {
         color.a *= GroundTrackAlphaScale;

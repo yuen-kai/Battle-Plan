@@ -3,33 +3,13 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore;
 
-/// <summary>
-/// The number that tells a player how much the hit was worth.
-/// <para>
-/// The reference draws a hard line between state and event. A gold-keylined plate with content
-/// inside it is state — a level, a rank, a nameplate — and a stranger reads it as a signpost
-/// because that is what it is. A hit is an event, so it is a bare numeral with a hard black
-/// stroke and an offset shadow, laid straight onto whatever it happened over, violent and gone.
-/// Everything a plate used to do for the silhouette is the stroke's job here.
-/// </para>
-/// <para>Purely local and visual. Call on every peer when damage is applied.</para>
-/// </summary>
+// Purely local and visual. Call on every peer when damage is applied.
 public static class DamagePopup
 {
-    // Callers hand over whatever position they have: Health knows only the networked root, which
-    // stands on the deck at y 0, and the film rig aims a couple of units over a head. Neither of
-    // those is the body, and a hit marker belongs on the body the hit was taken from, so both
-    // resolve to the same mass centre. Pinning it also pins how far the number sits from the
-    // camera, which is the only thing that decides how large it reads.
+    // Callers pass the networked root (y 0) or a point over the head; both resolve to this body centre.
     private const float BodyCentreHeight = 0.9f;
 
-    /// <summary>
-    /// Pops a damage number on <paramref name="worldPosition"/>'s victim.
-    /// </summary>
-    /// <param name="worldPosition">Anywhere on the victim; only its ground column is used.</param>
-    /// <param name="amount">Damage dealt; rendered rounded.</param>
-    /// <param name="tone">How loudly it should read.</param>
-    /// <param name="crit">Whether a damage multiplier earned this hit; recolours it.</param>
+    // Only worldPosition's ground column is used.
     public static void Spawn(
         Vector3 worldPosition,
         float amount,
@@ -48,46 +28,19 @@ public static class DamagePopup
     }
 }
 
-/// <summary>
-/// One damage number, from the frame it lands to the frame it clears.
-/// <para>
-/// It lives in world space rather than on a screen-space overlay: it belongs to the board, on the
-/// unit it was taken from, and an overlay would neither sit in the diorama nor reach a camera that
-/// renders into a texture. It is aligned to the camera plane every frame, because at the board's
-/// 73-degree pitch anything lying flat on the ground is unreadable — and for the same reason it
-/// climbs along the camera's own up axis, since a world-space lift of two units moves a number
-/// less than a quarter of a cell up the screen.
-/// </para>
-/// </summary>
+// World space so render-texture cameras see it; faces the camera plane and climbs along the camera's up axis.
 public sealed class DamagePopupLabel : MonoBehaviour
 {
-    // The face the digits are set in. This is the only thing that selects it: the cap height and
-    // the horizontal squeeze are both measured off whichever TMP_FontAsset loads, so nothing else
-    // moves when the face does.
-    //
-    // It is aimed at a face that does not exist yet, and deliberately. What the number wants is
-    // Oswald Bold — a condensed grotesque whose numerals already stand tall and narrow, which is
-    // the proportion the squeeze below is faking on a wide grotesque. OswaldCaps-Bold.ttf is in
-    // the tree under Assets/Fonts/OswaldCaps/, but the TMP_FontAsset the Font Asset Creator builds
-    // from it is not, and cannot be authored from code. Build it into a Resources folder at this
-    // path and the number picks it up with no code change at all; until then the load misses once
-    // and the fallback answers.
+    // Build the OswaldCaps-Bold TMP font asset into a Resources folder at this path; until then the fallback is used.
     private const string FontResourcePath = "Fonts/OswaldCaps-Bold SDF";
 
-    // Liberation Sans lives inside TextMeshPro's own resources and is the one face guaranteed to
-    // resolve in any project.
+    // Ships inside TextMeshPro's own resources, so it always resolves.
     private const string FallbackFontResourcePath = "Fonts & Materials/LiberationSans SDF";
 
-    // TMP lays out a world-space glyph at 0.1 world units per point. The cap height per em is read
-    // off the face that loaded; this is only the opening guess for a face that reports none, and
-    // the size is corrected against the glyphs TMP actually produced either way.
+    // TMP lays out world-space glyphs at 0.1 units per point. Only an opening guess; the size is corrected against the produced glyphs.
     private const float WorldUnitsPerPoint = 0.1f;
     private const float CapHeightPerEm = 0.69f;
 
-    // The reference numerals are narrow with thick stems and tight counters, and how much squeeze
-    // that needs is a property of the face rather than of this number. Liberation Sans' digits
-    // advance 48 against a 59 cap and want about a seventh taken out of them; an already-condensed
-    // face wants none and must not be squeezed into a slab.
     private const float TargetDigitAdvancePerCap = 0.7f;
     private const float MinCondense = 0.8f;
     private const float DefaultCondense = 0.86f;
@@ -96,47 +49,22 @@ public sealed class DamagePopupLabel : MonoBehaviour
     private const float TightenEm = -0.0407f;
     private const float DefaultTighten = -3.5f;
 
-    // The entire silhouette, now that there is nothing behind the digits. A distance field can only
-    // reach as far off a contour as it was cut with padding for — Liberation Sans is sampled at 86
-    // points per em with nine texels of it, so 9/59 of the cap height is the hard ceiling on any
-    // stroke — and TMP centres its outline on the contour, spending half the width inside the
-    // glyph. 0.64 lays 2.88 texels of hard black outside every contour, 0.049 of the cap, which is
-    // the proportion the reference's bare numerals carry, and leaves the stems 58 percent gold.
-    //
-    // Face dilate stays at zero. It is summed into the same divisor the outline is scaled by, so
-    // buying face weight back with it is paid for out of the stroke that has to do the reading.
+    // Face dilate stays at zero: it shares the outline's divisor, so raising it thins the stroke.
     private const float OutlineWidth = 0.64f;
 
-    // The shadow is what makes the number sit above the board rather than in it, and it is the
-    // second half of the value delta the plate used to supply. Dilated enough to clear the
-    // outline's own outer edge before it is offset, so it reads as a shadow rather than as a
-    // thicker stroke, and nearly opaque: at 0.85 the deck shows through it at luminance 87 and the
-    // keyline it is meant to extend stops being one.
     private const float ShadowOffset = 0.22f;
     private const float ShadowDilate = 0.62f;
     private const float ShadowAlpha = 0.95f;
 
-    // How far the stroke and its shadow reach past the glyph box, in cap heights. Only the frame
-    // clamp consumes this; the effect itself is sized by the distance field.
+    // How far the stroke and shadow reach past the glyph box, in cap heights. Only the frame clamp uses this.
     private const float StrokeReachPerCap = 0.08f;
 
-    // The number is spawned on the victim's centre, which is inside the victim, and it is a plane
-    // facing the camera. This lifts it along the view axis — not up the screen — until it clears a
-    // unit's own bulk: a 1.8-tall body reaches 1.01 units toward a 73-degree camera from its
-    // centre. Sliding along the ray the number is seen down leaves its screen position untouched
-    // and lands it at the same distance the last three rounds were framed and measured at.
+    // Lifts along the view axis, not up the screen, so it clears the unit's bulk without moving on screen.
     private const float CameraLead = 1.25f;
 
     // Frame kept clear outside the number's own half-extent, as a fraction of the viewport.
     private const float ViewportMargin = 0.014f;
 
-    // A hit marker, not a label. Full size before a 30 Hz capture can take a second frame, at rest
-    // by the fourth, climbing for its whole life and gone inside four hundred milliseconds.
-    //
-    // There is no brightening laid over the arrival. The tonemapper's shoulder turns a fifth more
-    // drive into four levels of output and spends bloom threshold to do it, so the overshoot is
-    // the entire event: area, colour and luminance all peak on the frame the number is largest,
-    // because that is the only frame on which any of them can.
     private const float Life = 0.4f;
     private const float GrowSeconds = 0.06f;
     private const float SettleSeconds = 0.06f;
@@ -144,8 +72,6 @@ public sealed class DamagePopupLabel : MonoBehaviour
     private const float RestScale = 0.94f;
     private const float FadeSeconds = 0.11f;
 
-    // Front-loaded, but never parked: the number is still climbing a seventh of a cell through its
-    // last three frames, which is what keeps the tail from reading as a decal on an opacity ramp.
     private const float RiseEase = 0.65f;
 
     private const float RollDegrees = 5f;
@@ -157,12 +83,9 @@ public sealed class DamagePopupLabel : MonoBehaviour
 
     private const float BoardPitchDegrees = 73f;
 
-    // Past the ability's own transparents, so smoke and dust settling over the hit never swallow
-    // the one element the player has to read exactly.
+    // Renders after the ability's transparents so settling smoke never covers it.
     private const int DigitQueue = 3404;
 
-    // Near-black rather than black: a stroke with a trace of the fill's own hue in it belongs to
-    // the number instead of to the interface. Both land under luminance 10 against the deck's 181.
     private static readonly Color StrokeInk = Rgb(7, 6, 4);
     private static readonly Color ShadowInk = Rgb(3, 2, 2);
 
@@ -177,46 +100,23 @@ public sealed class DamagePopupLabel : MonoBehaviour
     private static readonly int UnderlayDilateId = Shader.PropertyToID("_UnderlayDilate");
     private static readonly int UnderlaySoftnessId = Shader.PropertyToID("_UnderlaySoftness");
 
-    /// <summary>How one tone of hit presents itself, before any of it is animated.</summary>
     private sealed class Tone
     {
         /// <summary>Digit cap height as a fraction of a board cell.</summary>
         public float CapCells;
 
-        /// <summary>
-        /// Travel along the camera's up axis over the whole life, in world cells. On screen it
-        /// reads larger than that, because the number floats a metre and a half nearer the lens
-        /// than the deck a cell is measured across: at the framing these are shot at, 0.64 to 0.76
-        /// world cells arrive as 0.84 to 0.99 of a cell of the floor beneath, and they hold above
-        /// three quarters of one out to the widest camera any ability is filmed on.
-        /// </summary>
+        // Travel along the camera's up axis over the whole life, in world cells.
         public float RiseCells;
 
         public float ShakeDegrees;
 
-        /// <summary>
-        /// What the fill is driven to. TMP's face colour is not an HDR property, so the engine
-        /// gamma-corrects it on the way in and a drive of d arrives as d raised to 2.2. These land
-        /// the brightest channel between 2.1 and 2.7 in linear: inside the soft knee of a bloom
-        /// threshold that resolves to 3.62, where under four percent of the fill's energy reaches
-        /// the bloom pyramid and the stroke around it stays a hard edge instead of a halo.
-        /// </summary>
+        // TMP's face colour is not HDR, so it is gamma-corrected on the way in: a drive of d arrives as d^2.2.
         public float Drive;
 
         public Color FillTop;
         public Color FillBottom;
     }
 
-    // Magnitude has to be learnable from three samples, and the tonemapper decides how much of it
-    // can be carried in light: past about 1.3 in linear the shoulder crushes every drive into the
-    // same 238-245 output, so luminance alone spans barely fifteen levels above the deck's 181.
-    // The ramp is therefore carried on four quantities at once, each monotonic — cap height, hue
-    // walking gold to pure yellow, saturation, and what luminance is left — and the cap height
-    // does most of the work. Nothing leaves the one hue family: a lethal hit is the largest and
-    // the yellowest, not a different colour, because three hits in three colours teach nothing.
-    //
-    // Every fill is above the deck's own luminance by design. A number that reads darker than the
-    // board it is drawn on is a hole in the board.
     private static readonly Tone NormalLook = new()
     {
         CapCells = 0.24f,
@@ -241,35 +141,16 @@ public sealed class DamagePopupLabel : MonoBehaviour
     {
         CapCells = 0.32f,
         RiseCells = 0.76f,
-        // The loudest tone the gold ramp reaches. It is the last number a unit will ever show the
-        // player, and the shake is what separates it from a large ordinary hit without spending
-        // hue on it.
         ShakeDegrees = 5.5f,
         Drive = 1.56f,
         FillTop = Rgb(255, 255, 16),
         FillBottom = Rgb(255, 245, 0),
     };
 
-    // A crit is not a louder hit, it is a different kind of one: damage the attacker multiplied
-    // rather than damage the weapon deals. So it leaves the gold ramp entirely instead of
-    // extending it — the ramp above still reads magnitude, and red reads cause. Nothing else about
-    // the number moves, so a crit for eleven is still small and a crit for ninety is still large.
-    //
-    // Red is the one hue that cannot be as bright as the gold it replaces, and the deck's own 181
-    // is why every fill above sits over it. The drive pays most of that back: pushed past the
-    // ramp's own top, it takes the red channel well through the tonemapper's shoulder and lifts
-    // the other two with it. What is left of the gap is the stroke's to close, which is the job
-    // this file already gives it.
     private const float CritDrive = 1.9f;
 
-    // Every crit shakes. The gold ramp only shakes on the hit that kills, and a crit has to read
-    // as a crit on a graze too, so this is the one cue that does not depend on the number's size.
     private const float CritShakeDegrees = 5.5f;
 
-    // Authored well down in green, because the drive multiplies it: a lit end at 138 arrives past
-    // one after the drive and lands next to the red it is supposed to sit under, which is a yellow
-    // core in a red numeral. These leave the lit end near 0.69 and the shadowed one near 0.33, so
-    // the ramp reads as one hue lit from above rather than as red fading out of orange.
     private static readonly Color CritFillTop = Rgb(255, 92, 66);
     private static readonly Color CritFillBottom = Rgb(255, 44, 30);
 
@@ -299,8 +180,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         tone = LookFor(requested, crit);
         origin = spawnPosition;
 
-        // Axes are taken once, from the camera as it stands at the hit. Recomputing them every
-        // frame would make the number swim whenever the camera punches on impact.
+        // Axes are taken once at the hit so the number does not swim when the camera punches.
         Quaternion view = ViewRotation();
         driftUp = view * Vector3.up;
         driftRight = view * Vector3.right;
@@ -340,10 +220,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         faceMaterial = null;
     }
 
-    /// <summary>
-    /// Typesets the digits on their own child, so the horizontal squeeze that condenses the face
-    /// never reaches the transform the number is scaled and rolled on.
-    /// </summary>
+    // Digits sit on their own child so the horizontal squeeze never reaches the scaled and rolled transform.
     private void BuildDigits(float amount, float cap)
     {
         GameObject digits = new("Digits", typeof(RectTransform));
@@ -367,9 +244,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         label.rectTransform.sizeDelta = new Vector2(24f, 8f);
         label.rectTransform.localScale = new Vector3(condense, 1f, 1f);
 
-        // Vertical ramp down the fill, the way a struck numeral is lit from above. The lighter end
-        // is also the less saturated one, so the gradient reads as light rather than as two
-        // colours. TMP converts its own vertex colours out of sRGB, so these stay authored.
+        // TMP converts its own vertex colours out of sRGB, so these stay authored in sRGB.
         label.enableVertexGradient = true;
         label.colorGradient = new VertexGradient(
             tone.FillTop,
@@ -384,10 +259,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         FitCapHeight(cap);
     }
 
-    /// <summary>
-    /// Instances the font material so the stroke, shadow and fade belong to this one number and
-    /// never reach the shared TMP material every other label in the project draws with.
-    /// </summary>
+    // Instanced so the stroke, shadow and fade never reach the shared TMP material.
     private void BuildFace()
     {
         Material source = label.fontSharedMaterial;
@@ -409,8 +281,6 @@ public sealed class DamagePopupLabel : MonoBehaviour
 
         if (hasShadow)
         {
-            // Unblurred. Softness is what turns a shadow into a smudge, and a smudge under a
-            // numeral on a pale deck is worth nothing at all against the deck.
             instance.EnableKeyword("UNDERLAY_ON");
             instance.SetFloat(UnderlayOffsetXId, ShadowOffset);
             instance.SetFloat(UnderlayOffsetYId, -ShadowOffset);
@@ -420,18 +290,12 @@ public sealed class DamagePopupLabel : MonoBehaviour
 
         instance.renderQueue = DigitQueue;
 
-        // Handed over only once it is fully configured: TMP reserves room in the glyph quads for
-        // the stroke and the shadow at the moment the material arrives, and either of them widened
-        // afterwards would spread past a quad that was measured without it.
+        // Assigned only once fully configured: TMP reserves quad room for the stroke and shadow when the material arrives.
         faceMaterial = instance;
         label.fontSharedMaterial = instance;
     }
 
-    /// <summary>
-    /// Corrects the point size against the glyphs TMP produced, so the cap height is what was
-    /// asked for regardless of the face's own metrics or the padding its material reserves.
-    /// Everything downstream scales linearly with the point size, so one pass is exact.
-    /// </summary>
+    // Corrects the point size against the produced glyphs; everything scales linearly with it, so one pass is exact.
     private void FitCapHeight(float cap)
     {
         Rect ink = MeasuredInk();
@@ -448,9 +312,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         if (ink.height > 0.0001f && ink.width > 0.0001f)
             return ink;
 
-        // Nothing legible came back — a missing atlas, or a face without digits. The number still
-        // has to be a sane shape, so fall back to the proportions two digits hold before the
-        // squeeze is applied.
+        // Nothing legible came back (missing atlas or no digits), so fall back to unsqueezed two-digit proportions.
         float width = cap * 1.5f;
         return Rect.MinMaxRect(-width * 0.5f, 0f, width * 0.5f, cap);
     }
@@ -486,17 +348,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         return any ? Rect.MinMaxRect(minX, minY, maxX, maxY) : default;
     }
 
-    /// <summary>
-    /// The box one glyph actually covers.
-    /// <para>
-    /// A character's quad is not its ink: TMP inflates it on all four sides by however much
-    /// padding the material's stroke and shadow need, and that padding grows with the effects
-    /// rather than with the type. Sizing against the quad is what delivered a cap an eighth under
-    /// the one that was asked for, and this material reserves eight texels of it. The glyph's own
-    /// metrics are the ink; the width the bold style dilates it by is the difference between the
-    /// quad and those metrics, and it is the same for every character on the line.
-    /// </para>
-    /// </summary>
+    // A quad is inflated by the material's stroke and shadow padding, so ink comes from glyph metrics; the bold dilation is the quad-to-metrics difference.
     private static Rect GlyphInk(TMP_CharacterInfo character)
     {
         Rect quad = Rect.MinMaxRect(
@@ -518,9 +370,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         float padding = Mathf.Max(0f, (quad.height - metricHeight) * 0.5f);
         float weight = Mathf.Max(0f, (quad.width - metricWidth) * 0.5f - padding);
 
-        // The quad makes room for that weight across but not down, so vertically the atlas lands
-        // on a slightly shorter box than it was cut for and the whole glyph draws squeezed by the
-        // difference. Ignoring it is worth about five percent of the cap.
+        // The quad grows across but not down for that weight, so the atlas lands on a slightly shorter box; worth about five percent of the cap.
         float grown = quad.height + weight * 2f;
         float squeeze = grown > 0.0001f ? quad.height / grown : 1f;
         float inkWidth = metricWidth + weight * 2f;
@@ -535,10 +385,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         );
     }
 
-    /// <summary>
-    /// Centres the ink itself on the number's origin. TMP centres on the advance width and the
-    /// baseline, neither of which is where digits actually sit inside their own box.
-    /// </summary>
+    // TMP centres on advance width and baseline, neither of which is where digits sit, so the ink is centred instead.
     private void PlaceDigits(Rect ink)
     {
         if (label == null)
@@ -570,14 +417,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         Paint(FadeAt(time));
     }
 
-    /// <summary>
-    /// Pushes the number back inside the frame it is being watched through. It is the one element
-    /// of a hit a player has to read exactly, and a digit sliced by the frame edge is worse than
-    /// no digit at all — a unit fighting on the far side of the board would otherwise carry its
-    /// number half off the screen on the way up. Corners are projected rather than the centre, so
-    /// the roll and the overshoot are both accounted for, and it runs every frame because the
-    /// number climbs most of a cell after it is placed.
-    /// </summary>
+    // Corners are projected so roll and overshoot count; runs every frame because the number keeps climbing after placement.
     private void ClampIntoFrame(Camera view)
     {
         if (view == null || halfWidth <= 0f || halfHeight <= 0f)
@@ -604,8 +444,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         if (Mathf.Abs(insideX - middle.x) < 0.0001f && Mathf.Abs(insideY - middle.y) < 0.0001f)
             return;
 
-        // Sliding along the camera's own right and up leaves depth untouched, so one step of the
-        // perspective divide is exact rather than something to iterate on.
+        // Sliding along the camera's right and up leaves depth untouched, so one perspective divide is exact.
         Vector3 cameraRight = view.transform.right;
         Vector3 cameraUp = view.transform.up;
         float perRight = view.WorldToViewportPoint(centre + cameraRight).x - middle.x;
@@ -620,10 +459,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         transform.position = centre + shift;
     }
 
-    /// <summary>
-    /// Nearest place on one viewport axis that keeps the number's whole half-extent, plus a margin,
-    /// inside the frame. A number too large to fit at all is centred rather than jammed to an edge.
-    /// </summary>
+    // A number too large to fit is centred rather than jammed to an edge.
     private static float Inside(float viewport, float halfExtent)
     {
         float low = halfExtent + ViewportMargin;
@@ -666,9 +502,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
             return;
         }
 
-        // The drive rides on the face rather than on the vertex gradient because vertex colours
-        // are bytes and cannot exceed one, and one is not enough: a fill authored at pure white
-        // tonemaps to 208 and this deck already sits at 181.
+        // The drive rides on the face colour because vertex colours are bytes and cannot exceed one.
         faceMaterial.SetColor(FaceColorId, new Color(tone.Drive, tone.Drive, tone.Drive, fade));
 
         if (hasOutline)
@@ -689,10 +523,6 @@ public sealed class DamagePopupLabel : MonoBehaviour
         return crit ? CritOf(look) : look;
     }
 
-    /// <summary>
-    /// The same hit at the same loudness, in the crit's own hue. Built per call rather than cached
-    /// per tone so the crit look stays one set of constants instead of three hand-paired triples.
-    /// </summary>
     private static Tone CritOf(Tone look)
     {
         return new Tone
@@ -706,10 +536,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         };
     }
 
-    /// <summary>
-    /// Which way the number tips as it settles. Hashed off the hit rather than drawn from the
-    /// session's random stream, so a re-shot capture lands on the frames the last one did.
-    /// </summary>
+    // Hashed off the hit rather than the session random stream so a re-shot capture reproduces it.
     private static float RollSign(Vector3 position)
     {
         int hash =
@@ -727,8 +554,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
                 resolvedFont = Resources.Load<TMP_FontAsset>(FallbackFontResourcePath);
         }
 
-        // A null here is survivable: TextMeshPro keeps whatever default it loaded for itself, and
-        // the number is merely typeset in the wrong face rather than missing.
+        // A null is survivable: TextMeshPro keeps its own default face.
         return resolvedFont;
     }
 
@@ -749,11 +575,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         return pointSize > 0f ? TightenEm * pointSize : DefaultTighten;
     }
 
-    /// <summary>
-    /// How far the digits have to be squeezed to reach the reference proportion, measured off the
-    /// face rather than assumed. Digits are tabular in any face worth setting a number in, so one
-    /// advance against the cap line describes the whole set.
-    /// </summary>
+    // Measured off the face; digits are tabular, so one advance against the cap describes the set.
     private static float CondenseFor(TMP_FontAsset font)
     {
         if (font == null || font.characterLookupTable == null)
@@ -788,11 +610,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         return viewCamera;
     }
 
-    /// <summary>
-    /// The camera the number is actually watched through: the board's own, unless something enabled
-    /// draws over the top of it. The capture rig films the board through a second camera parked
-    /// closer in, and a number fitted to a frame nobody is looking through is not fitted at all.
-    /// </summary>
+    // The capture rig films through a second, closer camera that draws over the board's own.
     private static Camera PresentingCamera(int layer)
     {
         Camera best = GameLoop.Instance != null ? GameLoop.Instance.TeamCamera : null;

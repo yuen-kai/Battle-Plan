@@ -1,54 +1,30 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Lifetime and board setup for the sandboxed tutorial: a one-unit-per-side Elimination match
-/// against a scripted opponent, launched straight from the title screen. The tutorial player is
-/// always the loopback host, so the match reads this state statically rather than replicating it.
-/// </summary>
+// The tutorial player is always the loopback host, so this state is read statically rather than replicated.
 public static class TutorialSession
 {
     public const string CompletedPreferenceKey = "BattlePlan.Tutorial.Completed";
 
-    /// <summary>
-    /// One unit a side. Rosters stay the configured crew length so roster validation and
-    /// <c>GameLoop.ConfigureTeam</c> are untouched; only the number of units spawned changes.
-    /// </summary>
-    public const int UnitsPerTeam = 1;
+    public enum Lesson { Battling, UsingAbilities, DodgingAbilities }
 
-    /// <summary>
-    /// Both crews field a Soldier (catalog index 4). Its Grenade is the only ability that both
-    /// reaches across the teaching distance and opens a dodge window on whoever it lands near, so
-    /// a single unit type covers the ability lesson and the dodge lesson from both sides.
-    /// </summary>
+    public static Lesson Current { get; private set; }
+    public static int SoldierSlot => Current == Lesson.Battling ? 1 : 0;
+    public static int UnitsPerTeam => Current == Lesson.DodgingAbilities ? 1 : 2;
     public const int TutorialUnitIndex = 4;
-
-    /// <summary>
-    /// Long enough that planning never expires under someone reading a prompt. The tutorial hides
-    /// the timer and ends each round on the student's lock-in instead.
-    /// </summary>
     public const float PlanningSeconds = 600f;
-
-    /// <summary>
-    /// Column 6 carries no wall at any row, so neither crew can break the script by pathing around
-    /// cover. Five cells apart starts them outside rifle reach (Soldier <c>targetRange</c> 4) and
-    /// inside Grenade reach (<c>abilitySquareRange</c> 5).
-    /// </summary>
-    public static readonly Vector2Int PlayerSpawn = new(6, 2);
-    public static readonly Vector2Int EnemySpawn = new(6, 7);
+    public static readonly Vector2Int GrenadeTarget = new(8, 6);
 
     public static bool IsActive { get; private set; }
 
-    /// <summary>
-    /// Set once the join screen has kicked off this session's loopback host, so a scene re-enable
-    /// cannot start a second one.
-    /// </summary>
+    // Set once the join screen starts this session's loopback host, so a scene re-enable cannot start a second.
     public static bool HostStartRequested { get; set; }
 
     public static bool HasCompleted => PlayerPrefs.GetInt(CompletedPreferenceKey, 0) != 0;
 
     public static void Begin()
     {
+        Current = Lesson.Battling;
         IsActive = true;
         HostStartRequested = false;
     }
@@ -75,20 +51,41 @@ public static class TutorialSession
         }.Sanitized();
     }
 
+    public static void Advance()
+    {
+        if (Current != Lesson.DodgingAbilities)
+            Current++;
+    }
+
     public static int[] BuildRoster()
     {
-        return RosterRules.BuildPreferredRoster(TutorialUnitIndex);
+        return Current switch
+        {
+            Lesson.Battling => RosterRules.BuildPreferredRoster(0, TutorialUnitIndex),
+            Lesson.UsingAbilities => RosterRules.BuildPreferredRoster(TutorialUnitIndex, 3),
+            _ => RosterRules.BuildPreferredRoster(TutorialUnitIndex),
+        };
     }
 
     public static List<Vector2Int[]> CreateSpawnLayout()
     {
-        List<Vector2Int[]> layout = new(GameLoop.TeamCount);
-        for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
+        return Current switch
         {
-            layout.Add(
-                new[] { teamIndex == GameLoop.HostTeamIndex ? PlayerSpawn : EnemySpawn }
-            );
-        }
-        return layout;
+            Lesson.Battling => new()
+            {
+                new Vector2Int[] { new(8, 1), new(7, 1) },
+                new Vector2Int[] { new(8, 4) },
+            },
+            Lesson.UsingAbilities => new()
+            {
+                new Vector2Int[] { new(8, 3), new(6, 2) },
+                new Vector2Int[] { new(7, 6) },
+            },
+            _ => new()
+            {
+                new Vector2Int[] { new(9, 1) },
+                new Vector2Int[] { new(9, 5) },
+            },
+        };
     }
 }

@@ -2,43 +2,64 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Screen = UnityEngine.Device.Screen;
+using SystemInfo = UnityEngine.Device.SystemInfo;
 
-/// <summary>
-/// Fits the shared UI panel to the device it is running on.
-/// <para>
-/// A desktop panel is measured against its authored 1920x1080 reference, which on a phone leaves
-/// the panel wider than a monitor's and shrinks every control to a fraction of a millimetre. A
-/// handheld is therefore measured in density-independent units instead, so the phone and short
-/// breakpoints engage and the 44px touch targets they author come out the physical size they were
-/// drawn as. Registered screens are also told how much of each edge a display cutout or a home
-/// indicator covers, in panel units, so their content can stay clear of it.
-/// </para>
-/// </summary>
+// Desktop panels use the 1920x1080 reference; phones fix the short side and tablets scale by density.
+// Handheld panels get the `handheld` USS class, and registered screens receive cutout insets in panel units.
 public static class MobileDisplay
 {
+    public const string HandheldClass = "handheld";
+
+    public const float PhonePanelShortSide = 600f;
+
+    public const float TabletShortSideInches = 3.6f;
+
     public const float DensityIndependentDpi = 160f;
 
-    /// <summary>Used when a handheld does not report its density, near a mid-range phone's.</summary>
+    /// <summary>Used when a tablet does not report its density.</summary>
     public const float FallbackHandheldScale = 2.5f;
 
     public const float MinHandheldScale = 1f;
     public const float MaxHandheldScale = 4f;
-
-    /// <summary>
-    /// The narrowest panel the phone breakpoint is drawn for, and the reason density is only ever
-    /// an opening guess. A web build reports no density at all, so a mobile browser falls back on
-    /// an assumed one; clamping the panel itself is what keeps that guess, and any device whose
-    /// reported density is wrong, inside a layout that was actually authored.
-    /// </summary>
-    public const float MinHandheldPanelWidth = 900f;
 
     private static readonly List<Registration> registrations = new();
     private static readonly Dictionary<PanelSettings, Vector2Int> authoredReferences = new();
     private static Driver driver;
     private static bool restoreHooked;
 
+#if UNITY_EDITOR
+    private const string PhonePreviewMenu = "Battle Plan/Phone Preview";
+
+    /// <summary>Lays the Editor out as a phone without Unity Remote, so a sized Game view can stand in for one.</summary>
+    public static bool EditorSimulateHandheld;
+
+    [UnityEditor.InitializeOnLoadMethod]
+    private static void RestorePhonePreview()
+    {
+        EditorSimulateHandheld = UnityEditor.SessionState.GetBool(PhonePreviewMenu, false);
+    }
+
+    [UnityEditor.MenuItem(PhonePreviewMenu)]
+    private static void TogglePhonePreview()
+    {
+        EditorSimulateHandheld = !EditorSimulateHandheld;
+        UnityEditor.SessionState.SetBool(PhonePreviewMenu, EditorSimulateHandheld);
+        UnityEditor.Menu.SetChecked(PhonePreviewMenu, EditorSimulateHandheld);
+    }
+
+    [UnityEditor.MenuItem(PhonePreviewMenu, true)]
+    private static bool ValidatePhonePreview()
+    {
+        UnityEditor.Menu.SetChecked(PhonePreviewMenu, EditorSimulateHandheld);
+        return true;
+    }
+#endif
+
     public static bool IsHandheldDevice(DeviceType deviceType) =>
         deviceType == DeviceType.Handheld;
+
+    public static bool IsHandheld => IsHandheldDevice(CurrentDeviceType(out _));
 
     public static float HandheldPanelScale(float screenDpi)
     {
@@ -51,6 +72,11 @@ public static class MobileDisplay
             MaxHandheldScale
         );
     }
+
+    public static bool IsTablet(Vector2Int screenPixels, float screenDpi) =>
+        screenDpi > 1f
+        && !float.IsNaN(screenDpi)
+        && Mathf.Min(screenPixels.x, screenPixels.y) / screenDpi >= TabletShortSideInches;
 
     public static Vector2Int PanelReferenceResolution(
         DeviceType deviceType,
@@ -67,22 +93,51 @@ public static class MobileDisplay
         )
             return authoredReference;
 
-        float width = Mathf.Clamp(
-            screenPixels.x / HandheldPanelScale(screenDpi),
-            Mathf.Min(MinHandheldPanelWidth, authoredReference.x),
-            authoredReference.x
-        );
-        return new Vector2Int(
-            Mathf.Max(1, Mathf.RoundToInt(width)),
-            Mathf.Max(1, Mathf.RoundToInt(width * screenPixels.y / screenPixels.x))
-        );
+        float shortPixels = Mathf.Min(screenPixels.x, screenPixels.y);
+        float longPixels = Mathf.Max(screenPixels.x, screenPixels.y);
+        float shortSide = IsTablet(screenPixels, screenDpi)
+            ? shortPixels / HandheldPanelScale(screenDpi)
+            : PhonePanelShortSide;
+        float longLimit = Mathf.Max(authoredReference.x, authoredReference.y);
+        shortSide = Mathf.Min(shortSide, longLimit * shortPixels / longPixels);
+        int shortUnits = Mathf.Max(1, Mathf.RoundToInt(shortSide));
+        int longUnits = Mathf.Max(1, Mathf.RoundToInt(shortSide * longPixels / shortPixels));
+        return screenPixels.x >= screenPixels.y
+            ? new Vector2Int(longUnits, shortUnits)
+            : new Vector2Int(shortUnits, longUnits);
     }
 
-    /// <summary>
-    /// Left, top, right and bottom screen pixels that lie outside the safe area. Unity reports the
-    /// safe area from the bottom left, while UI insets are read from the top, so the vertical pair
-    /// is flipped here rather than at each call site.
-    /// </summary>
+    public static void ApplyMenuBreakpoints(VisualElement root, float width, float height) =>
+        ApplyBreakpoints(root, width, height, 1500f, 1000f, 680f, 800f);
+
+    public static void ApplyHudBreakpoints(VisualElement root, float width, float height) =>
+        ApplyBreakpoints(root, width, height, 1700f, 1280f, 1120f, 960f);
+
+    public static void ApplyBreakpoints(VisualElement root, float width, float height, bool hud)
+    {
+        if (hud)
+            ApplyHudBreakpoints(root, width, height);
+        else
+            ApplyMenuBreakpoints(root, width, height);
+    }
+
+    private static void ApplyBreakpoints(
+        VisualElement root,
+        float width,
+        float height,
+        float compact,
+        float narrow,
+        float phone,
+        float shortHeight
+    )
+    {
+        root.EnableInClassList("compact", width < compact);
+        root.EnableInClassList("narrow", width < narrow);
+        root.EnableInClassList("phone", width < phone);
+        root.EnableInClassList("short", height < shortHeight);
+    }
+
+    // Left, top, right, bottom pixels outside the safe area. Unity reports it from the bottom left, so the vertical pair is flipped here.
     public static Vector4 SafeAreaInsetPixels(Rect safeArea, Vector2 screenPixels)
     {
         if (
@@ -101,10 +156,7 @@ public static class MobileDisplay
         );
     }
 
-    /// <summary>
-    /// Scales the panel for this device and pads its screen element clear of any cutout. Screens
-    /// whose chrome must keep bleeding to the display edge pass their own inset handler instead.
-    /// </summary>
+    // Screens whose chrome must bleed to the display edge pass their own inset handler instead.
     public static void ConfigureScreen(UIDocument document) => ConfigureScreen(document, null);
 
     public static void ConfigureScreen(UIDocument document, Action<Vector4> applyPanelInsets)
@@ -117,22 +169,32 @@ public static class MobileDisplay
         {
             registration = new Registration { Document = document };
             registrations.Add(registration);
+            document.rootVisualElement?.RegisterCallback<GeometryChangedEvent, Registration>(
+                OnScreenLayout, registration
+            );
         }
         registration.ApplyPanelInsets = applyPanelInsets;
 
         EnsureDriver();
         Apply(registration);
+    }
 
-        // The panel's scale is not known until it has laid out once, so the insets are measured
-        // again on the first geometry pass rather than against an unresolved layout.
-        document.rootVisualElement?.schedule.Execute(() => Apply(registration));
+    private static void OnScreenLayout(GeometryChangedEvent evt, Registration registration)
+    {
+        if (evt.oldRect.size != evt.newRect.size)
+            Apply(registration);
     }
 
     public static void ForgetScreen(UIDocument document)
     {
         Registration registration = Find(document);
         if (registration != null)
+        {
+            document.rootVisualElement?.UnregisterCallback<GeometryChangedEvent, Registration>(
+                OnScreenLayout
+            );
             registrations.Remove(registration);
+        }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -172,16 +234,52 @@ public static class MobileDisplay
         if (root == null)
             return;
 
-        ApplyPanelScale(document.panelSettings);
+        DeviceType deviceType = CurrentDeviceType(out float screenDpi);
+        root.EnableInClassList(HandheldClass, IsHandheldDevice(deviceType));
+        ApplyPanelScale(document.panelSettings, deviceType, screenDpi);
 
         Vector4 insets = PanelInsets(root.panel);
         if (registration.ApplyPanelInsets != null)
             registration.ApplyPanelInsets(insets);
         else
             ApplyScreenPadding(root, insets);
+
+        VisualElement screen = root.Q("screen") ?? root;
+        foreach (VisualElement child in screen.Children())
+        {
+            if (!child.ClassListContains("modal-shade"))
+                continue;
+
+            float side = child.ClassListContains("results-overlay") ? 96f : 0f;
+            child.style.paddingLeft = ModalPadding(insets.x, side);
+            child.style.paddingRight = ModalPadding(insets.z, side);
+            child.style.paddingTop = ModalPadding(insets.y);
+            child.style.paddingBottom = ModalPadding(insets.w);
+        }
     }
 
-    private static void ApplyPanelScale(PanelSettings panelSettings)
+    private static StyleLength ModalPadding(float inset, float minimum = 0f) =>
+        inset > 0f ? new StyleLength(Mathf.Max(inset + 12f, minimum)) : StyleKeyword.Null;
+
+    // Unity Remote reports the Editor's own device and monitor density, so while connected the Editor lays out as the phone.
+    private static DeviceType CurrentDeviceType(out float screenDpi)
+    {
+#if UNITY_EDITOR
+        if (EditorSimulateHandheld || UnityEditor.EditorApplication.isRemoteConnected)
+        {
+            screenDpi = 0f;
+            return DeviceType.Handheld;
+        }
+#endif
+        screenDpi = Screen.dpi;
+        return SystemInfo.deviceType;
+    }
+
+    private static void ApplyPanelScale(
+        PanelSettings panelSettings,
+        DeviceType deviceType,
+        float screenDpi
+    )
     {
         if (panelSettings == null)
             return;
@@ -194,9 +292,9 @@ public static class MobileDisplay
         }
 
         Vector2Int wanted = PanelReferenceResolution(
-            SystemInfo.deviceType,
+            deviceType,
             new Vector2Int(Screen.width, Screen.height),
-            Screen.dpi,
+            screenDpi,
             authored
         );
         if (panelSettings.referenceResolution != wanted)
@@ -207,6 +305,17 @@ public static class MobileDisplay
     {
         Vector2 screenPixels = new(Screen.width, Screen.height);
         Vector4 pixels = SafeAreaInsetPixels(Screen.safeArea, screenPixels);
+#if UNITY_EDITOR
+        // A plain landscape Game view has neither a notch nor a home indicator.
+        if (
+            EditorSimulateHandheld
+            && pixels == Vector4.zero
+            && screenPixels.x > screenPixels.y
+            && !UnityEditor.EditorApplication.isRemoteConnected
+            && !IsHandheldDevice(SystemInfo.deviceType)
+        )
+            pixels = new Vector4(0.12f, 0f, 0.12f, 0.05f) * screenPixels.y;
+#endif
         if (panel == null || pixels == Vector4.zero)
             return Vector4.zero;
 
@@ -217,25 +326,33 @@ public static class MobileDisplay
         return pixels / (screenPixels.x / panelWidth);
     }
 
-    /// <summary>
-    /// Pads the screen element rather than the document root. A background paints a padding box, so
-    /// the screen's opaque ground still reaches the display edge while its content moves inside the
-    /// cutout; padding the root would pull that ground inwards and leave a band the camera behind
-    /// it does not necessarily clear.
-    /// </summary>
-    private static void ApplyScreenPadding(VisualElement root, Vector4 insets)
+    // Pads the screen element, not the root, so its background still reaches the display edge.
+    // Absolutely positioned chrome ignores padding and takes the inset as margins; full-display shades are left alone.
+    public static void ApplyScreenPadding(VisualElement root, Vector4 insets)
     {
         VisualElement screen = root.Q("screen") ?? root;
         screen.style.paddingLeft = insets.x;
         screen.style.paddingTop = insets.y;
         screen.style.paddingRight = insets.z;
         screen.style.paddingBottom = insets.w;
+
+        foreach (VisualElement child in screen.Children())
+        {
+            if (!IsAbsoluteChrome(child))
+                continue;
+            child.style.marginLeft = insets.x;
+            child.style.marginTop = insets.y;
+            child.style.marginRight = insets.z;
+            child.style.marginBottom = insets.w;
+        }
     }
 
-    /// <summary>
-    /// The reference resolution lives on a shared asset, so a handheld run inside the Editor's
-    /// device simulator would otherwise leave its phone-sized value written into the project.
-    /// </summary>
+    private static bool IsAbsoluteChrome(VisualElement element) =>
+        element.resolvedStyle.position == Position.Absolute
+        && element.pickingMode == PickingMode.Position
+        && !element.ClassListContains("modal-shade");
+
+    // The reference resolution lives on a shared asset, so the device simulator would otherwise write its phone value into the project.
     private static void HookAuthoredReferenceRestore()
     {
         if (restoreHooked)
@@ -272,26 +389,29 @@ public static class MobileDisplay
         public Action<Vector4> ApplyPanelInsets;
     }
 
-    /// <summary>Re-fits every registered screen when the display resizes or rotates.</summary>
     private sealed class Driver : MonoBehaviour
     {
         private Vector2Int screenPixels;
         private Rect safeArea;
         private ScreenOrientation orientation;
+        private DeviceType deviceType;
 
         private void Update()
         {
             Vector2Int pixels = new(Screen.width, Screen.height);
+            DeviceType currentType = CurrentDeviceType(out _);
             if (
                 pixels == screenPixels
                 && Screen.safeArea == safeArea
                 && Screen.orientation == orientation
+                && currentType == deviceType
             )
                 return;
 
             screenPixels = pixels;
             safeArea = Screen.safeArea;
             orientation = Screen.orientation;
+            deviceType = currentType;
             ApplyAll();
         }
     }

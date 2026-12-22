@@ -1,8 +1,5 @@
 // Battle Plan — thrown chunks of torn-up ground.
-// The board floor renders at luminance 181-184, so a chunk only has a silhouette if it is darker
-// than the floor. Shading is therefore driven from explicit linear tones rather than from scene
-// lighting, which keeps the rendered pixels inside the 40-70 band whatever the stage light is
-// doing, and the terminator is a three-value step so the edge between values stays hard.
+// Shaded from explicit linear tones rather than scene lighting, so chunks stay darker than the floor.
 // Tones arrive as Vector properties, not Colors, so no gamma conversion sits between the value
 // authored in DebrisBurst.cs and the value that reaches the frame.
 Shader "BattlePlan/DebrisChunk"
@@ -91,9 +88,7 @@ Shader "BattlePlan/DebrisChunk"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // Solid matter with no alpha field to erode, so the slab cuts it on a hard
-                // silhouette instead of thinning it. The shield's own material is a third opaque,
-                // which left a chunk parked behind it two thirds visible through the glass.
+                // Opaque, so the blast shadow clips it on a hard silhouette rather than thinning it.
                 clip(BlastShadow(IN.positionWS) - 0.5);
 
                 float3 normalWS = normalize(IN.normalWS);
@@ -102,9 +97,7 @@ Shader "BattlePlan/DebrisChunk"
                 float tier = floor(key * 2.999) * 0.5;
                 float3 facet = lerp(_ShadowTone.xyz, _LitTone.xyz, tier);
 
-                // Vertex colour carries a per-facet tone in .r and an ember licence in .g, baked
-                // when the chunk mesh is jittered, so one shared material still gives every piece
-                // its own internal value spread.
+                // Vertex colour: per-facet tone in .r, ember licence in .g, baked when the chunk mesh is jittered.
                 float3 body = facet * (0.62 + IN.color.r * 0.78);
                 float ember =
                     pow(saturate(dot(normalWS, normalize(_EmberDirection.xyz))), _EmberSharpness)

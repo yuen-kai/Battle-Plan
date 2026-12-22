@@ -2,38 +2,17 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// A rush to a cell, same feel as ShieldRush's old rush, but the destructive half of the kit instead
-/// of the defensive one: every enemy standing anywhere on the line it sweeps gets shoved off to the
-/// side and stunned, rather than the caster raising a bullet-blocking shield when it lands. The
-/// crew it launches from is carried along with it -- allies in the 3x3 around the starting cell
-/// keep a move speed boost for the rest of the round, so the charge opens a push rather than
-/// leaving Ramrod out in front on its own.
-/// </summary>
 public class DashRush : Ability
 {
     private const float RushSpeedCellsPerSecond = 4.5f;
 
-    /// <summary>
-    /// The 3x3 around the cell the charge leaves from: the crew close enough to be swept along with
-    /// the push, expressed as a footprint radius rather than a distance so it is the square players
-    /// read off the board and not a circle that clips its corners.
-    /// </summary>
     public const int AllySpeedBoostRadiusCells = 1;
 
     public const float AllySpeedBoostMultiplier = 1.5f;
 
-    // Short enough to read as a hard, telegraphed interrupt rather than a long lockout -- the
-    // designer's explicit correction for how a knockback stun should feel.
     public const float KnockbackStunSeconds = 0.6f;
 
-    /// <summary>
-    /// How close Ramrod has to get before an enemy is counted as hit, as a fraction of a cell.
-    /// Enemies are shoved when the charge actually reaches them rather than all at once when it
-    /// launches, so the ones further down the line are still standing while the near ones fly.
-    /// Below a full cell so contact registers as the cells overlap rather than only once Ramrod is
-    /// dead centre on top of them, which at this speed can be skipped over between frames.
-    /// </summary>
+    // Fraction of a cell; below one so a fast charge cannot skip past contact between frames.
     private const float CollisionRadiusCells = 0.75f;
 
     public override AbilityPathKind BuildPlannedPath(
@@ -74,11 +53,7 @@ public class DashRush : Ability
         return TryResolveRush(targetSquare, data, out _, out destinationCell, out _);
     }
 
-    /// <summary>
-    /// The cells this rush leaves from and stops on, for a direction read off
-    /// <paramref name="targetSquare"/>. Shared with the path drawn while planning so the preview
-    /// is cut short by exactly the wall that will cut the rush short.
-    /// </summary>
+    // Shared with the planning preview so it is cut short by the same wall as the rush.
     private bool TryResolveRush(
         Vector3 targetSquare,
         UnitData data,
@@ -177,13 +152,7 @@ public class DashRush : Ability
         movement.transitionToShooting(onlyIfWeaponsStillFree: true);
     }
 
-    /// <summary>
-    /// Every living enemy standing anywhere on the line this rush is about to sweep -- not just the
-    /// cell it stops on. Resolved once, before the charge starts moving, because it reads occupancy
-    /// off live transforms and a unit already being shoved has left its cell; who is standing in the
-    /// way is a question about the board as the charge is declared, not about where everyone has been
-    /// pushed to halfway through it.
-    /// </summary>
+    // Resolved once before the charge moves: occupancy is read off live transforms, and shoved units leave their cells.
     private List<GameObject> FindEnemiesOnLine(
         Vector2Int startCell,
         Vector2Int destinationCell,
@@ -202,14 +171,6 @@ public class DashRush : Ability
         return FindUnitsOnCells(sweptCells, GameLoop.GetTeamUnits(enemyTeamIndex));
     }
 
-    /// <summary>
-    /// Hurries along every ally standing in the 3x3 around the cell the charge leaves from, for the
-    /// rest of the round rather than for a set number of seconds: the point of the buff is that the
-    /// crew arrives with the push, and how long their own orders take to walk out is not something
-    /// a stopwatch here can know. Read off the board as the charge launches, for the same reason the
-    /// enemies on the line are -- who is standing next to Ramrod is a question about the moment it
-    /// sets off, not about where everyone has walked to by the time it lands.
-    /// </summary>
     private void ApplyAllySpeedBoost(Vector2Int startCell)
     {
         Unit casterIdentity = GetComponent<Unit>();
@@ -232,14 +193,7 @@ public class DashRush : Ability
         }
     }
 
-    /// <summary>
-    /// Shoves and stuns whichever of <paramref name="enemiesOnTheLine"/> the charge has actually
-    /// reached this frame, then drops them from the list so nobody is hit twice. Called every frame
-    /// of the travel rather than once at launch: the hit lands when Ramrod arrives, so an enemy three
-    /// cells down the line stays put until the charge gets there instead of flying off the instant
-    /// the ability is declared. Each shove is fired without a yield so its own slide-and-stun
-    /// coroutine (see AbilityKnockback) runs alongside the rest of the charge instead of halting it.
-    /// </summary>
+    // Shoves run on GameLoop, not Ramrod: the round waits on each shove's booking, and Ramrod dying mid-charge would otherwise strand it.
     private void ShoveEnemiesOnContact(List<GameObject> enemiesOnTheLine, Vector2Int direction)
     {
         float contactRange = CollisionRadiusCells * GameLoop.cellSize;
@@ -252,25 +206,19 @@ public class DashRush : Ability
                 continue;
             }
 
-            // Flat distance: the charge and its target are both on the floor, and a unit's height
-            // offset varies by model, so comparing full 3D distance would make taller units harder
-            // to run into.
+            // Flat distance: height offset varies by model.
             Vector3 separation = enemy.transform.position - transform.position;
             separation.y = 0f;
             if (separation.magnitude > contactRange)
                 continue;
 
             enemiesOnTheLine.RemoveAt(index);
-            StartCoroutine(AbilityKnockback.ShoveOffPath(enemy, direction, KnockbackStunSeconds));
+            MonoBehaviour host = GameLoop.Instance != null ? GameLoop.Instance : this;
+            host.StartCoroutine(AbilityKnockback.ShoveOffPath(enemy, direction, KnockbackStunSeconds));
         }
     }
 
-    /// <summary>
-    /// Every cell the rush crosses from <paramref name="startCell"/> to
-    /// <paramref name="destinationCell"/> along <paramref name="direction"/>, in order, excluding
-    /// the start cell itself and including the destination. Pure grid math, kept static so it can
-    /// be exercised without a scene.
-    /// </summary>
+    // In order, excluding the start cell and including the destination.
     public static List<Vector2Int> GetSweptCells(
         Vector2Int startCell,
         Vector2Int destinationCell,
@@ -292,13 +240,7 @@ public class DashRush : Ability
         return cells;
     }
 
-    /// <summary>
-    /// The living, active units among <paramref name="candidateUnits"/> standing on any of
-    /// <paramref name="cells"/> right now. Matches AbilityKnockback's own occupancy check
-    /// (activeInHierarchy plus Health.IsAlive, cells read off live transforms) read the other way
-    /// around: who is here, not just whether someone is. Team-blind -- the caller decides whether
-    /// it is asking about the enemies on the line or the crew standing beside the launch.
-    /// </summary>
+    // Team-blind; matches AbilityKnockback's occupancy check (activeInHierarchy plus Health.IsAlive, cells read off live transforms).
     public static List<GameObject> FindUnitsOnCells(
         IReadOnlyCollection<Vector2Int> cells,
         IEnumerable<GameObject> candidateUnits

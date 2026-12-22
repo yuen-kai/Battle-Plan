@@ -6,11 +6,7 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-/// <summary>
-/// Batch-mode entry points for Tools/build-release.sh. Each method builds one platform to
-/// Builds/Version&lt;version&gt;/, using the scenes already configured in Build Settings.
-/// The version comes from the -buildVersion command line argument and defaults to 1.
-/// </summary>
+// Batch-mode entry points for Tools/build-release.sh.
 public static class BuildScript
 {
     const string ProductPrefix = "BattlePlan";

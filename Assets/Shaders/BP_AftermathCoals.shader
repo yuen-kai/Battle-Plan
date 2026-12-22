@@ -1,21 +1,6 @@
 // Battle Plan — bed of burning material left inside a scorch mark.
-//
-// Blending is premultiplied, and that is the whole point. The board floor sits at scene-linear
-// (0.46, 0.58, 0.62); anything added on top of it inherits that green and blue, so an additive
-// fire bright enough to clear the floor's luminance 182 cannot hold saturation — pushing red until
-// it clips only drags green up with it and the result tonemaps to cream. Fire is burning matter:
-// covering the floor first frees the hue entirely.
-//
-// Coverage and colour run on separate ramps, and that separation is the second half of the fix. A
-// blotch's outline is cut with a near-step two pixels wide, but its heat is graded over a span an
-// order of magnitude wider, so the ramp from a dark red rim through the ember body to the hot core
-// is spread across the blotch instead of collapsing onto its outline. The white-hot glint rides an
-// independent high-frequency field gated on the top of the heat ramp, so it stays a speck inside
-// the orange rather than replacing it.
-//
-// Blotches thin out with radius rather than stopping at a circle, so the bed has no silhouette of
-// its own. Driven from Aftermath.cs; _Intensity carries the take-hold-cool envelope and pulls the
-// heat ramp and the coverage threshold down with it, so the fire cools to red before it goes out.
+// Premultiplied rather than additive: additive output inherits the floor's green and blue and cannot hold saturation.
+// Driven from Aftermath.cs; _Intensity carries the take-hold-cool envelope.
 Shader "BattlePlan/AftermathCoals"
 {
     Properties
@@ -160,8 +145,6 @@ Shader "BattlePlan/AftermathCoals"
                 ) - 0.5;
                 float heat = CoalFbm((p + warp * _Warp) * _CrackScale + _Seed * 2.9);
 
-                // Burning out raises the bar the noise has to clear, so the bed breaks into fewer,
-                // smaller coals rather than dimming as one piece.
                 float threshold =
                     _Threshold + radial * radial * _ThresholdSlope + (1.0 - burn) * _Cooling;
                 float excess = heat - threshold;

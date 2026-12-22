@@ -9,19 +9,7 @@ public enum MatchVerdictTone : byte
     Defeat,
 }
 
-/// <summary>
-/// Plays the screen that ends a match: the rail is struck, the verdict lands on it, and the reason
-/// and the two buttons arrive behind it.
-///
-/// The strike itself is drawn with <see cref="Painter2D"/> rather than assembled from elements, for
-/// the same reason <see cref="EscortRoleBriefing"/>'s coin is: rings, radiating spokes, a band of
-/// light and a drift of motes are a hundred shapes whose geometry all derives from one strike point
-/// and one clock, and rebuilding that as an element tree every frame churns layout for a picture
-/// that never accepts input.
-///
-/// The tone is the whole difference between the two endings. A win expands, overshoots and rises; a
-/// loss contracts, settles and falls. Neither is a hue — see --toy-defeat.
-/// </summary>
+// Painted with Painter2D rather than an element tree: rebuilding elements every frame churns layout for a picture that never takes input.
 public sealed class MatchVerdictScreen
 {
     // Timeline, in real seconds from the first frame, before the tone's pace is applied.
@@ -34,10 +22,6 @@ public sealed class MatchVerdictScreen
     private const float HeadlineAt = 0.38f;
     private const float HeadlineSeconds = 0.34f;
 
-    /// <summary>
-    /// The tracking runs long past the word being readable, which is the whole point of it: a
-    /// settle the eye can follow is what makes the word feel thrown rather than switched on.
-    /// </summary>
     private const float HeadlineTrackSeconds = 0.62f;
     private const float StatusAt = 0.62f;
     private const float StatusSeconds = 0.28f;
@@ -55,25 +39,14 @@ public sealed class MatchVerdictScreen
     private const int SpokeCount = 22;
     private const int MoteCount = 30;
 
-    /// <summary>
-    /// How far the burst reaches, in multiples of the word's own height. Measured against the word
-    /// rather than the screen: a ring scaled to the frame is an arc sweeping across the board, and
-    /// at that size it reads as something gone wrong rather than as something landing.
-    /// </summary>
+    // In multiples of the word's own height.
     private const float ReachFactor = 1.9f;
 
-    // Pinned rather than tokenised, for the reason written over EscortRoleBriefing's face inks:
-    // Painter2D cannot resolve a custom property, and the HUD re-declares the whole palette dark
-    // inside .game-screen, so a colour read from the front end's tokens would invert here.
-    //
-    // The light is the white the verdict itself goes to; the warm is --toy-primary, which already
-    // owns the rule above the word and the button under it. It is texture on a few motes and
-    // spokes, never the verdict's own colour.
+    // Pinned rather than tokenised: Painter2D cannot resolve custom properties, and the HUD re-declares the palette dark inside .game-screen.
     private static readonly Color BurstLight = new(0.969f, 0.984f, 0.992f);
     private static readonly Color BurstWarm = new(0.945f, 0.561f, 0.004f);
     private static readonly Color BurstCool = new(0.588f, 0.659f, 0.69f);
 
-    /// <summary>Both the rule and the word grow away from the rail rather than about their middle.</summary>
     private static readonly TransformOrigin LeftCentre =
         new(Length.Percent(0f), Length.Percent(50f), 0f);
 
@@ -114,17 +87,8 @@ public sealed class MatchVerdictScreen
         && headline != null
         && status != null;
 
-    /// <summary>
-    /// Clocked off <see cref="Time.realtimeSinceStartup"/> rather than a summed per-frame delta,
-    /// for the reason written over <see cref="EscortRoleBriefing.Play"/>: under a dev fast-forward
-    /// the summed unscaled deltas overshoot real time by half again.
-    ///
-    /// Carries no copy. The HUD has already written the rail by the time this starts, so a match
-    /// that ends with the screen unusable still reads correctly; only the motion is lost.
-    ///
-    /// Runs on past the reveal so the motes keep drifting: a verdict the player sits on for a
-    /// minute deciding whether to play again should not be a frozen frame.
-    /// </summary>
+    // Clocked off Time.realtimeSinceStartup: under dev fast-forward, summed unscaled deltas overshoot real time.
+    // Carries no copy; the HUD has already written the rail, so only the motion is lost if this cannot run.
     public IEnumerator Play(MatchVerdictTone verdictTone)
     {
         if (!IsUsable)
@@ -177,11 +141,7 @@ public sealed class MatchVerdictScreen
         baseSpacing = float.NaN;
     }
 
-    /// <summary>
-    /// The HUD is re-bound every time its document is re-enabled and the element tree outlives
-    /// that, so without this the paint callback is registered twice and the burst is drawn over
-    /// itself at double strength.
-    /// </summary>
+    // The HUD re-binds on every re-enable while the element tree outlives it, so without this the paint callback registers twice.
     public void Dispose()
     {
         if (stage != null)
@@ -215,7 +175,6 @@ public sealed class MatchVerdictScreen
         mark.style.scale = new Scale(new Vector2(0f, 1f));
     }
 
-    /// <summary>A win is thrown down onto the rail from above its line; a loss sinks onto it.</summary>
     private float HeadlineEntryScale => tone == MatchVerdictTone.Victory ? 1.16f : 0.92f;
 
     private void StepEntry()
@@ -231,11 +190,6 @@ public sealed class MatchVerdictScreen
         decider.style.translate = new Translate((1f - eased) * 14f, 0f, 0f);
     }
 
-    /// <summary>
-    /// The rule fires out ahead of the word, overshooting on a win so the rail reads as struck
-    /// rather than drawn, and flashing white at the moment of contact before settling to the
-    /// orange it wears for the rest of the screen.
-    /// </summary>
     private void StepMark()
     {
         float u = Progress(MarkAt, MarkSeconds);
@@ -253,12 +207,7 @@ public sealed class MatchVerdictScreen
         mark.style.backgroundColor = Color.Lerp(BurstLight, BurstWarm, EaseOutCubic(cool));
     }
 
-    /// <summary>
-    /// The impact is carried by tracking, not by scale: display caps closing from wide to tight is
-    /// the move that reads as a word landing, and unlike a scale it cannot be clipped by the scroll
-    /// view the rail sits in. The spread is taken from the resolved size so every breakpoint gets
-    /// the same gesture without restating it.
-    /// </summary>
+    // Tracking rather than scale, which the rail's scroll view would clip. The spread comes from the resolved size so every breakpoint matches.
     private void StepHeadline()
     {
         float u = Progress(HeadlineAt, HeadlineSeconds);
@@ -266,8 +215,7 @@ public sealed class MatchVerdictScreen
         if (u <= 0f)
             return;
 
-        // Read once the word is real, and never before: Reset clears the inline tracking a previous
-        // match left behind, and resolvedStyle does not carry that clear until the next style pass.
+        // Read once the word is real: Reset clears the previous match's inline tracking, and resolvedStyle lags that until the next style pass.
         if (float.IsNaN(baseSpacing))
         {
             if (headline.resolvedStyle.fontSize <= 1f)
@@ -329,10 +277,7 @@ public sealed class MatchVerdictScreen
         PaintMotes(painter, rect);
     }
 
-    /// <summary>
-    /// The word's own left edge, read from layout rather than from the transform, so the tracking
-    /// animation above cannot drag the strike point across the screen with it.
-    /// </summary>
+    // Read from layout rather than the transform so the tracking animation cannot drag the strike point.
     private Vector2 StrikePoint(Rect rect)
     {
         Rect layout = headline.layout;
@@ -349,11 +294,7 @@ public sealed class MatchVerdictScreen
         return float.IsNaN(height) || height < 4f ? 108f : height;
     }
 
-    /// <summary>
-    /// The hit. One frame's worth of light over the whole frame, painted here rather than on the
-    /// shared .hud-flash element because that element sits under the scrim, where four fifths of
-    /// it is lost. Short and weak enough to read as a punch rather than as a white screen.
-    /// </summary>
+    // Painted here rather than on .hud-flash, which sits under the scrim.
     private void PaintWash(Painter2D painter, Rect rect)
     {
         float u = Progress(HeadlineAt, WashSeconds);
@@ -380,12 +321,7 @@ public sealed class MatchVerdictScreen
         painter.Fill();
     }
 
-    /// <summary>
-    /// A band of light thrown out along the line the word sits on. Nested rects rather than one,
-    /// because Painter2D has no gradient and a single flat rect at a readable strength is a grey
-    /// bar. Enough of them that the falloff stops reading as edges: at three steps the seams
-    /// between them were visible as hard lines across the whole frame.
-    /// </summary>
+    // Nested rects because Painter2D has no gradient.
     private void PaintSweep(Painter2D painter, Rect rect, Vector2 strike, float band)
     {
         float u = Progress(HeadlineAt, SweepSeconds);
@@ -446,10 +382,6 @@ public sealed class MatchVerdictScreen
         painter.Fill();
     }
 
-    /// <summary>
-    /// A win throws rings out; a loss draws one back in. The whole tonal difference of the screen
-    /// is in that direction, which is why the count and the colour barely change with it.
-    /// </summary>
     private void PaintRings(Painter2D painter, Vector2 strike, float reach)
     {
         bool lost = tone == MatchVerdictTone.Defeat;
@@ -476,10 +408,6 @@ public sealed class MatchVerdictScreen
         }
     }
 
-    /// <summary>
-    /// Tracers. Each leaves the strike point on its own clock and thins as it goes, so the burst
-    /// reads as debris off an impact rather than as a sunburst drawn in one piece.
-    /// </summary>
     private void PaintSpokes(Painter2D painter, Vector2 strike, float reach)
     {
         float scale = tone == MatchVerdictTone.Victory ? 1f : 0.55f;
@@ -512,11 +440,6 @@ public sealed class MatchVerdictScreen
         }
     }
 
-    /// <summary>
-    /// What keeps the screen alive after the strike has gone. A win sends them up and a loss lets
-    /// them fall, which is the same tonal direction the rings run in. Squares, because every radius
-    /// in this interface is zero.
-    /// </summary>
     private void PaintMotes(Painter2D painter, Rect rect)
     {
         bool lost = tone == MatchVerdictTone.Defeat;
