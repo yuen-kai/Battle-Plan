@@ -61,6 +61,7 @@ public sealed class SmokeScreenVisual : MonoBehaviour
     private static readonly int LitColorId = Shader.PropertyToID("_LitColor");
     private static readonly int ShadowColorId = Shader.PropertyToID("_ShadowColor");
     private static readonly int OpacityId = Shader.PropertyToID("_Opacity");
+    private static readonly int BoardBoundsId = Shader.PropertyToID("_BoardBounds");
     private static readonly int ErodeId = Shader.PropertyToID("_Erode");
     private static readonly int TearId = Shader.PropertyToID("_Tear");
     private static readonly int EdgeWidthId = Shader.PropertyToID("_EdgeWidth");
@@ -175,6 +176,11 @@ public sealed class SmokeScreenVisual : MonoBehaviour
         {
             ownedMaterials.Add(material);
             Dress(material, diameter, layer.Lobes);
+            material.SetVector(
+                BoardBoundsId,
+                new Vector4(-0.5f, -0.5f, GridSystem.ColumnCount - 0.5f, GridSystem.RowCount - 0.5f)
+                    * cellSize
+            );
         }
 
         Transform puff = CreateQuad("SmokeMass", anchor, Quaternion.identity, diameter, material);

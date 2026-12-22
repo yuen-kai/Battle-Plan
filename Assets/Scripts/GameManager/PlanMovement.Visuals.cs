@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public partial class PlanMovement
@@ -111,6 +112,8 @@ public partial class PlanMovement
     void ClearVisuals()
     {
         RemoveCharacterOutlines();
+        foreach (GameObject unit in abilityAuras.Keys.ToList())
+            ReleaseAbilityAura(unit);
         if (planVisualsFolder != null)
         {
             planVisualsFolder.SetActive(false);

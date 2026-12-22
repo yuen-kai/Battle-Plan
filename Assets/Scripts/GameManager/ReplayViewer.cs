@@ -27,8 +27,6 @@ public class ReplayViewer : MonoBehaviour
 
     // Matches AnimationHandler.TriggerAnimation's default.
     private const float OneShotAnimationSeconds = 1f;
-    private const float CasterFlashSeconds = 0.4f;
-    private const float CasterFlashIntensity = 1.5f;
     private const float BeamFadeSeconds = 0.2f;
 
     // Scrubbing through a round start must not hand the board over to orders on the way past.
@@ -1392,9 +1390,8 @@ public class ReplayViewer : MonoBehaviour
         }
         if (cue.kind == ReplayEventKind.Ability)
         {
-            GameLoop.PlayAbilityActivationFx(cue.from, team);
             if (bodyShown)
-                HitFlash.FlashTarget(body.body, CasterFlashSeconds, CasterFlashIntensity);
+                AbilityActivationAura.Play(body.body.transform, team, AbilityActivationAura.CastSeconds);
             return;
         }
         if (cue.kind == ReplayEventKind.Death)
@@ -1756,7 +1753,7 @@ public class ReplayViewer : MonoBehaviour
         else if (plan.abilitySmoke)
         {
             Vector2Int centre = GridSystem.ConvertToGridCoords(square);
-            foreach (Vector2Int cell in GridSystem.GetSquareFootprint(centre, Smoke.FootprintRadius))
+            foreach (Vector2Int cell in GridSystem.GetBoardSquareFootprint(centre, Smoke.FootprintRadius))
                 GameLoop.BuildTelegraphCellOutline(parent, cell, color);
         }
         else if (plan.abilityShield)

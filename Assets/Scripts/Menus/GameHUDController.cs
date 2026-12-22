@@ -59,6 +59,8 @@ public class GameHUDController : MonoBehaviour
     private Coroutine matchVerdictCoroutine;
     private Label phaseLabel;
     private Label timerLabel;
+    private Label boardCountdown;
+    private float dodgeStartSeconds;
     private Label hillStatusLabel;
     private Label escortStatusKey;
     private Label escortStatusLabel;
@@ -245,6 +247,7 @@ public class GameHUDController : MonoBehaviour
             Debug.LogError("[GameHUDController] The match verdict screen is missing parts.");
         phaseLabel = RequireElement<Label>("phase-label");
         timerLabel = RequireElement<Label>("timer-label");
+        boardCountdown = RequireElement<Label>("board-countdown");
         hillStatusReadout = RequireElement<VisualElement>("hill-status-readout");
         hillStatusLabel = RequireElement<Label>("hill-status-label");
         escortStatusReadout = RequireElement<VisualElement>("escort-status-readout");
@@ -713,12 +716,9 @@ public class GameHUDController : MonoBehaviour
         if (timerSuppressed == suppressed)
             return;
 
+        if (suppressed)
+            SetTimer(0f);
         timerSuppressed = suppressed;
-        if (suppressed && timerLabel != null)
-        {
-            timerLabel.text = string.Empty;
-            timerLabel.RemoveFromClassList("timer-label--urgent");
-        }
     }
 
     public void SetFieldedCardCount(int fieldedCount, int enemyFieldedCount = -1)
@@ -805,6 +805,11 @@ public class GameHUDController : MonoBehaviour
         if (phaseLabel == null)
             return;
 
+        if (message == GameLoop.ThreatenedDodgeGuidance && screen.ClassListContains("mobile-match"))
+        {
+            message = "Dodging";
+            perspective = MessagePerspective.Neutral;
+        }
         phaseLabel.text = message ?? string.Empty;
         phaseLabel.EnableInClassList(
             "phase-label--friendly",
@@ -817,16 +822,28 @@ public class GameHUDController : MonoBehaviour
         );
     }
 
-    public void SetTimer(float seconds)
+    public void SetTimer(float seconds, bool dodging = false)
     {
         if (timerLabel == null || timerSuppressed)
             return;
 
         int displayedSeconds = Mathf.Max(0, Mathf.CeilToInt(seconds));
         timerLabel.text = displayedSeconds > 0 ? displayedSeconds.ToString() : string.Empty;
-        timerLabel.EnableInClassList(
-            "timer-label--urgent",
-            displayedSeconds > 0 && displayedSeconds <= 5
+        bool urgent = displayedSeconds > 0 && displayedSeconds <= 5;
+        phaseNotch.EnableInClassList("phase-notch--urgent", urgent);
+        bool dodgeActive = dodging && displayedSeconds > 0;
+        if (!dodgeActive)
+            dodgeStartSeconds = 0f;
+        else if (dodgeStartSeconds == 0f)
+            dodgeStartSeconds = seconds;
+
+        bool announce = dodgeActive && dodgeStartSeconds - seconds < 0.6f;
+        boardCountdown.text = announce ? "DODGE" : (dodgeActive || urgent ? timerLabel.text : string.Empty);
+        boardCountdown.EnableInClassList("board-countdown--dodge", dodgeActive);
+        boardCountdown.EnableInClassList("board-countdown--announce", announce);
+        boardCountdown.EnableInClassList(
+            "board-countdown--pulse",
+            !dodgeActive && urgent && displayedSeconds - seconds < 0.25f
         );
     }
 
@@ -863,7 +880,7 @@ public class GameHUDController : MonoBehaviour
         options = options.Sanitized();
         bool showHillStatus = options.IsKingOfTheHill;
         root?.EnableInClassList("koth", showHillStatus);
-        hillStatusReadout?.EnableInClassList("hidden", !showHillStatus);
+        hillStatusReadout?.AddToClassList("hidden");
         if (showHillStatus && hillStatusLabel != null)
         {
             SetHillControl(
@@ -1749,6 +1766,12 @@ public class GameHUDController : MonoBehaviour
         if (replayBar == null || cardsContainer == null)
             return;
 
+        if (root.ClassListContains(MobileDisplay.HandheldClass))
+        {
+            SetWidth(replayBar, StyleKeyword.Null);
+            return;
+        }
+
         Rect strip = cardsContainer.worldBound;
         float crewRight = strip.xMin;
         foreach (VisualElement card in cardsContainer.Children())
@@ -2039,6 +2062,18 @@ public class GameHUDController : MonoBehaviour
     private void ApplySafeAreaInsets(Vector4 insets)
     {
         bool handheld = root.ClassListContains(MobileDisplay.HandheldClass);
+        bool mobileMatch = handheld && !SandboxSession.IsActive;
+        screen.EnableInClassList("mobile-match", mobileMatch);
+        VisualElement phaseParent = mobileMatch ? hudDockRow : enemyStatusStrip;
+        if (phaseNotch.parent != phaseParent)
+        {
+            if (mobileMatch)
+                hudDockRow.Insert(0, phaseNotch);
+            else
+                enemyStatusStrip.Add(phaseNotch);
+            MatchReplayBarToCrew();
+        }
+
         if (hudDockRow != null)
         {
             hudDockRow.style.marginLeft = handheld ? 0f : insets.x;
@@ -2057,8 +2092,18 @@ public class GameHUDController : MonoBehaviour
         if (hudTop != null)
         {
             hudTop.style.marginLeft = insets.x;
-            hudTop.style.marginTop = handheld ? 0f : insets.y;
+            hudTop.style.marginTop = handheld && !mobileMatch ? 0f : insets.y;
             hudTop.style.marginRight = handheld ? 0f : insets.z;
+        }
+
+        if (boardCountdown != null)
+            boardCountdown.style.marginTop = handheld ? insets.y : 0f;
+        if (coachPrompt != null)
+            coachPrompt.style.marginTop = handheld ? insets.y : StyleKeyword.Null;
+        if (lessonPopup != null)
+        {
+            lessonPopup.style.marginTop = handheld ? insets.y : StyleKeyword.Null;
+            lessonPopup.style.marginBottom = handheld ? insets.w : StyleKeyword.Null;
         }
 
         if (targetFeedbackLabel != null)
@@ -2117,7 +2162,8 @@ public class GameHUDController : MonoBehaviour
                 : float.NaN;
         StyleLength width =
             span > 0f ? new StyleLength(span) : new StyleLength(StyleKeyword.Null);
-        SetWidth(phaseNotch, width);
+        SetWidth(phaseNotch, phaseNotch.parent == hudDockRow ? StyleKeyword.Null : width);
+        SetWidth(boardCountdown, width);
         SetWidth(coachPrompt, width);
         SetWidth(lessonPopup, width);
     }

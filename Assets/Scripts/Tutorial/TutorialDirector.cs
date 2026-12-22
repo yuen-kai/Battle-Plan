@@ -5,7 +5,7 @@ using Lesson = TutorialSession.Lesson;
 
 public class TutorialDirector : MonoBehaviour
 {
-    public enum Cue { None, DrawRoute, LockIn, UseAbility, PickTarget, Dodge, DismissLesson }
+    public enum Cue { None, DrawRoute, LockIn, SelectUnit, UseAbility, PickTarget, Dodge, DismissLesson }
 
     public const string AutoShootLesson = "Units shoot automatically";
     public const string EnemyDodgedLesson = "You forced the enemy into view";
@@ -14,6 +14,10 @@ public class TutorialDirector : MonoBehaviour
     public static TutorialDirector Current { get; private set; }
     public Cue ActiveCue { get; private set; }
     public bool ReadyToCommit => PlanCue() == Cue.LockIn;
+
+    public const float EnemyDodgeDelaySeconds = 1.5f;
+    public const float PlayerDodgeDelaySeconds = 1.5f;
+    public const float DodgeLessonLeadInSeconds = 1.5f;
 
     private const float HandDelaySeconds = 1.5f;
     private float showHandAt;
@@ -70,7 +74,11 @@ public class TutorialDirector : MonoBehaviour
         if (popupOpen)
             cue = Cue.DismissLesson;
         else if (PlanMovement.Instance?.CanEditPlan == true)
-            cue = GameLoop.currentPhase == GameLoop.Phase.Dodging ? Cue.Dodge : PlanCue();
+        {
+            cue = PlanCue();
+            if (GameLoop.currentPhase == GameLoop.Phase.Dodging)
+                cue = cue == Cue.LockIn ? Cue.None : Cue.Dodge;
+        }
 
         if (ActiveCue != cue)
         {
@@ -80,7 +88,8 @@ public class TutorialDirector : MonoBehaviour
             hud.SetCoachPrompt(cue switch
             {
                 Cue.DrawRoute => "Move your soldier to join the fight!",
-                Cue.UseAbility => "Tap your Soldier again to use Grenade.",
+                Cue.SelectUnit => "Tap your Soldier to select it.",
+                Cue.UseAbility => "Tap your Soldier to use its ability",
                 Cue.PickTarget => "Aim just to the right of the enemy.",
                 Cue.LockIn => "Lock in your plan.",
                 Cue.Dodge => "Dodge the ability!",
@@ -101,6 +110,7 @@ public class TutorialDirector : MonoBehaviour
             case Cue.LockIn:
                 guide.ShowTap(hud.LockInButton);
                 break;
+            case Cue.SelectUnit:
             case Cue.UseAbility:
                 guide.ShowTap(GridSystem.GetNearestGridCell(Soldier));
                 break;
@@ -119,19 +129,24 @@ public class TutorialDirector : MonoBehaviour
     private Cue PlanCue()
     {
         GameObject soldier = Soldier;
-        if (soldier == null || !PlanMovement.Instance.plans.TryGetValue(soldier, out var plan))
+        PlanMovement planner = PlanMovement.Instance;
+        if (soldier == null || planner?.plans == null)
             return Cue.None;
 
+        // A unit has no plan entry until it is first selected.
+        bool planned = planner.plans.TryGetValue(soldier, out var plan);
         List<Vector3> cells = plan.Item2;
         if (TutorialSession.Current == Lesson.UsingAbilities)
         {
-            if (!plan.Item1)
-                return Cue.UseAbility;
-            return cells.Count >= 2 && GridSystem.ConvertToGridCoords(cells[1]) == TutorialSession.GrenadeTarget
-                ? Cue.LockIn : Cue.PickTarget;
+            if (planned && plan.Item1 && cells.Count >= 2
+                && GridSystem.ConvertToGridCoords(cells[1]) == TutorialSession.GrenadeTarget)
+                return Cue.LockIn;
+            if (planner.selectedUnit != soldier)
+                return Cue.SelectUnit;
+            return plan.Item1 ? Cue.PickTarget : Cue.UseAbility;
         }
 
-        if (!plan.Item1 && cells.Count > 1 && route != null
+        if (planned && !plan.Item1 && cells.Count > 1 && route != null
             && GridSystem.ConvertToGridCoords(cells[^1]) == GridSystem.ConvertToGridCoords(route[^1]))
             return Cue.LockIn;
         return Cue.DrawRoute;

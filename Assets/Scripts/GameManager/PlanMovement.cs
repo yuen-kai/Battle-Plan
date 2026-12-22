@@ -184,6 +184,8 @@ public partial class PlanMovement : MonoBehaviour
     {
         if (planningActive || planningInitialized)
             EndPlanningSession();
+        selectedUnit = null;
+        currentPlan = new List<Vector3>();
         int sessionVersion = ++planningSessionVersion;
 
         planningCallback = callback;
@@ -226,9 +228,8 @@ public partial class PlanMovement : MonoBehaviour
         InitializeVisuals();
         planningInitialized = true;
         ApplySeededPlans(units == null);
-        // Dodge-window cards don't map to the alerted subset, so select the first unit up front.
-        selectedUnit = null;
-        SwitchToUnit(teamCharacters.FirstOrDefault(IsPlanningUnitAvailable), range);
+        GameHUDController.Instance?.ClearTargetFeedback();
+        RefreshUnitCards();
         if (lockInAvailable)
             GameHUDController.Instance?.ShowPlanningCommitReady();
         else if (dodgeCommitAvailable)
@@ -246,7 +247,7 @@ public partial class PlanMovement : MonoBehaviour
             && (timer = (float)(endTime - networkManager.ServerTime.Time)) > 0
         )
         {
-            GameHUDController.Instance?.SetTimer(timer);
+            GameHUDController.Instance?.SetTimer(timer, units != null);
             if (!CanEditPlan || SandboxSession.IsBoardEditLive || ReplayViewer.IsViewing)
             {
                 // Board-edit mode spends the same drag on moving units, and can still be on during a dodge drag.
@@ -254,7 +255,6 @@ public partial class PlanMovement : MonoBehaviour
             }
             else if (selectedUnit == null)
             {
-                // A click away cleared the selection; the next board press can pick a unit back up.
                 if (Mouse.PrimaryPointerDown)
                     PathSelection.Instance?.TryStartPath();
             }
@@ -508,16 +508,27 @@ public partial class PlanMovement : MonoBehaviour
             GameHUDController.Instance?.HidePlanningCommit();
     }
 
+    private float? tutorialDodgeCommitAt;
+
+    // A finished tutorial dodge stays on the board for a moment after release; redrawing it restarts the wait.
     private bool ShouldCommitTutorialDodgeNow()
     {
-        if (!TutorialSession.IsActive || useUnitCards || planningSubmitted)
+        if (
+            !TutorialSession.IsActive
+            || useUnitCards
+            || planningSubmitted
+            || TutorialDirector.Current?.ReadyToCommit != true
+        )
+        {
+            tutorialDodgeCommitAt = null;
             return false;
+        }
         // Only an actual gameplay-pointer release commits. A camera gesture suppresses the pointer
         // and must not look like the release of the route it cancelled.
-        if (!Mouse.PrimaryPointerUp || selectedUnit == null)
-            return false;
+        if (Mouse.PrimaryPointerUp && selectedUnit != null)
+            tutorialDodgeCommitAt ??= Time.time + TutorialDirector.PlayerDodgeDelaySeconds;
 
-        return TutorialDirector.Current?.ReadyToCommit == true;
+        return !Mouse.PrimaryPointerHeld && Time.time >= tutorialDodgeCommitAt;
     }
 
     private void SubmitCurrentPlan(int sessionVersion)

@@ -1233,7 +1233,6 @@ public sealed class BotPlayer
                 Vector2Int center = new(column, row);
                 if (
                     GridDistance(casterCell, center) > legalCastRange
-                    || !GridSystem.IsSquareFootprintInBounds(center, Smoke.FootprintRadius)
                     || GameLoop.wallLayout.Contains(center)
                 )
                 {
@@ -1241,7 +1240,7 @@ public sealed class BotPlayer
                 }
 
                 HashSet<Vector2Int> footprint = new(
-                    GridSystem.GetSquareFootprint(center, Smoke.FootprintRadius)
+                    GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius)
                 );
                 float score =
                     threatLanes

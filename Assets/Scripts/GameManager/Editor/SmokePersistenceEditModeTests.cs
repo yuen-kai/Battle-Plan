@@ -34,6 +34,17 @@ public class SmokePersistenceEditModeTests
     }
 
     [Test]
+    public void CornerDeployment_OnlyRegistersTheFourBoardCells()
+    {
+        GameLoop loop = CreateGameLoop();
+        RegisterFootprint(loop, Vector2Int.zero);
+        Assert.That(
+            loop.ActiveSmokeCells,
+            Is.EquivalentTo(new[] { Vector2Int.zero, Vector2Int.right, Vector2Int.up, Vector2Int.one })
+        );
+    }
+
+    [Test]
     public void RoundBoundaryTick_DeploymentSurvivesOneRoundThenClearsOnTheSecond()
     {
         GameLoop gameLoop = CreateGameLoop();

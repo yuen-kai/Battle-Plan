@@ -15,7 +15,6 @@
                 </ui:Button>
                 <ui:Label text="Characters" class="title-lg class-bar__title" picking-mode="Ignore" />
                 <ui:VisualElement name="class-filters" class="class-filters" />
-                <ui:Label name="roster-count" text="5 units" class="class-bar__count" picking-mode="Ignore" />
             </ui:VisualElement>
 
             <ui:VisualElement name="carousel-stage" class="carousel-stage">
@@ -36,9 +35,8 @@
                     <ui:Label name="unit-class" text="Assault" class="dossier-class" picking-mode="Ignore" />
                     <ui:Label name="unit-name" text="Soldier" class="title-xl dossier-name" picking-mode="Ignore" />
 
-                    <ui:Button name="preview-button" text="Unit info &amp; preview" class="button" />
+                    <ui:Button name="preview-button" text="Preview" class="button" />
                     <ui:VisualElement class="divider" picking-mode="Ignore" />
-                    <ui:Label text="Ability" class="section-label dossier-ability-label" picking-mode="Ignore" />
                     <ui:VisualElement class="ability-block" picking-mode="Ignore">
                         <ui:VisualElement class="ability-block__head" picking-mode="Ignore">
                             <ui:Label name="ability-name" text="Grenade" class="title-md ability-block__name" picking-mode="Ignore" />

@@ -31,9 +31,9 @@ public static class TeamPalette
 
     // ------------------------------------------------------------------ board signals
 
-    public static readonly Color MoveRange = new(0.059f, 0.498f, 0.549f, 0.55f);
+    public static readonly Color MoveRange = Hex("#22D6FB").WithAlpha(0.16f);
 
-    public static readonly Color AbilityRange = new(0.541f, 0.353f, 0.039f, 0.55f);
+    public static readonly Color AbilityRange = Hex("#FFAC26").WithAlpha(0.19f);
 
     public static readonly Color AbilityTelegraph = new(0.541f, 0.353f, 0.039f, 1f);
 

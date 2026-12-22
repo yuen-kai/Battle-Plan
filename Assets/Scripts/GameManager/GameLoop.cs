@@ -380,6 +380,7 @@ public class GameLoop : NetworkBehaviour
         Planning,
         Dodging,
         Executing,
+        Activating,
     }
 
     // Current round-loop phase, observable by dev tooling.
@@ -842,7 +843,8 @@ public class GameLoop : NetworkBehaviour
     private readonly NetworkVariable<HillControlState> replicatedHillControl = new(
         HillControlState.Empty
     );
-    private ObjectiveOutline hillOverlay;
+    private HillControlDisplay hillOverlay;
+    private Coroutine hillFillCoroutine;
     private static Color HillUncontestedColour => TeamPalette.HillUnclaimed;
 
     // === ESCORT THE PRESIDENT ===
@@ -1845,11 +1847,15 @@ public class GameLoop : NetworkBehaviour
         if (activations.Count > 0)
         {
             // Resolve Close Ranks cancellations before the window opens so nobody dodges an already-cancelled ability.
-            yield return StartCoroutine(
-                RunDodgePhase(ActivationsSurvivingAlliedCancels(activations), paths)
-            );
+            var previews = ActivationsSurvivingAlliedCancels(activations);
+            yield return StartCoroutine(RunDodgePhase(previews, paths));
             // Dodging cancels the dodger's own ability plan; re-collect what survived.
             activations = CollectAbilityActivations(paths);
+            foreach (var preview in previews)
+            {
+                if (matchEnded || !activations.Any(cast => cast.unit == preview.unit))
+                    EndCastReveal(preview.unit);
+            }
         }
         sandboxLoadedDives = null;
         if (matchEnded)
@@ -2048,6 +2054,7 @@ public class GameLoop : NetworkBehaviour
                 {
                     [soldier] = (false, new List<Vector3> { GridSystem.GetNearestGridCell(soldier) }),
                 };
+                yield return new WaitForSeconds(TutorialDirector.DodgeLessonLeadInSeconds);
             }
             else if (resumeLoadedDodge)
             {
@@ -2214,7 +2221,7 @@ public class GameLoop : NetworkBehaviour
             || matchEnded
             || currentPhase != Phase.Executing
             || !acceptingSmokeRegistrations
-            || !GridSystem.IsSquareFootprintInBounds(center, Smoke.FootprintRadius)
+            || !GridSystem.IsCellInBounds(center)
         )
         {
             return false;
@@ -2230,7 +2237,7 @@ public class GameLoop : NetworkBehaviour
         smokeDeployments.Add(
             new SmokeDeployment(
                 new HashSet<Vector2Int>(
-                    GridSystem.GetSquareFootprint(center, Smoke.FootprintRadius)
+                    GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius)
                 ),
                 SmokeDeploymentRounds
             )
@@ -2620,6 +2627,7 @@ public class GameLoop : NetworkBehaviour
                     if (
                         !clientSmokeCells.Contains(cell)
                         || visibleCells.Contains(cell)
+                        || IsCastVisible(unit)
                         || IsForceRevealedToTeam(unit, LocalTeamIndex)
                     )
                     {
@@ -2684,7 +2692,7 @@ public class GameLoop : NetworkBehaviour
     )
     {
         Unit identity = unit.GetComponent<Unit>();
-        if (identity == null || identity.TeamIndex == LocalTeamIndex || !FogOfWarEnabled)
+        if (identity == null || identity.CastVisible || identity.TeamIndex == LocalTeamIndex || !FogOfWarEnabled)
             return true;
 
         Vector2Int cell = GridSystem.ConvertToGridCoords(unit.transform.position);
@@ -2798,7 +2806,10 @@ public class GameLoop : NetworkBehaviour
         {
             Unit identity = activation.unit != null ? activation.unit.GetComponent<Unit>() : null;
             if (identity == null || !identity.TryStartAbilityCooldown())
+            {
+                EndCastReveal(activation.unit);
                 continue;
+            }
 
             started.Add(activation);
             startedThisRound?.Add(identity);
@@ -2898,27 +2909,30 @@ public class GameLoop : NetworkBehaviour
         GameHUDController.Instance?.SetCardAbilityCooldown(cardIndex, remainingRounds);
     }
 
+    private static bool IsCastVisible(GameObject unit) =>
+        unit != null && unit.TryGetComponent(out Unit identity) && identity.CastVisible;
+
+    private void EndCastReveal(GameObject unit)
+    {
+        if (unit == null || !unit.TryGetComponent(out Unit identity))
+            return;
+
+        identity.SetCastVisible(false);
+        serverFogDirty = true;
+    }
+
     IEnumerator RunAbility(GameObject unit, Vector3 square, UnitData data)
     {
-        if (unit == null || !unit.activeInHierarchy)
-            yield break;
-
-        NetworkObject networkObject = unit.GetComponent<NetworkObject>();
-        Unit identity = unit.GetComponent<Unit>();
-        if (networkObject != null && networkObject.IsSpawned)
+        if (unit == null || !unit.activeInHierarchy || !unit.TryGetComponent(out Ability ability))
         {
-            ShowAbilityActivationFxClientRpc(
-                networkObject,
-                unit.transform.position,
-                identity != null ? identity.TeamIndex : -1
-            );
+            EndCastReveal(unit);
+            yield break;
         }
 
-        RecordReplayEvent(ReplayEventKind.Ability, unit, unit.transform.position, square);
+        if (unit.TryGetComponent(out NetworkObject networkObject) && networkObject.IsSpawned)
+            ShowAbilityActivationFxClientRpc(networkObject);
 
-        Ability ability = unit.GetComponent<Ability>();
-        if (ability == null)
-            yield break;
+        RecordReplayEvent(ReplayEventKind.Ability, unit, unit.transform.position, square);
 
         runningAbilities++;
         try
@@ -2928,37 +2942,37 @@ public class GameLoop : NetworkBehaviour
         finally
         {
             runningAbilities--;
+            EndCastReveal(unit);
         }
     }
 
     [ClientRpc]
-    private void ShowAbilityActivationFxClientRpc(
+    private void ShowAbilityActivationFxClientRpc(NetworkObjectReference caster) =>
+        StartCoroutine(ShowCasterAuraWhenVisible(caster, AbilityActivationAura.CastSeconds));
+
+    private static IEnumerator ShowCasterAuraWhenVisible(
         NetworkObjectReference unitReference,
-        Vector3 activationPosition,
-        int teamIndex
+        float duration,
+        float hold = 0f
     )
     {
-        StartCoroutine(FlashAbilityCasterWhenVisible(unitReference));
-        PlayAbilityActivationFx(activationPosition, GetTeamColorForViewer(teamIndex));
-    }
-
-    public static void PlayAbilityActivationFx(Vector3 activationPosition, Color teamColor) =>
-        ImpactShockwave.Spawn(activationPosition, teamColor, 1.8f, 0.45f);
-
-    private static IEnumerator FlashAbilityCasterWhenVisible(NetworkObjectReference unitReference)
-    {
-        // NGO applies NetworkShow at the end of the frame, so a fog-hidden caster may not exist yet; retry briefly.
-        float deadline = Time.realtimeSinceStartup + 1f;
+        // NetworkShow can spawn the caster a frame after the cue arrives.
+        float end = Time.time + duration;
         do
         {
             if (unitReference.TryGet(out NetworkObject networkObject))
             {
-                HitFlash.FlashTarget(networkObject.gameObject, 0.4f, 1.5f);
+                if (networkObject.TryGetComponent(out Unit caster))
+                    AbilityActivationAura.Play(
+                        caster.transform,
+                        GetTeamColorForViewer(caster.TeamIndex),
+                        end - Time.time,
+                        hold
+                    );
                 yield break;
             }
-
             yield return null;
-        } while (Time.realtimeSinceStartup < deadline);
+        } while (Time.time < end);
     }
 
     private static Vector3 ResolveAbilityEffectSquare(
@@ -2990,13 +3004,24 @@ public class GameLoop : NetworkBehaviour
         PathsDict paths
     )
     {
-        currentPhase = Phase.Dodging;
+        currentPhase = Phase.Activating;
         HidePlanningCommitClientRpc();
 
         dodgeWindowEndTime = 0d;
         activeTelegraphs.Clear();
         activeShieldTelegraphs.Clear();
         activeTelegraphPaths.Clear();
+
+        // Planning auras finish fading before the activation auras rise.
+        yield return new WaitForSeconds(PlanningAuraClearSeconds);
+        if (matchEnded || currentPhase != Phase.Activating)
+            yield break;
+
+        foreach (var activation in activations)
+            activation.unit.GetComponent<Unit>().SetCastVisible(true);
+        if (FogOfWarEnabled)
+            UpdateAllUnitVisibility();
+
         foreach (var (unit, square, data) in activations)
         {
             bool isCone = unit.GetComponent<SuppressingFire>() != null;
@@ -3005,7 +3030,7 @@ public class GameLoop : NetworkBehaviour
                 effectSquare = SuppressingFire.ResolveConeAimPoint(unit, square);
             else if (data.responseDistLine)
                 effectSquare = ResolveLineAbilityEndpoint(unit, square);
-            // Fog: only line/cone telegraphs need the caster position; otherwise never put a possibly-hidden caster's cell on the wire.
+            // Only line and cone previews use a separate origin.
             Vector3 telegraphOrigin = data.responseDistLine || isCone
                 ? unit.transform.position
                 : effectSquare;
@@ -3067,7 +3092,7 @@ public class GameLoop : NetworkBehaviour
             }
         }
 
-        dodgeAlerted = new Dictionary<int, HashSet<GameObject>>();
+        var threatenedTeams = new Dictionary<int, HashSet<GameObject>>();
         maxDiveRangeThisRound = 0;
         foreach (var (unit, square, data) in activations)
         {
@@ -3092,8 +3117,8 @@ public class GameLoop : NetworkBehaviour
                 continue;
 
             maxDiveRangeThisRound = Mathf.Max(maxDiveRangeThisRound, data.diveRange);
-            if (!dodgeAlerted.TryGetValue(enemyTeamIndex, out var set))
-                dodgeAlerted[enemyTeamIndex] = set = new HashSet<GameObject>();
+            if (!threatenedTeams.TryGetValue(enemyTeamIndex, out var set))
+                threatenedTeams[enemyTeamIndex] = set = new HashSet<GameObject>();
             foreach (GameObject t in threatened)
             {
                 if (
@@ -3106,16 +3131,20 @@ public class GameLoop : NetworkBehaviour
                 }
             }
         }
-        dodgeAlerted = dodgeAlerted
+        threatenedTeams = threatenedTeams
             .Where(kvp => kvp.Value.Count > 0)
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
-        dodgeAlertedTeamsThisRound.UnionWith(dodgeAlerted.Keys);
 
-        if (dodgeAlerted.Count == 0)
-        {
-            dodgeAlerted = null;
-            yield break; // The caller still clears telegraphs at the execution boundary.
-        }
+        RevealAbilityTelegraphsClientRpc(
+            activations.Select(cast => (NetworkObjectReference)cast.unit.GetComponent<NetworkObject>()).ToArray()
+        );
+        yield return new WaitForSeconds(AbilityRevealSeconds);
+        if (matchEnded || currentPhase != Phase.Activating || threatenedTeams.Count == 0)
+            yield break;
+
+        currentPhase = Phase.Dodging;
+        dodgeAlerted = threatenedTeams;
+        dodgeAlertedTeamsThisRound.UnionWith(dodgeAlerted.Keys);
 
         // Alert icons and unit references are sent only to each threatened team's client.
         SetDodgeAlerts(true);
@@ -3172,6 +3201,7 @@ public class GameLoop : NetworkBehaviour
                     dodgeDivePaths[kvp.Key] = kvp.Value;
             }
             dodgeResponsesReceived.Add(OpponentTeamIndex);
+            yield return new WaitForSeconds(TutorialDirector.EnemyDodgeDelaySeconds);
         }
 
         if (devMode)
@@ -3571,6 +3601,90 @@ public class GameLoop : NetworkBehaviour
 
     // === ABILITY TELEGRAPH VISUALS (client-side, runtime-generated like AreaLock's laser) ===
 
+    private const string AbilityRevealLabel = "Activating abilities";
+    private const float PlanningAuraClearSeconds = AbilityActivationAura.ReleaseSeconds + 0.3f;
+    private const float AbilityChargeSeconds = 1.4f;
+    private const float AbilityTargetDelay = 0.8f;
+    private const float AbilityTraceSeconds = 0.65f;
+    private const float AbilityTargetSeconds = 1.15f;
+    private const float AbilityRevealSeconds = AbilityTargetDelay + AbilityTargetSeconds;
+    private const float AbilityAuraHoldSeconds =
+        AbilityRevealSeconds - AbilityChargeSeconds * AbilityActivationAura.HoldProgress;
+
+    [ClientRpc]
+    private void RevealAbilityTelegraphsClientRpc(NetworkObjectReference[] casters)
+    {
+        GameHUDController.Instance?.SetPhase(AbilityRevealLabel, MessagePerspective.Neutral);
+        foreach (var caster in casters)
+            StartCoroutine(ShowCasterAuraWhenVisible(caster, AbilityChargeSeconds, AbilityAuraHoldSeconds));
+
+        StartCoroutine(RevealTargetsAfterCharge(clientTelegraphs.ToArray()));
+    }
+
+    private IEnumerator RevealTargetsAfterCharge(GameObject[] markers)
+    {
+        foreach (GameObject marker in markers)
+        {
+            if (marker != null)
+                marker.SetActive(false);
+        }
+
+        yield return new WaitForSeconds(AbilityTargetDelay);
+        foreach (GameObject marker in markers)
+        {
+            if (marker == null)
+                continue;
+
+            marker.SetActive(true);
+            if (marker.TryGetComponent(out AbilityPathIndicator path))
+                path.Reveal(AbilityTraceSeconds);
+            else if (marker.TryGetComponent(out LineRenderer line))
+                StartCoroutine(RevealTargetLine(line));
+            else if (marker.TryGetComponent<MeshRenderer>(out _))
+                StartCoroutine(RevealTargetArea(marker.transform));
+        }
+    }
+
+    private static IEnumerator RevealTargetArea(Transform area)
+    {
+        Vector3 size = area.localScale;
+        for (float elapsed = 0; elapsed < AbilityTargetSeconds; elapsed += Time.deltaTime)
+        {
+            if (area == null)
+                yield break;
+
+            float progress = Mathf.InverseLerp(0.25f, 0.8f, elapsed / AbilityTargetSeconds);
+            float scale = Mathf.SmoothStep(0.08f, 1f, progress);
+            area.localScale = new Vector3(size.x * scale, size.y, size.z * scale);
+            yield return null;
+        }
+        if (area != null)
+            area.localScale = size;
+    }
+
+    private static IEnumerator RevealTargetLine(LineRenderer line)
+    {
+        Vector3 start = line.GetPosition(0);
+        Vector3 end = line.GetPosition(1);
+        float width = line.widthMultiplier;
+        for (float elapsed = 0; elapsed < AbilityTargetSeconds; elapsed += Time.deltaTime)
+        {
+            if (line == null)
+                yield break;
+
+            float progress = elapsed / AbilityTargetSeconds;
+            if (!line.loop)
+                line.SetPosition(1, Vector3.Lerp(start, end, elapsed / AbilityTraceSeconds));
+            line.widthMultiplier = width * (1f + Mathf.Sin(progress * Mathf.PI));
+            yield return null;
+        }
+        if (line != null)
+        {
+            line.SetPosition(1, end);
+            line.widthMultiplier = width;
+        }
+    }
+
     [ClientRpc]
     void ShowAbilityTelegraphClientRpc(
         Vector3 casterPos,
@@ -3633,7 +3747,7 @@ public class GameLoop : NetworkBehaviour
         {
             Vector2Int center = GridSystem.ConvertToGridCoords(square);
             foreach (
-                Vector2Int cell in GridSystem.GetSquareFootprint(center, Smoke.FootprintRadius)
+                Vector2Int cell in GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius)
             )
             {
                 CreateTelegraphCellOutline(cell, color);
@@ -3687,6 +3801,7 @@ public class GameLoop : NetworkBehaviour
                 && (!onlyClientId.HasValue || clientId == onlyClientId.Value)
                 && (
                     teamIndex == path.casterTeamIndex
+                    || IsCastVisible(path.caster)
                     || CanTeamObserveUnit(teamIndex, path.caster)
                 )
             )
@@ -4589,30 +4704,45 @@ public class GameLoop : NetworkBehaviour
             return;
         }
 
-        EnsureKingOfTheHillOverlay();
         UpdateKingOfTheHillOverlay(state);
         GameHUDController.Instance?.SetHillControl(state);
     }
 
-    private void EnsureKingOfTheHillOverlay()
+    private void UpdateKingOfTheHillOverlay(HillControlState state, bool snap = false)
     {
-        hillOverlay ??= ObjectiveOutline.Build(
-            transform,
-            "KingOfTheHillOverlay",
-            KingOfTheHillCells
-        );
-    }
+        bool created = hillOverlay == null;
+        hillOverlay ??= HillControlDisplay.Build(transform, KingOfTheHillCells);
+        if (hillOverlay == null)
+            return;
 
-    private void UpdateKingOfTheHillOverlay(HillControlState state)
-    {
         bool controlled =
             state.Status == HillControlStatus.Controlled && state.ControllingTeamIndex >= 0;
-        Color color = controlled
-            ? GetTeamColorForViewer(state.ControllingTeamIndex)
-            : HillUncontestedColour;
-        color.a = 1f;
-        hillOverlay?.SetColor(color);
+        hillOverlay.Show(
+            state,
+            controlled ? GetTeamColorForViewer(state.ControllingTeamIndex) : HillUncontestedColour,
+            HillUncontestedColour
+        );
+        if (snap || created || !isActiveAndEnabled)
+        {
+            hillOverlay.Snap();
+            return;
+        }
+        hillFillCoroutine ??= StartCoroutine(AnimateHillFill());
     }
+
+    private IEnumerator AnimateHillFill()
+    {
+        while (hillOverlay != null && hillOverlay.Tick(Time.deltaTime))
+            yield return null;
+        hillFillCoroutine = null;
+    }
+
+#if UNITY_EDITOR
+    public void DevPreviewHill(HillControlState state, bool snap)
+    {
+        UpdateKingOfTheHillOverlay(state, snap);
+    }
+#endif
 
     private sealed class ObjectiveOutline
     {
@@ -4696,7 +4826,7 @@ public class GameLoop : NetworkBehaviour
                 Object.Destroy(material);
         }
 
-        private static bool TryGetPadBounds(
+        public static bool TryGetPadBounds(
             IEnumerable<Vector2Int> cells,
             out Vector3 min,
             out Vector3 max
@@ -4741,6 +4871,156 @@ public class GameLoop : NetworkBehaviour
             stripRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             stripRenderer.receiveShadows = false;
             strips.Add(stripRenderer);
+        }
+    }
+
+    private sealed class HillControlDisplay
+    {
+        private const float FillHeight = 0.03f;
+        private const float FillAlpha = 0.45f;
+        private const float SecondsPerRound = 0.5f;
+        private const float ColorSeconds = 0.35f;
+
+        private readonly GameObject root;
+        private readonly ObjectiveOutline border;
+        private readonly Material fillMaterial;
+        private readonly Renderer[] bands = new Renderer[4];
+        private readonly Vector3 min;
+        private readonly Vector3 max;
+        private float shownFill;
+        private float targetFill;
+        private Color shownColor;
+        private Color fromColor;
+        private Color targetColor;
+        private float colorProgress = 1f;
+
+        public int StripCount => border?.StripCount ?? 0;
+
+        private HillControlDisplay(
+            GameObject root,
+            ObjectiveOutline border,
+            Material fillMaterial,
+            Vector3 min,
+            Vector3 max
+        )
+        {
+            this.root = root;
+            this.border = border;
+            this.fillMaterial = fillMaterial;
+            this.min = min;
+            this.max = max;
+        }
+
+        public static HillControlDisplay Build(Transform parent, IEnumerable<Vector2Int> cells)
+        {
+            Shader sprite = Shader.Find("Sprites/Default");
+            if (sprite == null)
+            {
+                Debug.LogError("[GameLoop] Sprites/Default shader is required for the hill fill.");
+                return null;
+            }
+            if (!ObjectiveOutline.TryGetPadBounds(cells, out Vector3 min, out Vector3 max))
+                return null;
+
+            GameObject root = new("KingOfTheHillOverlay");
+            root.transform.SetParent(parent, true);
+            ObjectiveOutline border = ObjectiveOutline.Build(root.transform, "KingOfTheHillBoundary", cells);
+            HillControlDisplay display = new(
+                root,
+                border,
+                new Material(sprite) { name = "HillFill (Runtime)" },
+                min,
+                max
+            );
+            for (int index = 0; index < display.bands.Length; index++)
+                display.bands[index] = display.CreateBand(index);
+            return display;
+        }
+
+        public void Show(HillControlState state, Color holder, Color neutral)
+        {
+            holder.a = neutral.a = 1f;
+            bool controlled = state.Status == HillControlStatus.Controlled;
+            bool contested = state.Status == HillControlStatus.Contested;
+            border?.SetColor(controlled ? holder : neutral);
+            targetFill = controlled
+                ? Mathf.Clamp01(state.Streak / (float)HillControlRoundsToWin)
+                : contested ? 1f : 0f;
+            Color color = controlled ? holder : contested ? neutral : targetColor;
+            if (color != targetColor)
+            {
+                fromColor = shownFill > 0f ? shownColor : color;
+                targetColor = color;
+                colorProgress = 0f;
+            }
+        }
+
+        public void Snap()
+        {
+            shownFill = targetFill;
+            shownColor = targetColor;
+            colorProgress = 1f;
+            Apply();
+        }
+
+        // Returns true while the fill or its color is still changing.
+        public bool Tick(float deltaTime)
+        {
+            colorProgress = Mathf.MoveTowards(colorProgress, 1f, deltaTime / ColorSeconds);
+            shownColor = Color.Lerp(fromColor, targetColor, colorProgress);
+            float rate = deltaTime / (SecondsPerRound * HillControlRoundsToWin);
+            shownFill = Mathf.MoveTowards(shownFill, targetFill, rate);
+            Apply();
+            return shownFill != targetFill || colorProgress < 1f;
+        }
+
+        public void Dispose()
+        {
+            border?.Dispose();
+            if (root != null)
+                Object.Destroy(root);
+            if (fillMaterial != null)
+                Object.Destroy(fillMaterial);
+        }
+
+        private void Apply()
+        {
+            fillMaterial.color = new Color(shownColor.r, shownColor.g, shownColor.b, FillAlpha);
+            Vector3 centre = (min + max) * 0.5f;
+            Vector3 innerMin = Vector3.Lerp(min, centre, shownFill);
+            Vector3 innerMax = Vector3.Lerp(max, centre, shownFill);
+            PlaceBand(bands[0], min.x, max.x, innerMax.z, max.z);
+            PlaceBand(bands[1], min.x, max.x, min.z, innerMin.z);
+            PlaceBand(bands[2], min.x, innerMin.x, innerMin.z, innerMax.z);
+            PlaceBand(bands[3], innerMax.x, max.x, innerMin.z, innerMax.z);
+        }
+
+        private static void PlaceBand(Renderer band, float fromX, float toX, float fromZ, float toZ)
+        {
+            if (band == null)
+                return;
+            float width = toX - fromX;
+            float depth = toZ - fromZ;
+            band.enabled = width > 0.001f && depth > 0.001f;
+            if (!band.enabled)
+                return;
+            band.transform.position = new Vector3((fromX + toX) * 0.5f, FillHeight, (fromZ + toZ) * 0.5f);
+            band.transform.localScale = new Vector3(width, depth, 1f);
+        }
+
+        private Renderer CreateBand(int index)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = $"HillFill_{index}";
+            quad.transform.SetParent(root.transform, true);
+            quad.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            Object.Destroy(quad.GetComponent<Collider>());
+            Renderer band = quad.GetComponent<Renderer>();
+            band.sharedMaterial = fillMaterial;
+            band.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            band.receiveShadows = false;
+            band.enabled = false;
+            return band;
         }
     }
 
@@ -4815,6 +5095,9 @@ public class GameLoop : NetworkBehaviour
 
     private void ClearKingOfTheHillOverlay()
     {
+        if (hillFillCoroutine != null)
+            StopCoroutine(hillFillCoroutine);
+        hillFillCoroutine = null;
         hillOverlay?.Dispose();
         hillOverlay = null;
     }
@@ -4921,6 +5204,7 @@ public class GameLoop : NetworkBehaviour
                         if (
                             !ownTeam
                             && FogOfWarEnabled
+                            && !IsCastVisible(unit)
                             && !CanTeamObserveUnit(viewerTeamIndex, unit)
                         )
                         {
@@ -5189,7 +5473,7 @@ public class GameLoop : NetworkBehaviour
                     && (
                         visibleCells.Contains(
                             GridSystem.ConvertToGridCoords(unit.transform.position)
-                        ) || IsForceRevealed(unit, viewerClientId)
+                        ) || IsCastVisible(unit) || IsForceRevealed(unit, viewerClientId)
                     );
 
                 if (viewerClientId == NetworkManager.ServerClientId)
@@ -5545,7 +5829,6 @@ public class GameLoop : NetworkBehaviour
     {
         if (!IsClient || !Options.IsKingOfTheHill)
             return;
-        EnsureKingOfTheHillOverlay();
         UpdateKingOfTheHillOverlay(state);
     }
 
@@ -6395,7 +6678,9 @@ public class GameLoop : NetworkBehaviour
     // still accept a dive. Returns whether the window claimed this client's guidance line.
     private bool RestoreRejoinedDodgeWindow(int teamIndex, ulong clientId)
     {
-        if (dodgeAlerted == null || currentPhase != Phase.Dodging || NetworkManager == null)
+        bool revealing = currentPhase == Phase.Activating;
+        bool responding = currentPhase == Phase.Dodging && dodgeAlerted != null;
+        if (NetworkManager == null || (!revealing && !responding))
             return false;
 
         ClientRpcParams target = NetworkHelper.ToClient(clientId);
@@ -6428,6 +6713,12 @@ public class GameLoop : NetworkBehaviour
 
         foreach (var path in activeTelegraphPaths)
             SendAbilityPathTelegraph(path, clientId);
+
+        if (revealing)
+        {
+            setOverlayUITextClientRpc(AbilityRevealLabel, MessagePerspective.Neutral, target);
+            return true;
+        }
 
         // No client prompt in devMode, and a team already counted as answered must not be prompted again.
         bool teamIsAlerted = dodgeAlerted.TryGetValue(teamIndex, out HashSet<GameObject> alerted);
@@ -6939,9 +7230,6 @@ public class GameLoop : NetworkBehaviour
         Vector3 square = GridSystem.GetNearestGridCell(submitted[^1]);
         bool inBounds = gridBounds.Contains(new Vector2(square.x, square.z));
         Vector2Int targetCell = GridSystem.ConvertToGridCoords(square);
-        bool footprintInBounds =
-            unit.GetComponent<Smoke>() == null
-            || GridSystem.IsSquareFootprintInBounds(targetCell, Smoke.FootprintRadius);
 
         if (data.selectAbilityDirection)
         {
@@ -6949,7 +7237,7 @@ public class GameLoop : NetworkBehaviour
             bool validDirection =
                 data.abilityFixedDistance > 0
                 && GridSystem.TryGetAdjacentDirection(startCell, targetCell, out _);
-            return inBounds && footprintInBounds && validDirection
+            return inBounds && validDirection
                 ? (true, new List<Vector3> { start, square })
                 : (false, new List<Vector3> { start });
         }
@@ -6962,7 +7250,7 @@ public class GameLoop : NetworkBehaviour
             data.responseDistLine || !wallLayout.Contains(GridSystem.ConvertToGridCoords(square));
         bool aimOk = data.CanTargetOwnCell || targetCell != GridSystem.ConvertToGridCoords(start);
 
-        if (!inBounds || !footprintInBounds || !inRange || !wallOk || !aimOk)
+        if (!inBounds || !inRange || !wallOk || !aimOk)
             return (false, new List<Vector3> { start });
 
         return (true, new List<Vector3> { start, square });
@@ -8194,7 +8482,7 @@ public class GameLoop : NetworkBehaviour
             FogOfWarEnabled,
             replayVisibleCells[teamIndex],
             GridSystem.ConvertToGridCoords(position),
-            unit != null && IsForceRevealedToTeam(unit, teamIndex)
+            IsCastVisible(unit) || (unit != null && IsForceRevealedToTeam(unit, teamIndex))
         );
     }
 

@@ -2,16 +2,36 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum RoadReward : byte
+{
+    Unit,
+    Mode,
+    Fog,
+}
+
 public readonly struct TrophyMilestone
 {
     public readonly int Trophies;
+    public readonly RoadReward Reward;
     public readonly int UnitIndex;
+    public readonly GameMode Mode;
 
-    public TrophyMilestone(int trophies, int unitIndex)
+    private TrophyMilestone(int trophies, RoadReward reward, int unitIndex, GameMode mode)
     {
         Trophies = trophies;
+        Reward = reward;
         UnitIndex = unitIndex;
+        Mode = mode;
     }
+
+    public static TrophyMilestone ForUnit(int trophies, int unitIndex) =>
+        new(trophies, RoadReward.Unit, unitIndex, GameMode.Elimination);
+
+    public static TrophyMilestone ForMode(int trophies, GameMode mode) =>
+        new(trophies, RoadReward.Mode, -1, mode);
+
+    public static TrophyMilestone ForFog(int trophies, GameMode mode) =>
+        new(trophies, RoadReward.Fog, -1, mode);
 }
 
 // Stored in PlayerPrefs, like GameSettings.
@@ -35,16 +55,23 @@ public static class PlayerProfile
 
     private static readonly int[] LevelCosts = { 50, 125, 250 };
 
+    public const GameMode StarterMode = GameMode.Elimination;
+
     public static readonly IReadOnlyList<TrophyMilestone> Road = new[]
     {
-        new TrophyMilestone(60, 4),
-        new TrophyMilestone(150, 5),
-        new TrophyMilestone(270, 6),
-        new TrophyMilestone(420, 7),
-        new TrophyMilestone(600, 8),
-        new TrophyMilestone(810, 9),
-        new TrophyMilestone(1050, 10),
-        new TrophyMilestone(1320, 11),
+        TrophyMilestone.ForUnit(60, 4),
+        TrophyMilestone.ForFog(120, GameMode.Elimination),
+        TrophyMilestone.ForUnit(190, 5),
+        TrophyMilestone.ForUnit(270, 6),
+        TrophyMilestone.ForMode(360, GameMode.KingOfTheHill),
+        TrophyMilestone.ForUnit(460, 7),
+        TrophyMilestone.ForFog(570, GameMode.KingOfTheHill),
+        TrophyMilestone.ForUnit(690, 8),
+        TrophyMilestone.ForUnit(820, 9),
+        TrophyMilestone.ForMode(960, GameMode.EscortThePresident),
+        TrophyMilestone.ForUnit(1110, 10),
+        TrophyMilestone.ForFog(1270, GameMode.EscortThePresident),
+        TrophyMilestone.ForUnit(1440, 11),
     };
 
     public static event Action Changed;
@@ -56,15 +83,16 @@ public static class PlayerProfile
     {
         get
         {
-            GameMode stored = (GameMode)PlayerPrefs.GetInt(GameModeKey, (int)GameMode.Elimination);
-            return new MatchOptions { gameMode = stored }.Sanitized().gameMode;
+            GameMode stored = (GameMode)PlayerPrefs.GetInt(GameModeKey, (int)StarterMode);
+            GameMode sanitized = new MatchOptions { gameMode = stored }.Sanitized().gameMode;
+            return IsModeUnlocked(sanitized) ? sanitized : StarterMode;
         }
         set => Store(() => PlayerPrefs.SetInt(GameModeKey, (int)value));
     }
 
     public static bool FogOfWar
     {
-        get => PlayerPrefs.GetInt(FogOfWarKey, 1) != 0;
+        get => PlayerPrefs.GetInt(FogOfWarKey, 1) != 0 && IsFogUnlocked(GameMode);
         set => Store(() => PlayerPrefs.SetInt(FogOfWarKey, value ? 1 : 0));
     }
 
@@ -115,17 +143,34 @@ public static class PlayerProfile
             return 0;
         foreach (TrophyMilestone milestone in Road)
         {
-            if (milestone.UnitIndex == unitIndex)
+            if (milestone.Reward == RoadReward.Unit && milestone.UnitIndex == unitIndex)
                 return milestone.Trophies;
         }
         return -1;
     }
 
-    public static bool IsUnlocked(int unitIndex)
+    public static bool IsUnlocked(int unitIndex) => IsReached(UnlockThreshold(unitIndex));
+
+    public static int ModeThreshold(GameMode mode) =>
+        mode == StarterMode ? 0 : RewardThreshold(RoadReward.Mode, mode);
+
+    public static int FogThreshold(GameMode mode) => RewardThreshold(RoadReward.Fog, mode);
+
+    public static bool IsModeUnlocked(GameMode mode) => IsReached(ModeThreshold(mode));
+
+    public static bool IsFogUnlocked(GameMode mode) => IsModeUnlocked(mode) && IsReached(FogThreshold(mode));
+
+    private static int RewardThreshold(RoadReward reward, GameMode mode)
     {
-        int threshold = UnlockThreshold(unitIndex);
-        return threshold >= 0 && BestTrophies >= threshold;
+        foreach (TrophyMilestone milestone in Road)
+        {
+            if (milestone.Reward == reward && milestone.Mode == mode)
+                return milestone.Trophies;
+        }
+        return -1;
     }
+
+    private static bool IsReached(int threshold) => threshold >= 0 && BestTrophies >= threshold;
 
     public static int UnlockedMilestoneCount
     {
@@ -142,12 +187,15 @@ public static class PlayerProfile
         }
     }
 
-    public static bool TryGetNextMilestone(out TrophyMilestone milestone)
+    public static bool TryGetNextMilestone(out TrophyMilestone milestone) =>
+        TryGetNextMilestone(null, out milestone);
+
+    public static bool TryGetNextMilestone(RoadReward? reward, out TrophyMilestone milestone)
     {
         int best = BestTrophies;
         foreach (TrophyMilestone candidate in Road)
         {
-            if (best < candidate.Trophies)
+            if (best < candidate.Trophies && (reward == null || candidate.Reward == reward))
             {
                 milestone = candidate;
                 return true;
@@ -168,6 +216,25 @@ public static class PlayerProfile
         if (pending.Count > 0)
             Store(() => PlayerPrefs.SetInt(RevealedUnlocksKey, unlocked));
         return pending;
+    }
+
+    // Sets trophies and best trophies to exactly this count, so unlocks above it lock again.
+    // A forward jump leaves the milestone landed on unrevealed so the home screen celebrates it.
+    public static void SetProgress(int trophies)
+    {
+        int target = Mathf.Max(0, trophies);
+        bool forward = target > BestTrophies;
+        Store(() =>
+        {
+            PlayerPrefs.SetInt(TrophiesKey, target);
+            PlayerPrefs.SetInt(BestTrophiesKey, target);
+            int unlocked = UnlockedMilestoneCount;
+            bool landedOnMilestone = unlocked > 0 && Road[unlocked - 1].Trophies == target;
+            int revealed = Mathf.Min(PlayerPrefs.GetInt(RevealedUnlocksKey, 0), unlocked);
+            if (forward)
+                revealed = landedOnMilestone ? unlocked - 1 : unlocked;
+            PlayerPrefs.SetInt(RevealedUnlocksKey, revealed);
+        });
     }
 
     public static int TrophyChangeFor(bool won, bool draw)

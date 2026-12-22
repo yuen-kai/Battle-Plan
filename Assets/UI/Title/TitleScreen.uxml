@@ -70,7 +70,7 @@
                     <ui:VisualElement name="mode-icon" class="toy-icon toy-icon--elimination home-mode__icon" picking-mode="Ignore" />
                     <ui:VisualElement class="home-mode__copy" picking-mode="Ignore">
                         <ui:Label name="mode-name" text="Elimination" class="home-mode__name" picking-mode="Ignore" />
-                        <ui:Label name="mode-detail" text="Fog of war on" class="home-mode__detail" picking-mode="Ignore" />
+                        <ui:Label name="mode-detail" text="Fog of war" class="home-mode__detail" picking-mode="Ignore" />
                     </ui:VisualElement>
                     <ui:VisualElement name="mode-fog-icon" class="toy-icon toy-icon--fog home-mode__fog" picking-mode="Ignore" />
                     <ui:VisualElement class="toy-icon toy-icon--chevron-down home-mode__chevron" picking-mode="Ignore" />
@@ -175,7 +175,6 @@
             <ui:VisualElement class="modal home-crew-panel" focusable="true" tabindex="-1">
                 <ui:VisualElement class="modal__header">
                     <ui:Label text="Crew" class="title-lg" picking-mode="Ignore" />
-                    <ui:Label name="crew-hint" text="Pick a slot, then a unit." class="label label--muted" picking-mode="Ignore" />
                     <ui:Button name="slot-info" text="Unit info" class="button" />
                 </ui:VisualElement>
                 <ui:VisualElement name="crew-slots" class="home-crew-slots" />

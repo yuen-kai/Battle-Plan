@@ -169,7 +169,7 @@
     letter-spacing: var(--toy-track-label);
 }
 
-.phase-notch .timer-label--urgent {
+.phase-notch--urgent .timer-label {
     font-size: 33px;
     color: var(--toy-danger-copy);
 }
@@ -299,7 +299,6 @@
 }
 
 /* An objective readout floats over the right end of this band, so the row stays packed left. */
-.koth .enemy-unit-cards .unity-scroll-view__content-container,
 .escort .enemy-unit-cards .unity-scroll-view__content-container {
     justify-content: flex-start;
 }
@@ -2422,7 +2421,7 @@
     font-size: 34px;
 }
 
-.handheld .phase-notch .timer-label--urgent {
+.handheld .phase-notch--urgent .timer-label {
     font-size: 40px;
 }
 
@@ -2455,7 +2454,7 @@
     border-right-width: 1px;
 }
 
-.handheld .hud-dock__row {
+.handheld .game-screen .hud-dock__row {
     flex-grow: 1;
     width: 152px;
     flex-direction: column;
@@ -2531,12 +2530,16 @@
     bottom: 12px;
 }
 
+.mobile-match .unit-cards,
+.mobile-match .enemy-unit-cards,
+.mobile-match .phase-notch__cap,
+.mobile-match .phase-cluster__mark,
 .handheld .replay-bar,
 .handheld .hud-settings-button {
     display: none;
 }
 
-.handheld .hud-header-actions {
+.handheld .game-screen .hud-header-actions {
     margin: 8px 0 0 0;
     flex-direction: column;
     justify-content: flex-end;
@@ -2563,7 +2566,7 @@
     font-size: 26px;
 }
 
-.handheld .hud-exit-button {
+.handheld .game-screen .hud-exit-button {
     min-width: 0;
     min-height: 56px;
     margin: 6px 0 0 0;
@@ -2668,4 +2671,128 @@
 
 .handheld .phase-notch .lesson-progress {
     font-size: 20px;
+}
+
+.handheld .mobile-match .hud-top {
+    width: auto;
+    max-width: 112px;
+}
+
+.handheld .mobile-match .phase-notch {
+    position: relative;
+    left: 0;
+    height: auto;
+    flex-shrink: 0;
+}
+
+.handheld .mobile-match .phase-notch .phase-cluster {
+    width: 100%;
+    height: auto;
+    flex-direction: column;
+    padding: 8px 4px;
+}
+
+.handheld .mobile-match .phase-notch .phase-label,
+.handheld .mobile-match .phase-notch .lesson-title {
+    width: 100%;
+    height: auto;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    font-size: 20px;
+}
+
+.handheld .mobile-match .phase-notch .lesson-progress,
+.handheld .mobile-match .phase-notch .timer-label {
+    height: auto;
+    margin: 0;
+}
+
+.mobile-match .hud-crew {
+    justify-content: flex-end;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    margin: 0;
+}
+
+.mobile-match .replay-bar.toybox-ui .replay-layers,
+.mobile-match .replay-bar.toybox-ui .replay-bar__steps {
+    width: 100%;
+    justify-content: space-between;
+    margin: 8px 0 0 0;
+}
+
+.mobile-match .replay-bar.toybox-ui .replay-bar__scrubber {
+    width: 100%;
+    min-width: 0;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__step,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-layer,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__scrubber,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__input,
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__scrubber .unity-base-slider__drag-container {
+    height: 48px;
+    min-height: 48px;
+    margin: 0;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui .replay-layer {
+    width: 48px;
+}
+
+.handheld .mobile-match .replay-bar.toybox-ui .replay-bar__step {
+    width: 72px;
+}
+
+.mobile-match .phase-notch--urgent .timer-label {
+    color: var(--toy-primary);
+}
+
+.board-countdown {
+    display: none;
+}
+
+.mobile-match .board-countdown {
+    display: flex;
+    position: absolute;
+    right: 100%;
+    top: 0;
+    height: 180px;
+    -unity-text-align: middle-center;
+    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Bold UI SDF.asset");
+    font-size: 120px;
+    color: white;
+    -unity-text-outline-width: 5px;
+    -unity-text-outline-color: rgb(151, 24, 33);
+    text-shadow: 0 4px 10px rgba(35, 5, 10, 0.75);
+    opacity: 0;
+    scale: 0.7 0.7;
+    transition-property: scale, opacity;
+    transition-duration: 0.45s;
+    transition-timing-function: ease-out;
+}
+
+.mobile-match .board-countdown--pulse {
+    opacity: 1;
+    scale: 1.4 1.4;
+    transition-duration: 0.12s;
+}
+
+.mobile-match .board-countdown--dodge {
+    height: 80px;
+    font-size: 52px;
+    opacity: 1;
+    scale: 1 1;
+    transition-duration: 0.12s;
+    color: rgb(255, 224, 120);
+    -unity-text-outline-color: rgb(84, 42, 5);
+}
+
+.mobile-match .board-countdown--announce {
+    height: 160px;
+    font-size: 106px;
 }

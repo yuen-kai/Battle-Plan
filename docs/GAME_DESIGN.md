@@ -94,6 +94,8 @@ a server-side coroutine started from `OnNetworkSpawn` on the host. Per round:
      runtime-generated AOE disc for `abilityRadius > 0`, caster→square line for
      `responseDistLine` abilities, or a single/multi-cell square outline otherwise — Smoke's
      footprint and zero-radius point-target abilities like the Pogo Rider's Jump).
+   - Every round with an activation pauses about 2.5 s for the caster aura and target reveal, even when
+     nobody has to dodge.
    - The server computes threatened enemies per activation: within `responseRange` cells of the
      target square (`Helper.GetObjectsInRange`), or of the line (`GetUnitsInRangeOfLine`).
      Threatened units get their `UnitCanvas/Alert` icon enabled network-wide.
@@ -299,7 +301,7 @@ invoked by the planning-phase move-or-ability pipeline in `GameLoop` — see §2
   Force-reveals the caster to enemy teams for the ability window (its object-scoped ClientRpcs
   would otherwise be dropped for clients it's hidden from, and bots use the same reveal deadline
   for targeting).
-- `Smoke` (Commander): creates a public 3×3 screen for the execution round. Interior crossings
+- `Smoke` (Commander): centers a public 3×3 screen on the chosen square. It covers six cells along an edge and four at a corner. Interior crossings
   block target acquisition, Area Lock detection, and fog sightlines without blocking movement.
   Projectiles already in flight are **not** stopped: a bullet or grenade flies through smoke and
   damages normally, so smoke denies the shot at the moment it is taken, not mid-air.

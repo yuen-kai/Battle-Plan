@@ -28,18 +28,18 @@ Battle Plan is a Unity 6000.6 project using Netcode for GameObjects. The server 
 
 1. Multiplayer/session code establishes the match and `GameLoop` spawns walls and units.
 2. `GameLoop` enters `planning` and starts `PlanMovement.StartPlanning` on the local client.
-3. `PathSelection` edits movement routes. `PlanMovement` handles unit/card selection, ability targeting, previews, and commit state.
+3. Planning and dodging open with no selected unit. Seeded orders remain visible. During planning the selected unit shows a local, continuous aura while in ability mode. `PathSelection` edits movement routes. `PlanMovement` handles unit/card selection, ability targeting, previews, and commit state.
 4. Plans travel as `PathsDict`. The tuple is `(abilityMode, path)`: movement plans contain a route; ability plans contain the caster cell and, when required, the selected target cell.
-5. The server sanitizes submitted movement and ability plans in `GameLoop` before accepting them.
-6. Abilities that threaten a response window enter `dodging`; eligible units receive a short movement-only planning session.
+5. The server sanitizes submitted movement and ability plans in `GameLoop` before accepting them. Area abilities can target board edges. Smoke uses `GridSystem.GetBoardSquareFootprint` for targeting previews, bot scoring, telegraphs, deployment and replay. Only the covered board cells affect visibility.
+6. When any ability activates, `RunDodgePhase` enters `Activating`, whether or not the ability threatens a unit. It waits about 0.6 seconds for the planning auras to fade, then runs a 1.95-second reveal. Each caster’s `AbilityActivationAura` rises around the unit, holds until the reveal ends, then fades over about 0.4 seconds. A shorter aura marks the cast during execution and replay. During planning, `AbilityActivationAura.Preview` flares up around the selected unit in ability mode and stays on every unit with a planned ability, including after lock-in, until the plan changes or planning ends. `Release` sinks it back into the deck. At 0.8 seconds into the reveal the client draws attack paths and target areas for 1.15 seconds. `Unit.CastVisible` shows casters through fog and smoke from activation until cancellation or the end of the cast, including in recorded execution frames. This visibility does not grant automatic fire a target. A reconnect during the reveal restores the final previews. If a unit is threatened, the server then enters `Dodging`, sends private alerts and starts the full movement-only response window. Otherwise execution starts straight after the reveal.
 7. `GameLoop` enters `executing`, starts movement, and invokes each ability through `Ability.RunAbility`.
 8. Execution waits for shooting, abilities, overlap resolution, and return-fire windows before the next round or match result.
 
-The stable phase labels are `planning`, `dodging`, `executing`, and `idle`.
+The round progresses through `Planning`, optional `Activating` and `Dodging`, and `Executing`.
 
 ### Tutorial
 
-The loopback tutorial runs three single-round boards. `TutorialSession` selects the crews and cells, and `TutorialDirector` guides the Soldier and scripts the opponent. Battling pauses in `Shooting.InitiateShooting` before the Soldier fires. Using Abilities isolates the grenade preview wall. Dodging Abilities starts with a committed hold and enemy grenade. After execution, `GameLoopTemp` waits for the lesson card, then uses `RebuildPracticeBoard` to reset the map and crews or finishes the tutorial.
+The loopback tutorial runs three single-round boards. `TutorialSession` selects the crews and cells, and `TutorialDirector` guides the Soldier and scripts the opponent. Battling pauses in `Shooting.InitiateShooting` before the Soldier fires. Using Abilities isolates the grenade preview wall, and its scripted enemy dive waits 1.5 seconds after the reveal. Dodging Abilities pauses for 1.5 seconds, then starts with a committed hold and enemy grenade. The player's finished dodge stays drawn for 1.5 seconds after release before it is submitted. After execution, `GameLoopTemp` waits for the lesson card, then uses `RebuildPracticeBoard` to reset the map and crews or finishes the tutorial.
 
 ## Game modes
 
@@ -53,9 +53,32 @@ step 8 and nothing else.
 | King of the Hill | `ResolveKingOfTheHillRound` advances a control streak | `replicatedHillControl` |
 | Escort the President | `ResolveEscortRound` reads each president into a standing and asks `EscortSeries.ResolveLeg` | `replicatedEscortState` + the static `EscortSeries` |
 
+The board carries all King of the Hill control information; the HUD hill readout stays hidden.
+`GameLoop.HillControlDisplay` keeps the original `ObjectiveOutline` border, in the holder's color or
+neutral when the hill is empty or contested. It adds a translucent fill that grows from the border
+toward the centre, one third per round held. A contested hill fills completely in the neutral cream.
+`UpdateKingOfTheHillOverlay` runs the `AnimateHillFill` coroutine, which moves the fill about 0.5 s
+per round and crossfades its color over 0.35 s. A newly built display, such as after a reconnect,
+snaps straight to the current state.
+
 Enum ids are a wire contract. Id 2 was Capture the Flag and is retired — an older peer can still put
 it on the wire, so `MatchOptions.Sanitized` must keep folding unknown ids back to Elimination, and a
 new mode takes the next free id rather than reusing a retired one.
+
+### Trophy road unlocks
+
+`PlayerProfile.Road` is the single ordered list of `TrophyMilestone` rewards stored in PlayerPrefs:
+units (`RoadReward.Unit`), modes (`RoadReward.Mode`), and per-mode fog of war (`RoadReward.Fog`).
+Elimination with full visibility is the starter mode. `PlayerProfile.GameMode` falls back to the
+starter mode while the stored mode is locked, and `PlayerProfile.FogOfWar` reads false until that
+mode's fog entry is reached, so `BattleSession` and `JoinGameUIController` always get unlocked
+options. The home mode modal disables locked modes and the fog toggle. Only the home Battle path
+applies these locks: the Friendly battle screen still lets the player choose any mode and fog setting.
+`TitleScreenUIController.ShowReward` draws a unit portrait, or a mode icon with a fog badge for fog
+entries, on the road node, the next-unlock chip, and the unlock reveal card. In the Editor and in
+development builds (`Debug.isDebugBuild`), tapping a road node calls `PlayerProfile.SetProgress`.
+That sets current and best trophies to the node's threshold, relocks everything above it, and plays
+the reveal for the node landed on.
 
 ### Escort the President
 
@@ -201,6 +224,10 @@ on the same cells whether or not the animation finishes. Disabling a caster mid-
 dying mid-rally) runs `OnAbilityInterrupted` too, whether or not the ability was in an interruptible
 window.
 
+`AreaLock` re-raycasts its beam end every frame while the lock holds. When a wall it stopped at is
+destroyed (or a blocking shield drops), the server beam, the client beams through
+`MoveLaserEndClientRpc` and the replay `LaserBeam` cue all extend to the next blocker.
+
 Planning previews ask an ability for optional path points through `BuildPlannedPath`. Runtime effect code remains in the concrete ability.
 
 ## Shooting and projectile flow
@@ -290,6 +317,10 @@ shake offset before navigation changes the resting camera pose, then continues t
 new pose.
 
 ## Running on mobile
+
+In Unity, **Battle Plan → Phone Preview** switches the Game view to the handheld layout for the
+current editor session. A plain landscape preview reserves 12% of the screen height at each side
+and 5% at the bottom. Device Simulator and phones use their own safe areas.
 
 `MobileDisplay` fits the shared `BattlePlanPanelSettings` panel to the device. A handheld is
 measured in density-independent units instead of against the authored 1920x1080 reference, which is

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -86,6 +87,40 @@ public class AbilityPathIndicator : MonoBehaviour
             ShowChevron(sampled[count - 1], sampled[count - 1] - sampled[count - 2], color);
         else
             ShowGroundTrack(sampled[0], sampled[count - 1], color);
+    }
+
+    public void Reveal(float duration)
+    {
+        if (path.positionCount >= 2)
+            StartCoroutine(TracePath(duration));
+    }
+
+    private IEnumerator TracePath(float duration)
+    {
+        Vector3[] points = new Vector3[path.positionCount];
+        path.GetPositions(points);
+        chevronLine.enabled = false;
+        groundTrack.enabled = false;
+        int completed = 0;
+        for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+        {
+            float position = (points.Length - 1) * elapsed / duration;
+            int segment = Mathf.Min(Mathf.FloorToInt(position), points.Length - 2);
+            path.positionCount = segment + 2;
+            while (completed < segment)
+            {
+                completed++;
+                path.SetPosition(completed, points[completed]);
+            }
+            Vector3 tip = Vector3.Lerp(points[segment], points[segment + 1], position - segment);
+            path.SetPosition(segment + 1, tip);
+            yield return null;
+        }
+
+        path.positionCount = points.Length;
+        path.SetPositions(points);
+        chevronLine.enabled = true;
+        groundTrack.enabled = true;
     }
 
     private void ShowChevron(Vector3 tip, Vector3 approach, Color color)

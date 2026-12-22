@@ -394,9 +394,9 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
             yield break;
 
         yield return WaitFor(
-            () => Showing(TutorialDirector.Cue.UseAbility),
+            () => Showing(TutorialDirector.Cue.SelectUnit),
             5f,
-            "the Soldier tap"
+            "the Soldier selection tap"
         );
         Check(
             !timedOut && GameHUDController.Instance.TutorialGuide.Current == TutorialGuide.Gesture.TapBoard,
@@ -406,6 +406,13 @@ public sealed class DevTutorialE2ETestRunner : MonoBehaviour
         player = Unit(GameLoop.HostTeamIndex);
         enemy = Unit(GameLoop.OpponentTeamIndex);
         Check(GameLoop.wallLayout.SetEquals(new[] { new Vector2Int(7, 5) }), "grenade cover is isolated");
+        Check(PlanMovement.Instance.TrySelectPlanningUnit(player), "the first tap selects the Soldier");
+        yield return WaitFor(
+            () => Showing(TutorialDirector.Cue.UseAbility),
+            5f,
+            "the Soldier ability tap"
+        );
+        Check(!timedOut, "a selected Soldier is prompted to use Grenade", Cue().ToString());
         Check(
             PlanMovement.Instance.TrySwitchToAbilityPlan(player),
             "tapping the selected Soldier arms Grenade"

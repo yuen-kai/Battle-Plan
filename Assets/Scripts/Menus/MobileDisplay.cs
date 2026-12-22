@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Screen = UnityEngine.Device.Screen;
+using SystemInfo = UnityEngine.Device.SystemInfo;
 
 // Desktop panels use the 1920x1080 reference; phones fix the short side and tablets scale by density.
 // Handheld panels get the `handheld` USS class, and registered screens receive cutout insets in panel units.
@@ -27,8 +29,31 @@ public static class MobileDisplay
     private static bool restoreHooked;
 
 #if UNITY_EDITOR
+    private const string PhonePreviewMenu = "Battle Plan/Phone Preview";
+
     /// <summary>Lays the Editor out as a phone without Unity Remote, so a sized Game view can stand in for one.</summary>
     public static bool EditorSimulateHandheld;
+
+    [UnityEditor.InitializeOnLoadMethod]
+    private static void RestorePhonePreview()
+    {
+        EditorSimulateHandheld = UnityEditor.SessionState.GetBool(PhonePreviewMenu, false);
+    }
+
+    [UnityEditor.MenuItem(PhonePreviewMenu)]
+    private static void TogglePhonePreview()
+    {
+        EditorSimulateHandheld = !EditorSimulateHandheld;
+        UnityEditor.SessionState.SetBool(PhonePreviewMenu, EditorSimulateHandheld);
+        UnityEditor.Menu.SetChecked(PhonePreviewMenu, EditorSimulateHandheld);
+    }
+
+    [UnityEditor.MenuItem(PhonePreviewMenu, true)]
+    private static bool ValidatePhonePreview()
+    {
+        UnityEditor.Menu.SetChecked(PhonePreviewMenu, EditorSimulateHandheld);
+        return true;
+    }
 #endif
 
     public static bool IsHandheldDevice(DeviceType deviceType) =>
@@ -144,21 +169,32 @@ public static class MobileDisplay
         {
             registration = new Registration { Document = document };
             registrations.Add(registration);
+            document.rootVisualElement?.RegisterCallback<GeometryChangedEvent, Registration>(
+                OnScreenLayout, registration
+            );
         }
         registration.ApplyPanelInsets = applyPanelInsets;
 
         EnsureDriver();
         Apply(registration);
+    }
 
-        // The panel's scale is unknown until its first layout, so insets are measured again on the first geometry pass.
-        document.rootVisualElement?.schedule.Execute(() => Apply(registration));
+    private static void OnScreenLayout(GeometryChangedEvent evt, Registration registration)
+    {
+        if (evt.oldRect.size != evt.newRect.size)
+            Apply(registration);
     }
 
     public static void ForgetScreen(UIDocument document)
     {
         Registration registration = Find(document);
         if (registration != null)
+        {
+            document.rootVisualElement?.UnregisterCallback<GeometryChangedEvent, Registration>(
+                OnScreenLayout
+            );
             registrations.Remove(registration);
+        }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -207,7 +243,23 @@ public static class MobileDisplay
             registration.ApplyPanelInsets(insets);
         else
             ApplyScreenPadding(root, insets);
+
+        VisualElement screen = root.Q("screen") ?? root;
+        foreach (VisualElement child in screen.Children())
+        {
+            if (!child.ClassListContains("modal-shade"))
+                continue;
+
+            float side = child.ClassListContains("results-overlay") ? 96f : 0f;
+            child.style.paddingLeft = ModalPadding(insets.x, side);
+            child.style.paddingRight = ModalPadding(insets.z, side);
+            child.style.paddingTop = ModalPadding(insets.y);
+            child.style.paddingBottom = ModalPadding(insets.w);
+        }
     }
+
+    private static StyleLength ModalPadding(float inset, float minimum = 0f) =>
+        inset > 0f ? new StyleLength(Mathf.Max(inset + 12f, minimum)) : StyleKeyword.Null;
 
     // Unity Remote reports the Editor's own device and monitor density, so while connected the Editor lays out as the phone.
     private static DeviceType CurrentDeviceType(out float screenDpi)
@@ -253,6 +305,17 @@ public static class MobileDisplay
     {
         Vector2 screenPixels = new(Screen.width, Screen.height);
         Vector4 pixels = SafeAreaInsetPixels(Screen.safeArea, screenPixels);
+#if UNITY_EDITOR
+        // A plain landscape Game view has neither a notch nor a home indicator.
+        if (
+            EditorSimulateHandheld
+            && pixels == Vector4.zero
+            && screenPixels.x > screenPixels.y
+            && !UnityEditor.EditorApplication.isRemoteConnected
+            && !IsHandheldDevice(SystemInfo.deviceType)
+        )
+            pixels = new Vector4(0.12f, 0f, 0.12f, 0.05f) * screenPixels.y;
+#endif
         if (panel == null || pixels == Vector4.zero)
             return Vector4.zero;
 

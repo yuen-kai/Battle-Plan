@@ -75,6 +75,12 @@ public class AreaLock : Ability
         while (elapsed < abilityTime && !CheckForCrossingTarget(startPosition, targetPosition))
         {
             elapsed += Time.deltaTime;
+            Vector3 currentEnd = ComputeBeamEnd(startPosition, targetPosition);
+            if ((currentEnd - beamEnd).sqrMagnitude > 0.0001f)
+            {
+                beamEnd = currentEnd;
+                MoveBeamEnd(startPosition, beamEnd);
+            }
             yield return null;
         }
         if (elapsed >= abilityTime)
@@ -100,6 +106,24 @@ public class AreaLock : Ability
             finalEnd = hit.point;
         }
         return finalEnd;
+    }
+
+    private void MoveBeamEnd(Vector3 start, Vector3 end)
+    {
+        serverBeam?.SetPositions(start, end);
+        MoveLaserEndClientRpc(start, end);
+        if (GameLoop.Instance == null)
+            return;
+        GameLoop.Instance.EndReplayFx(laserReplayEvent);
+        laserReplayEvent = GameLoop.Instance.RecordReplayFx(ReplayFxCue.LaserBeam, gameObject, start, end);
+    }
+
+    [ClientRpc]
+    private void MoveLaserEndClientRpc(Vector3 start, Vector3 end)
+    {
+        if (IsServer || clientBeam == null)
+            return;
+        clientBeam.SetPositions(start, end);
     }
 
     [ClientRpc]

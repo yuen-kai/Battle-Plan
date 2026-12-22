@@ -458,9 +458,6 @@ public class CharacterSelectionUIController : NetworkBehaviour
         }
 
         button.name = $"selected-slot-{index}";
-        Label indexLabel = button.Q<Label>("selected-slot-index");
-        if (indexLabel != null)
-            indexLabel.text = (index + 1).ToString();
 
         return new SelectedSlotView(
             viewRoot,
@@ -476,22 +473,22 @@ public class CharacterSelectionUIController : NetworkBehaviour
         Button button = new() { name = "selected-slot-button" };
         button.AddToClassList("selected-slot");
 
-        Label index = new("1") { name = "selected-slot-index" };
-        index.AddToClassList("selected-slot__index");
         VisualElement portrait = new() { name = "selected-slot-portrait" };
         portrait.AddToClassList("selected-slot__portrait");
         VisualElement copy = new();
         copy.AddToClassList("selected-slot__copy");
-        Label unitName = new("Open slot") { name = "selected-slot-name" };
+        Label unitName = new("+") { name = "selected-slot-name" };
         unitName.AddToClassList("selected-slot__name");
-        Label detail = new("Choose a unit") { name = "selected-slot-detail" };
+        Label detail = new() { name = "selected-slot-detail" };
         detail.AddToClassList("selected-slot__detail");
 
         copy.Add(unitName);
         copy.Add(detail);
-        button.Add(index);
         button.Add(portrait);
         button.Add(copy);
+        Label remove = new("×") { name = "selected-slot-remove", pickingMode = PickingMode.Ignore };
+        remove.AddToClassList("selected-slot__remove");
+        button.Add(remove);
         return button;
     }
 
@@ -933,7 +930,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         if (!localSelectionSubmitted)
         {
             int selectedCount = selectedUnits.Count(index => index >= 0);
-            SetStatus($"{selectedCount} / {UnitsPerPlayer} selected", false);
+            SetStatus($"{selectedCount} / {UnitsPerPlayer}", false);
             return;
         }
 
@@ -1110,6 +1107,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
         private readonly VisualElement portrait;
         private readonly Label unitName;
         private readonly Label detail;
+        private readonly Label remove;
 
         public SelectedSlotView(
             VisualElement root,
@@ -1124,6 +1122,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
             this.portrait = portrait;
             this.unitName = unitName;
             this.detail = detail;
+            remove = button.Q<Label>("selected-slot-remove");
         }
 
         public void Configure(UnitData data, bool filled, bool canEdit, bool isPresidentSlot)
@@ -1131,6 +1130,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
             Button.EnableInClassList("selected-slot--filled", filled);
             Button.EnableInClassList("selected-slot--president", isPresidentSlot);
             Button.SetEnabled(filled && canEdit);
+            remove?.EnableInClassList("hidden", !filled || !canEdit);
             Button.tooltip = isPresidentSlot
                 ? "The president takes this slot in the legs your crew escorts"
                 : (
@@ -1139,13 +1139,13 @@ public class CharacterSelectionUIController : NetworkBehaviour
                         : "Open crew slot"
                 );
             if (unitName != null)
-                unitName.text = filled && data != null ? data.unitName : "Open slot";
+                unitName.text = filled && data != null ? data.unitName : "+";
             if (detail != null)
             {
-                detail.text = isPresidentSlot ? "President stands in here"
+                detail.text = isPresidentSlot ? "President on escort"
                     : filled && data != null && !string.IsNullOrWhiteSpace(data.abilityName)
                         ? data.abilityName
-                    : "Choose a unit";
+                    : string.Empty;
             }
             SetBackgroundImage(portrait, filled && data != null ? data.unitSprite : null);
         }

@@ -10,9 +10,18 @@ public class Unit : NetworkBehaviour
     private readonly NetworkVariable<int> teamIndex = new(-1);
     private readonly NetworkVariable<int> rosterSlot = new(-1);
     private readonly NetworkVariable<int> abilityCooldownRoundsRemaining = new(0);
+    private readonly NetworkVariable<bool> castVisible = new(false);
     private readonly NetworkVariable<byte> cosmeticLevel = new(0);
 
     private readonly NetworkVariable<StunState> stunState = new();
+
+    public bool CastVisible => castVisible.Value;
+
+    public void SetCastVisible(bool visible)
+    {
+        if (IsServer && IsSpawned)
+            castVisible.Value = visible;
+    }
 
     public int TeamIndex => teamIndex.Value;
     public int RosterSlot => rosterSlot.Value;

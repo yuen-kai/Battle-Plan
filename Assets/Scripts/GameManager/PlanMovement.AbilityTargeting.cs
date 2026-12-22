@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public enum AbilityTargetValidationReason : byte
@@ -69,14 +70,6 @@ public partial class PlanMovement
             GameLoop.gridBounds.Contains(new Vector2(square.x, square.z)),
             GameLoop.wallLayout.Contains(selectedCell)
         );
-        if (
-            validation == AbilityTargetValidationReason.Valid
-            && selectedUnit.GetComponent<Smoke>() != null
-            && !GridSystem.IsSquareFootprintInBounds(selectedCell, Smoke.FootprintRadius)
-        )
-        {
-            validation = AbilityTargetValidationReason.OutOfBounds;
-        }
 
         if (validation == AbilityTargetValidationReason.TargetNotRequired)
         {
@@ -195,12 +188,57 @@ public partial class PlanMovement
         return PlanPathStyle.GetRouteColor(rosterSlot, selected);
     }
 
-    // MoveOverlayCell is opaque at y=0.2 (Inner at 0.227); transparent markers at or below that fail the
-    // depth test against it, so ability markers must sit above both.
     private const float AbilityIndicatorHeight = 0.26f;
+
+    private readonly Dictionary<GameObject, AbilityActivationAura> abilityAuras = new();
+
+    private void RefreshAbilityAuras()
+    {
+        foreach (GameObject unit in abilityAuras.Keys.ToList())
+        {
+            if (!ShowsAbilityAura(unit))
+                ReleaseAbilityAura(unit);
+        }
+
+        if (planVisualsFolder == null)
+            return;
+
+        foreach (GameObject unit in plans.Keys)
+        {
+            if (!ShowsAbilityAura(unit))
+                continue;
+            if (abilityAuras.TryGetValue(unit, out AbilityActivationAura aura) && aura != null)
+                continue;
+
+            abilityAuras[unit] = AbilityActivationAura.Preview(
+                unit.transform,
+                GameLoop.GetTeamColorForViewer(TeamOf(unit)),
+                planVisualsFolder.transform
+            );
+        }
+    }
+
+    // A caster without a chosen target only shows its aura while it is selected.
+    private bool ShowsAbilityAura(GameObject unit)
+    {
+        if (!useUnitCards || !IsPlanningUnitAvailable(unit)
+            || !plans.TryGetValue(unit, out (bool abilityMode, List<Vector3> squares) order) || !order.abilityMode)
+            return false;
+
+        UnitData unitData = unit.GetComponent<Movement>()?.unitData;
+        bool targetChosen = order.squares?.Count >= 2 || (unitData != null && !unitData.selectAbilitySquare);
+        return targetChosen || unit == HighlightedUnit;
+    }
+
+    private void ReleaseAbilityAura(GameObject unit)
+    {
+        if (abilityAuras.Remove(unit, out AbilityActivationAura aura) && aura != null)
+            aura.Release();
+    }
 
     private void RefreshAbilityIndicators()
     {
+        RefreshAbilityAuras();
         ClearAbilityIndicators();
         foreach (KeyValuePair<GameObject, (bool, List<Vector3>)> entry in plans)
         {
@@ -460,7 +498,7 @@ public partial class PlanMovement
         float halfCell = cellSize * 0.46f;
         float lineWidth = Mathf.Max(0.04f, cellSize * 0.04f);
 
-        foreach (Vector2Int cell in GridSystem.GetSquareFootprint(center, radius))
+        foreach (Vector2Int cell in GridSystem.GetBoardSquareFootprint(center, radius))
         {
             GameObject cellOutline = new($"AbilityTargetCell_{cell.x}_{cell.y}");
             cellOutline.transform.SetParent(host.transform, true);

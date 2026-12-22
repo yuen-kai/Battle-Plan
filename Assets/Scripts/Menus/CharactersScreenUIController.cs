@@ -30,7 +30,6 @@ public class CharactersScreenUIController : MonoBehaviour
     private Button titleButton;
     private Button prevButton;
     private Button nextButton;
-    private Label rosterCount;
     private Label unitClassLabel;
     private Label unitNameLabel;
     private Label abilityNameLabel;
@@ -98,7 +97,6 @@ public class CharactersScreenUIController : MonoBehaviour
         nextButton = RequireElement<Button>("carousel-next-button");
         classFilters = RequireElement<VisualElement>("class-filters");
         dotStrip = RequireElement<VisualElement>("carousel-dots");
-        rosterCount = RequireElement<Label>("roster-count");
         unitClassLabel = RequireElement<Label>("unit-class");
         unitNameLabel = RequireElement<Label>("unit-name");
         abilityNameLabel = RequireElement<Label>("ability-name");
@@ -270,9 +268,6 @@ public class CharactersScreenUIController : MonoBehaviour
 
         foreach (ClassFilterView view in filterViews)
             view.SetActive(view.UnitClass == activeFilter);
-
-        if (rosterCount != null)
-            rosterCount.text = visibleUnits.Count == 1 ? "1 unit" : $"{visibleUnits.Count} units";
 
         BuildDots();
         // Focus only moves if the filter removes it.

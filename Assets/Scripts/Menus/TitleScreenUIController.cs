@@ -16,7 +16,7 @@ public class TitleScreenUIController : MonoBehaviour
     private const float BurstSeconds = 0.7f;
     private const float RaysDegreesPerSecond = 9f;
     private const long CountUpDelayMilliseconds = 350;
-    private const float FallbackPlateRoom = 72f;
+    private const float FallbackPlateRoom = 52f;
 
     private static int shownTrophies = -1;
     private static int shownBucks = -1;
@@ -88,6 +88,7 @@ public class TitleScreenUIController : MonoBehaviour
     private VisualElement unlockPortrait;
     private Label unlockName;
     private Label unlockClass;
+    private Label unlockEyebrow;
     private Button unlockContinueButton;
 
     private readonly List<Button> slotButtons = new();
@@ -224,6 +225,7 @@ public class TitleScreenUIController : MonoBehaviour
         unlockPortrait = RequireElement<VisualElement>("unlock-portrait");
         unlockName = RequireElement<Label>("unlock-name");
         unlockClass = RequireElement<Label>("unlock-class");
+        unlockEyebrow = RequireElement<Label>("unlock-eyebrow");
         unlockContinueButton = RequireElement<Button>("unlock-continue-button");
         clickSoundButtons = new[]
         {
@@ -384,7 +386,8 @@ public class TitleScreenUIController : MonoBehaviour
         if (trophyNext != null)
             trophyNext.text = hasNext ? CurrencyTicker.Format(next.Trophies) : string.Empty;
         trophyNextChip?.EnableInClassList("hidden", !hasNext);
-        SetPortrait(trophyNextPortrait, hasNext ? UnitAt(next.UnitIndex) : null);
+        if (hasNext)
+            ShowReward(trophyNextPortrait, next);
         trophyNextPortrait?.EnableInClassList("hidden", !hasNext);
 
         RefreshCrewStage();
@@ -447,11 +450,8 @@ public class TitleScreenUIController : MonoBehaviour
             plate.AddToClassList("home-plate");
             VisualElement card = new() { pickingMode = PickingMode.Ignore };
             card.AddToClassList("home-plate__card");
-            Label index = new($"Slot {slot + 1}") { pickingMode = PickingMode.Ignore };
-            index.AddToClassList("home-plate__slot");
             Label name = new(data != null ? data.unitName : "Empty") { pickingMode = PickingMode.Ignore };
             name.AddToClassList("home-plate__name");
-            card.Add(index);
             card.Add(name);
             plate.Add(card);
             plate.clicked += PlayClick;
@@ -587,7 +587,7 @@ public class TitleScreenUIController : MonoBehaviour
         if (modeName != null)
             modeName.text = new MatchOptions { gameMode = mode }.GameModeDisplayName;
         if (modeDetail != null)
-            modeDetail.text = fog ? "Fog of war on" : "Fog of war off";
+            modeDetail.text = fog ? "Fog of war" : "Full visibility";
         modeFogIcon?.EnableInClassList("home-mode__fog--off", !fog);
         if (modeIcon != null)
         {
@@ -598,7 +598,23 @@ public class TitleScreenUIController : MonoBehaviour
         modeEliminationButton?.EnableInClassList("button--selected", mode == GameMode.Elimination);
         modeKingButton?.EnableInClassList("button--selected", mode == GameMode.KingOfTheHill);
         modeEscortButton?.EnableInClassList("button--selected", mode == GameMode.EscortThePresident);
+        RefreshModeLock(modeEliminationButton, PlayerProfile.ModeThreshold(GameMode.Elimination), PlayerProfile.IsModeUnlocked(GameMode.Elimination));
+        RefreshModeLock(modeKingButton, PlayerProfile.ModeThreshold(GameMode.KingOfTheHill), PlayerProfile.IsModeUnlocked(GameMode.KingOfTheHill));
+        RefreshModeLock(modeEscortButton, PlayerProfile.ModeThreshold(GameMode.EscortThePresident), PlayerProfile.IsModeUnlocked(GameMode.EscortThePresident));
         fogToggle?.SetValueWithoutNotify(fog);
+        fogToggle?.SetEnabled(PlayerProfile.IsFogUnlocked(mode));
+        RefreshModeLock(fogToggle?.parent, PlayerProfile.FogThreshold(mode), PlayerProfile.IsFogUnlocked(mode));
+    }
+
+    private static void RefreshModeLock(VisualElement owner, int threshold, bool unlocked)
+    {
+        if (owner == null)
+            return;
+        if (owner is Button button)
+            button.SetEnabled(unlocked);
+        owner.Q<VisualElement>(className: "home-unit__lock")?.RemoveFromHierarchy();
+        if (!unlocked && threshold >= 0)
+            owner.Add(BuildLockBadge(threshold));
     }
 
     private UnitData UnitAt(int unitIndex)
@@ -619,11 +635,56 @@ public class TitleScreenUIController : MonoBehaviour
     {
         if (element == null)
             return;
+        foreach (VisualElement icon in element.Query<VisualElement>(className: "home-reward-icon").ToList())
+            icon.RemoveFromHierarchy();
         element.style.backgroundImage =
             data != null && data.unitSprite != null
                 ? new StyleBackground(data.unitSprite)
                 : new StyleBackground(StyleKeyword.None);
     }
+
+    private void ShowReward(VisualElement element, TrophyMilestone milestone)
+    {
+        if (element == null)
+            return;
+        if (milestone.Reward == RoadReward.Unit)
+        {
+            SetPortrait(element, UnitAt(milestone.UnitIndex));
+            return;
+        }
+
+        SetPortrait(element, null);
+        element.Add(RewardIcon(ModeIconClass(milestone.Mode), "home-reward-icon"));
+        if (milestone.Reward == RoadReward.Fog)
+            element.Add(RewardIcon("toy-icon--fog", "home-reward-icon", "home-reward-icon--badge"));
+    }
+
+    private static VisualElement RewardIcon(params string[] classes)
+    {
+        VisualElement icon = new() { pickingMode = PickingMode.Ignore };
+        icon.AddToClassList("toy-icon");
+        foreach (string className in classes)
+            icon.AddToClassList(className);
+        return icon;
+    }
+
+    private static string ModeIconClass(GameMode mode) =>
+        mode switch
+        {
+            GameMode.KingOfTheHill => "toy-icon--hill",
+            GameMode.EscortThePresident => "toy-icon--escort",
+            _ => "toy-icon--elimination",
+        };
+
+    private static string ModeName(GameMode mode) => new MatchOptions { gameMode = mode }.GameModeDisplayName;
+
+    private string RewardName(TrophyMilestone milestone) =>
+        milestone.Reward switch
+        {
+            RoadReward.Mode => ModeName(milestone.Mode),
+            RoadReward.Fog => $"{ModeName(milestone.Mode)} fog",
+            _ => UnitName(milestone.UnitIndex),
+        };
 
     // === MATCH LAUNCH ===
 
@@ -703,16 +764,12 @@ public class TitleScreenUIController : MonoBehaviour
             button.AddToClassList("button");
             button.AddToClassList("home-slot");
             button.EnableInClassList("home-slot--last", slot == crew.Length - 1);
-            Label index = new($"Slot {slot + 1}") { pickingMode = PickingMode.Ignore };
-            index.AddToClassList("toy-button__label");
-            index.AddToClassList("home-slot__index");
             VisualElement portrait = new() { name = "portrait", pickingMode = PickingMode.Ignore };
             portrait.AddToClassList("home-slot__portrait");
             portrait.Add(BuildSwapIcon());
             Label name = new() { name = "name", pickingMode = PickingMode.Ignore };
             name.AddToClassList("toy-button__label");
             name.AddToClassList("home-slot__name");
-            button.Add(index);
             button.Add(portrait);
             button.Add(name);
             button.clicked += PlayClick;
@@ -1115,6 +1172,7 @@ public class TitleScreenUIController : MonoBehaviour
         card.Add(grid);
         card.Add(NodeName("Starting crew"));
         node.Add(Threshold(0));
+        AllowProgressJump(card, 0);
         return node;
     }
 
@@ -1124,11 +1182,40 @@ public class TitleScreenUIController : MonoBehaviour
         VisualElement card = node.Q<VisualElement>("card");
         VisualElement portrait = new() { pickingMode = PickingMode.Ignore };
         portrait.AddToClassList("home-road-node__portrait");
-        SetPortrait(portrait, UnitAt(milestone.UnitIndex));
+        ShowReward(portrait, milestone);
         card.Add(portrait);
-        card.Add(NodeName(UnitName(milestone.UnitIndex)));
+        card.Add(NodeName(RewardName(milestone)));
         node.Add(Threshold(milestone.Trophies));
+        AllowProgressJump(card, milestone.Trophies);
         return node;
+    }
+
+    private void AllowProgressJump(VisualElement card, int trophies)
+    {
+        if (!Debug.isDebugBuild)
+            return;
+        card.pickingMode = PickingMode.Position;
+        card.RegisterCallback<ClickEvent>(_ => JumpToProgress(trophies));
+    }
+
+    private void JumpToProgress(int trophies)
+    {
+        PlayClick();
+        PlayerProfile.SetProgress(trophies);
+        foreach (TrophyMilestone unlock in PlayerProfile.TakeUnrevealedUnlocks())
+            pendingUnlocks.Enqueue(unlock);
+        if (pendingUnlocks.Count > 0)
+        {
+            holdCounters = true;
+            ShowNextUnlock();
+            return;
+        }
+
+        crew = PlayerProfile.GetCrew(Catalog);
+        BuildCrewEditor();
+        RefreshHome();
+        BuildRoad();
+        ScrollRoadToPlayer();
     }
 
     private static VisualElement NewNode(bool reached, bool isNext)
@@ -1186,12 +1273,26 @@ public class TitleScreenUIController : MonoBehaviour
 
         CloseModal(false);
         TrophyMilestone unlock = pendingUnlocks.Dequeue();
-        UnitData data = UnitAt(unlock.UnitIndex);
-        SetPortrait(unlockPortrait, data);
+        ShowReward(unlockPortrait, unlock);
+        UnitData data = unlock.Reward == RoadReward.Unit ? UnitAt(unlock.UnitIndex) : null;
+        if (unlockEyebrow != null)
+            unlockEyebrow.text = unlock.Reward switch
+            {
+                RoadReward.Mode => "New mode unlocked",
+                RoadReward.Fog => "Fog of war unlocked",
+                _ => "New unit unlocked",
+            };
         if (unlockName != null)
-            unlockName.text = data != null ? data.unitName : "New unit";
+            unlockName.text = unlock.Reward == RoadReward.Unit
+                ? data != null ? data.unitName : "New unit"
+                : ModeName(unlock.Mode);
         if (unlockClass != null)
-            unlockClass.text = data != null ? data.unitClass.ToString() : string.Empty;
+            unlockClass.text = unlock.Reward switch
+            {
+                RoadReward.Mode => "Full visibility",
+                RoadReward.Fog => "Fog of war",
+                _ => data != null ? data.unitClass.ToString() : string.Empty,
+            };
 
         unlockOverlay.RemoveFromClassList("hidden");
         unlockOverlay.BringToFront();

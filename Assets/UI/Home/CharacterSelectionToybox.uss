@@ -35,10 +35,6 @@
     text-shadow: 0 1px 7px var(--toy-scrim);
 }
 
-.toybox-ui.roster-screen .roster-header .section-label {
-    color: var(--toy-text);
-}
-
 /* Absorbs the vertical slack. It must carry no min-height, or a strip of backdrop shows under the console. */
 .roster-model-stage {
     flex-grow: 1;
@@ -71,11 +67,6 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: var(--toy-space-sm);
-}
-
-.library-head__label {
-    margin-bottom: 0;
-    flex-shrink: 0;
 }
 
 .class-chips {
@@ -293,10 +284,6 @@
     padding-left: var(--toy-space-lg);
 }
 
-.match-rail__label {
-    align-self: flex-start;
-}
-
 /* Sized 3:2 by hand: USS has no aspect-ratio property. */
 .map-preview {
     width: 372px;
@@ -451,26 +438,10 @@
     border-left-color: var(--toy-primary);
 }
 
-.selected-slot__index {
-    width: 24px;
-    min-width: 24px;
-    margin-right: 10px;
-    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
-    font-size: var(--toy-type-title-lg);
-    -unity-font-style: normal;
-    color: var(--toy-text-copy);
-    letter-spacing: var(--toy-track-title);
-    -unity-text-align: middle-center;
-}
-
-.selected-slot--filled .selected-slot__index {
-    color: var(--toy-text-on-accent-quiet);
-}
-
 /* 4:3 to match the portrait file. USS has no aspect-ratio property, so every breakpoint that
    resizes one dimension resizes both. */
 .selected-slot__portrait {
-    visibility: hidden;
+    display: none;
     width: 80px;
     min-width: 80px;
     height: 60px;
@@ -479,9 +450,8 @@
     -unity-background-scale-mode: scale-to-fit;
 }
 
-/* Hidden, not undisplayed: an empty slot must measure what a filled one does. */
 .selected-slot--filled .selected-slot__portrait {
-    visibility: visible;
+    display: flex;
 }
 
 .selected-slot__copy {
@@ -492,6 +462,7 @@
 }
 
 .selected-slot__name {
+    -unity-text-align: middle-center;
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
     font-size: var(--toy-type-body-lg);
     -unity-font-style: normal;
@@ -501,7 +472,13 @@
     overflow: hidden;
 }
 
+.selected-slot__remove {
+    font-size: var(--toy-type-title);
+    color: var(--toy-text-on-accent-quiet);
+}
+
 .selected-slot--filled .selected-slot__name {
+    -unity-text-align: middle-left;
     color: var(--toy-text-on-deep);
 }
 
@@ -728,13 +705,6 @@
     display: none;
 }
 
-.phone .selected-slot__index {
-    width: 16px;
-    min-width: 16px;
-    margin-right: 5px;
-    font-size: var(--toy-type-title);
-}
-
 .phone .selected-slot__name {
     font-size: var(--toy-type-caption);
     white-space: normal;
@@ -794,7 +764,6 @@
 
 /* Handheld. */
 .handheld .roster-header,
-.handheld .library-head__label,
 .handheld .selection-head {
     display: none;
 }

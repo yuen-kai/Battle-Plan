@@ -90,15 +90,6 @@
     border-bottom-color: var(--toy-text-on-deep);
 }
 
-.characters-screen .class-bar__count {
-    margin-top: auto;
-    padding-top: var(--toy-space-lg);
-    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
-    font-size: var(--toy-type-caption);
-    color: var(--toy-text-copy);
-    letter-spacing: var(--toy-track-label);
-}
-
 /* Turntable stage */
 
 .carousel-stage {
@@ -363,10 +354,6 @@
     font-size: var(--toy-type-body);
 }
 
-.phone .class-bar__count {
-    display: none;
-}
-
 .phone .characters-screen .characters-dossier {
     margin-right: var(--toy-space-control-x);
     padding: 18px 16px;
@@ -397,11 +384,6 @@
 }
 
 /* Handheld. The panel is 600 units on its short side. */
-.handheld .class-bar__count,
-.handheld .dossier-ability-label {
-    display: none;
-}
-
 .handheld .toybox-ui.characters-screen .characters-back {
     align-self: flex-start;
     width: var(--toy-target);

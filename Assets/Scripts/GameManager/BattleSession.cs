@@ -44,7 +44,7 @@ public static class BattleSession
             roster[slot] = drawn[slot % drawn.Length];
 
         if (
-            PlayerProfile.TryGetNextMilestone(out TrophyMilestone next)
+            PlayerProfile.TryGetNextMilestone(RoadReward.Unit, out TrophyMilestone next)
             && RosterRules.IsUnitEligible(catalog, next.UnitIndex)
             && random.NextDouble() < NextUnlockChance
         )

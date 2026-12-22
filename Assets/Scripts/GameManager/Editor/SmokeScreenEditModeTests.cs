@@ -33,7 +33,7 @@ public class SmokeScreenEditModeTests
     {
         Assert.That(Smoke.FootprintRadius, Is.EqualTo(1));
         Assert.That(
-            GridSystem.GetSquareFootprint(new Vector2Int(4, 4), Smoke.FootprintRadius).Count,
+            GridSystem.GetBoardSquareFootprint(new Vector2Int(4, 4), Smoke.FootprintRadius).Count,
             Is.EqualTo(9)
         );
     }
@@ -55,7 +55,7 @@ public class SmokeScreenEditModeTests
             new(5, 5),
         };
 
-        List<Vector2Int> footprint = GridSystem.GetSquareFootprint(center, Smoke.FootprintRadius);
+        List<Vector2Int> footprint = GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius);
 
         CollectionAssert.AreEqual(
             expected,
@@ -70,98 +70,33 @@ public class SmokeScreenEditModeTests
         // Bots, server and client overlays rely on this ordering.
         CollectionAssert.AreEqual(
             footprint,
-            GridSystem.GetSquareFootprint(center, Smoke.FootprintRadius)
+            GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius)
         );
     }
 
-    // === Footprint: edge invalidity with no clipping ===
-
     [Test]
-    public void SmokeFootprint_ValidTargetBandIsTheBoardInsetByOneCell()
+    public void SmokeFootprint_ClipsEveryEdgeAndCornerWithoutMovingTheTarget()
     {
-        // A center is legal only when the whole 3x3 stays on the board: an inset-by-one band.
+        for (int y = 0; y < GridSystem.RowCount; y++)
         for (int x = 0; x < GridSystem.ColumnCount; x++)
         {
-            for (int y = 0; y < GridSystem.RowCount; y++)
-            {
-                bool expected =
-                    x >= 1
-                    && x <= GridSystem.ColumnCount - 2
-                    && y >= 1
-                    && y <= GridSystem.RowCount - 2;
-                Assert.That(
-                    GridSystem.IsSquareFootprintInBounds(
-                        new Vector2Int(x, y),
-                        Smoke.FootprintRadius
-                    ),
-                    Is.EqualTo(expected),
-                    $"Footprint validity mismatch at center ({x},{y})."
-                );
-            }
+            Vector2Int center = new(x, y);
+            var cells = GridSystem.GetBoardSquareFootprint(center, Smoke.FootprintRadius);
+            int width = x == 0 || x == GridSystem.ColumnCount - 1 ? 2 : 3;
+            int height = y == 0 || y == GridSystem.RowCount - 1 ? 2 : 3;
+            Assert.That(cells.Distinct().Count(), Is.EqualTo(width * height), center.ToString());
+            Assert.That(cells, Does.Contain(center));
+            Assert.That(cells.All(GridSystem.IsCellInBounds), Is.True);
+            Assert.That(cells.All(cell => (cell - center).sqrMagnitude <= 2), Is.True);
         }
     }
 
     [Test]
-    public void SmokeFootprint_EdgeCenterIsRejectedWholesaleAndNeverClipped()
+    public void SmokeFootprint_RejectsOffBoardCentersEvenWhenTheCloudWouldOverlap()
     {
-        Vector2Int edgeCenter = new(0, 5);
-
         Assert.That(
-            GridSystem.IsSquareFootprintInBounds(edgeCenter, Smoke.FootprintRadius),
-            Is.False,
-            "An off-board footprint must be rejected, not partially placed."
-        );
-
-        List<Vector2Int> footprint = GridSystem.GetSquareFootprint(
-            edgeCenter,
-            Smoke.FootprintRadius
-        );
-        Assert.That(
-            footprint.Count,
-            Is.EqualTo(9),
-            "The 3x3 shape is fixed regardless of position."
-        );
-        Assert.That(
-            footprint.Any(cell => !GridSystem.IsCellInBounds(cell)),
-            Is.True,
-            "An edge center genuinely overhangs the board."
-        );
-        Assert.That(
-            footprint.Count(GridSystem.IsCellInBounds),
-            Is.EqualTo(6),
-            "GetSquareFootprint returns the full 3x3; it is never trimmed to the in-bounds subset."
-        );
-
-        Vector2Int[] invalidCenters =
-        {
-            new(0, 0),
-            new(GridSystem.ColumnCount - 1, 0),
-            new(0, GridSystem.RowCount - 1),
-            new(GridSystem.ColumnCount - 1, GridSystem.RowCount - 1),
-            new(4, 0),
-            new(4, GridSystem.RowCount - 1),
-            new(0, 4),
-            new(GridSystem.ColumnCount - 1, 4),
-        };
-        foreach (Vector2Int center in invalidCenters)
-        {
-            Assert.That(
-                GridSystem.IsSquareFootprintInBounds(center, Smoke.FootprintRadius),
-                Is.False,
-                $"Edge/corner center {center} must be invalid."
-            );
-        }
-
-        Assert.That(
-            GridSystem.IsSquareFootprintInBounds(new Vector2Int(1, 1), Smoke.FootprintRadius),
-            Is.True
-        );
-        Assert.That(
-            GridSystem.IsSquareFootprintInBounds(
-                new Vector2Int(GridSystem.ColumnCount - 2, GridSystem.RowCount - 2),
-                Smoke.FootprintRadius
-            ),
-            Is.True
+            GridSystem.GetBoardSquareFootprint(new Vector2Int(-1, 0), Smoke.FootprintRadius),
+            Is.Empty
         );
     }
 

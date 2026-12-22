@@ -7,6 +7,7 @@ Shader "BattlePlan/AftermathSmoke"
         _LitColor ("Lit Color", Color) = (0.400, 0.346, 0.280, 1)
         _ShadowColor ("Shadow Color", Color) = (0.005, 0.0041, 0.0033, 1)
         _Opacity ("Opacity", Range(0, 1)) = 1
+        _BoardBounds ("Board Bounds", Vector) = (0, 0, 0, 0)
         _Erode ("Erode", Range(0, 1)) = 0
         _Tear ("Tear", Range(0, 2)) = 0.1
         _EdgeWidth ("Edge Width", Range(0.004, 0.3)) = 0.03
@@ -58,6 +59,7 @@ Shader "BattlePlan/AftermathSmoke"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
+                float4 _BoardBounds;
                 half4 _LitColor;
                 half4 _ShadowColor;
                 half _Opacity;
@@ -159,6 +161,14 @@ Shader "BattlePlan/AftermathSmoke"
 
             half4 frag(Varyings IN) : SV_Target
             {
+                if (_BoardBounds.z > _BoardBounds.x)
+                {
+                    // Project the billboard onto the board so the edge holds as the camera turns.
+                    float3 view = GetWorldSpaceViewDir(IN.positionWS);
+                    float2 ground = IN.positionWS.xz - view.xz * (IN.positionWS.y / max(view.y, 1e-4));
+                    clip(min(ground - _BoardBounds.xy, _BoardBounds.zw - ground));
+                }
+
                 float2 p = IN.uv - 0.5;
                 float2 warp = float2(
                     SmokeFbm(p * _WarpScale + _Seed * 0.83),

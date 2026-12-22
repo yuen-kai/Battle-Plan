@@ -265,13 +265,6 @@
     background-color: var(--toy-select-pressed);
 }
 
-.home-plate__slot {
-    font-size: var(--toy-type-caption);
-    -unity-font-style: bold;
-    letter-spacing: var(--toy-track-label);
-    color: var(--toy-text-muted);
-}
-
 .home-plate__name {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
     font-size: 20px;
@@ -280,11 +273,8 @@
     white-space: nowrap;
 }
 
-.home-plate:hover .home-plate__slot,
 .home-plate:hover .home-plate__name,
-.home-plate:focus .home-plate__slot,
 .home-plate:focus .home-plate__name,
-.home-plate:active .home-plate__slot,
 .home-plate:active .home-plate__name {
     color: var(--toy-text-on-deep);
 }
@@ -408,13 +398,6 @@
 
 .toybox-ui .home-slot--last {
     margin-right: 0;
-}
-
-.home-slot__index {
-    font-size: var(--toy-type-caption);
-    -unity-font-style: bold;
-    letter-spacing: var(--toy-track-label);
-    margin-bottom: 4px;
 }
 
 /* 4:3 to match the portrait file; every breakpoint resizes both dimensions. */
@@ -637,6 +620,31 @@
 }
 
 .home-road-node--locked .home-road-node__portrait {
+    -unity-background-image-tint-color: var(--toy-defeat);
+}
+
+.toybox-ui .home-reward-icon {
+    position: absolute;
+    left: 22%;
+    right: 22%;
+    top: 22%;
+    bottom: 22%;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    -unity-background-image-tint-color: var(--toy-text);
+}
+
+.toybox-ui .home-reward-icon--badge {
+    left: 58%;
+    right: 6%;
+    top: 58%;
+    bottom: 6%;
+    -unity-background-image-tint-color: var(--toy-primary);
+}
+
+.toybox-ui .home-road-node--locked .home-reward-icon {
     -unity-background-image-tint-color: var(--toy-defeat);
 }
 
@@ -1092,10 +1100,6 @@
     font-size: 24px;
 }
 
-.handheld .home-plate__slot {
-    font-size: var(--toy-type-caption);
-}
-
 .handheld .home-scrim-bottom {
     height: 34%;
 }
@@ -1184,6 +1188,10 @@
 
 .handheld .toybox-ui .home-mode-option .toy-icon {
     margin: 0 0 var(--toy-space-sm) 0;
+}
+
+.handheld .toybox-ui .home-mode-option .home-unit__lock .toy-icon {
+    margin: 0 4px 0 0;
 }
 
 .handheld .home-mode-option__copy {

@@ -4,13 +4,11 @@ using UnityEngine;
 
 public class GridSystem : MonoBehaviour
 {
-    private const int TransparentQueue = 3000;
-
-    // The overlay tile is opaque and writes depth, so ground visuals below this height are hidden, not dimmed.
     public const float RangeOverlayHeight = 0.2f;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int LegacyColorId = Shader.PropertyToID("_Color");
+    private static readonly int EdgesId = Shader.PropertyToID("_Edges");
+    private static readonly int CornersId = Shader.PropertyToID("_Corners");
 
     [SerializeField]
     private GameObject cellPrefab;
@@ -25,85 +23,52 @@ public class GridSystem : MonoBehaviour
         bool includeOrigin = true
     )
     {
-        GameObject overlay = new("MoveOverlay");
-
-        for (int i = -dist; i <= dist; i++)
-        {
-            int horizontalDist = dist - Mathf.Abs(i);
-            for (int j = -horizontalDist; j <= horizontalDist; j++)
-            {
-                if (!includeOrigin && i == 0 && j == 0)
-                    continue;
-
-                float cellSize = GameLoop.cellSize;
-                Vector2 overlayCellPos = new(
-                    currentPos.x + j * cellSize,
-                    currentPos.z + i * cellSize
-                );
-                if (GameLoop.gridBounds.Contains(overlayCellPos))
-                {
-                    GameObject overlayCell = Instantiate(
-                        overlayPrefab,
-                        new Vector3(overlayCellPos.x, RangeOverlayHeight, overlayCellPos.y),
-                        Quaternion.identity
-                    );
-                    overlayCell.transform.parent = overlay.transform;
-                    TintOverlayCell(overlayCell, tint);
-                }
-            }
-        }
-        return overlay;
+        return DrawRange(currentPos, dist, overlayPrefab, tint, includeOrigin, false);
     }
 
-    public static GameObject DisplayGridDirections(
-        Vector3 currentPos,
-        GameObject overlayPrefab,
-        Color tint
+    public static GameObject DisplayGridDirections(Vector3 currentPos, GameObject overlayPrefab, Color tint)
+    {
+        return DrawRange(currentPos, 1, overlayPrefab, tint, false, true);
+    }
+
+    private static GameObject DrawRange(
+        Vector3 origin, int radius, GameObject prefab, Color tint, bool includeOrigin, bool directions
     )
     {
-        GameObject overlay = new("AbilityDirectionOverlay");
-        for (int columnOffset = -1; columnOffset <= 1; columnOffset++)
+        GameObject overlay = new(directions ? "AbilityDirectionOverlay" : "MoveOverlay");
+        HashSet<Vector2Int> cells = new();
+        Vector2 center = new(origin.x, origin.z);
+        for (int y = -radius; y <= radius; y++)
         {
-            for (int rowOffset = -1; rowOffset <= 1; rowOffset++)
+            int span = directions ? radius : radius - Mathf.Abs(y);
+            for (int x = -span; x <= span; x++)
             {
-                if (columnOffset == 0 && rowOffset == 0)
+                Vector2Int offset = new(x, y);
+                if (!includeOrigin && offset == Vector2Int.zero)
                     continue;
-
-                Vector2 overlayCellPos = new(
-                    currentPos.x + columnOffset * CellSize,
-                    currentPos.z + rowOffset * CellSize
-                );
-                if (!GameLoop.gridBounds.Contains(overlayCellPos))
-                    continue;
-
-                GameObject overlayCell = Instantiate(
-                    overlayPrefab,
-                    new Vector3(overlayCellPos.x, RangeOverlayHeight, overlayCellPos.y),
-                    Quaternion.identity
-                );
-                overlayCell.transform.parent = overlay.transform;
-                TintOverlayCell(overlayCell, tint);
+                if (GameLoop.gridBounds.Contains(center + (Vector2)offset * CellSize))
+                    cells.Add(offset);
             }
         }
-        return overlay;
-    }
 
-    // Tints only the translucent fill; the opaque outline is told apart by rendering in the geometry queue.
-    private static void TintOverlayCell(GameObject overlayCell, Color tint)
-    {
-        MaterialPropertyBlock properties = null;
-        foreach (Renderer cellRenderer in overlayCell.GetComponentsInChildren<Renderer>(true))
+        MaterialPropertyBlock properties = new();
+        properties.SetColor(BaseColorId, tint);
+        foreach (Vector2Int cell in cells)
         {
-            Material material = cellRenderer.sharedMaterial;
-            if (material == null || material.renderQueue < TransparentQueue)
-                continue;
+            float Exposed(int x, int y) => cells.Contains(cell + new Vector2Int(x, y)) ? 0f : 1f;
+            properties.SetVector(EdgesId, new Vector4(
+                Exposed(-1, 0), Exposed(1, 0), Exposed(0, -1), Exposed(0, 1)
+            ));
+            properties.SetVector(CornersId, new Vector4(
+                Exposed(-1, -1), Exposed(1, -1), Exposed(-1, 1), Exposed(1, 1)
+            ));
 
-            properties ??= new MaterialPropertyBlock();
-            cellRenderer.GetPropertyBlock(properties);
-            properties.SetColor(BaseColorId, tint);
-            properties.SetColor(LegacyColorId, tint);
-            cellRenderer.SetPropertyBlock(properties);
+            Vector2 point = center + (Vector2)cell * CellSize;
+            Vector3 position = new(point.x, RangeOverlayHeight, point.y);
+            GameObject tile = Instantiate(prefab, position, Quaternion.identity, overlay.transform);
+            tile.GetComponent<Renderer>().SetPropertyBlock(properties);
         }
+        return overlay;
     }
 
     public static Vector3 GetNearestGridCell(GameObject character)
@@ -222,6 +187,16 @@ public class GridSystem : MonoBehaviour
             }
         }
         return footprint;
+    }
+
+    public static List<Vector2Int> GetBoardSquareFootprint(Vector2Int center, int radius)
+    {
+        if (!IsCellInBounds(center))
+            return new List<Vector2Int>();
+
+        List<Vector2Int> cells = GetSquareFootprint(center, radius);
+        cells.RemoveAll(cell => !IsCellInBounds(cell));
+        return cells;
     }
 
     public static bool IsSquareFootprintInBounds(Vector2Int center, int radius)

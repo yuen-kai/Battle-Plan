@@ -23,6 +23,8 @@ public class Health : NetworkBehaviour
     private float critAnnouncedUntil = float.NegativeInfinity;
 
     private Transform unitCanvas;
+    private Transform dodgeAlert;
+    private Vector3 alertRestScale;
     private Transform healthBar;
     private Transform healthFill;
     private UnityEngine.UI.Image healthFillImage;
@@ -42,6 +44,15 @@ public class Health : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         unitCanvas = transform.Find("UnitCanvas");
+        if (unitCanvas != null && dodgeAlert == null)
+        {
+            dodgeAlert = unitCanvas.Find("Alert");
+            if (dodgeAlert != null)
+            {
+                alertRestScale = dodgeAlert.localScale;
+                dodgeAlert.localPosition += Vector3.up * 0.28f;
+            }
+        }
         healthBar = unitCanvas != null ? unitCanvas.Find("HealthBar") : null;
         healthFill = healthBar != null ? healthBar.Find("HealthFill") : null;
         healthFillImage =
@@ -89,6 +100,12 @@ public class Health : NetworkBehaviour
         Camera view = GameLoop.ViewCamera;
         if (view == null)
             return;
+
+        if (dodgeAlert != null && dodgeAlert.gameObject.activeSelf)
+        {
+            float pulse = Mathf.Sin(Time.unscaledTime * Mathf.PI * 3f);
+            dodgeAlert.localScale = alertRestScale * (1.55f + 0.2f * pulse);
+        }
 
         unitCanvas.forward = view.transform.forward;
         unitCanvas.position = CanvasPosition(transform.position, unitCanvasHeight, view.transform);
@@ -304,9 +321,8 @@ public class Health : NetworkBehaviour
         Shooting shooting = GetComponent<Shooting>();
         shooting?.PauseShooting();
 
-        Transform alert = transform.Find("UnitCanvas/Alert");
-        if (alert != null)
-            alert.gameObject.SetActive(false);
+        if (dodgeAlert != null)
+            dodgeAlert.gameObject.SetActive(false);
 
         currentHealth.Value = unitData.maxHealth;
         isAlive.Value = true;
