@@ -1830,7 +1830,7 @@ public class GameplayNetworkEditModeTests
             start,
             reachable,
             new[] { threat },
-            new[] { new Vector2Int(1, 0) }
+            cell => 0f
         );
 
         Assert.That(reachable, Does.Contain(chosen));
@@ -2053,7 +2053,7 @@ public class GameplayNetworkEditModeTests
         string[] expectedCatalogOrder =
         {
             "Commander",
-            "PogoRider",
+            "Pogo Rider",
             "Ramrod",
             "Sniper",
             "Soldier",
@@ -2095,6 +2095,9 @@ public class GameplayNetworkEditModeTests
         HashSet<GameObject> distinctModels = new();
         foreach (UnitData unit in catalog.units.Where(unit => unit.IsRosterEligible))
         {
+            Assert.That(unit.previews, Is.Not.Null.And.Not.Empty, unit.unitName);
+            foreach (var clip in unit.previews)
+                Assert.That(clip != null && clip.length > 0, Is.True, unit.unitName);
             Assert.That(unit.unitModel, Is.Not.Null, $"{unit.unitName} needs a unit prefab.");
             Assert.That(
                 distinctModels.Add(unit.unitModel),

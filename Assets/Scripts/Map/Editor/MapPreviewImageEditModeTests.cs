@@ -55,8 +55,8 @@ public class MapPreviewImageEditModeTests
 
             Assert.That(
                 escort[GameLoop.OpponentTeamIndex],
-                Is.Not.EqualTo(standard[GameLoop.OpponentTeamIndex]),
-                $"{map.DisplayName}: the escort defence should not be on its back rank."
+                Is.EqualTo(standard[GameLoop.OpponentTeamIndex]),
+                $"{map.DisplayName}: the escort defence should use its normal spawn cells."
             );
 
             using PreviewPixels pixels = new(map, GameMode.EscortThePresident);
@@ -74,19 +74,6 @@ public class MapPreviewImageEditModeTests
                 }
             }
 
-            // The cells only the back-rank layout uses are left bare, so the picture is not simply
-            // drawing both deployments at once.
-            foreach (
-                Vector2Int cell in standard[GameLoop.OpponentTeamIndex]
-                    .Except(escort.SelectMany(cells => cells))
-            )
-            {
-                Assert.That(
-                    pixels.AtCell(cell),
-                    Is.Not.EqualTo((Color32)TeamPalette.Enemy),
-                    $"{map.DisplayName}: ({cell.x},{cell.y}) still carries a marker in Escort."
-                );
-            }
         }
     }
 

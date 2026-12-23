@@ -5,6 +5,8 @@ public enum MapId : byte
 {
     ConcourseCompact = 0,
     ConcourseSpine = 1,
+    Runway = 2,
+    Switchback = 3,
 }
 
 public sealed class MapDefinition

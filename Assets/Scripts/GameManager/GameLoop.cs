@@ -3172,8 +3172,16 @@ public class GameLoop : NetworkBehaviour
             && dodgeAlerted.TryGetValue(botPlayer.TeamIndex, out HashSet<GameObject> botAlerted)
         )
         {
+            PathsDict crewOrders = new();
+            foreach (GameObject ally in GetTeamUnits(botPlayer.TeamIndex))
+            {
+                if (ally != null && paths.TryGetValue(ally, out var order))
+                    crewOrders[ally] = order;
+            }
             PathsDict botDodges = SanitizePaths(
-                botPlayer.CreateDodgeContribution(botAlerted, activations, maxDiveRangeThisRound),
+                botPlayer.CreateDodgeContribution(
+                    botAlerted, activations, maxDiveRangeThisRound, crewOrders
+                ),
                 botPlayer.TeamIndex,
                 maxDiveRangeThisRound
             );

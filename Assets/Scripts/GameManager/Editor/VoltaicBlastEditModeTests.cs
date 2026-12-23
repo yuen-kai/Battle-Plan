@@ -85,6 +85,24 @@ public class VoltaicBlastEditModeTests
         Assert.That(arcSurge.ResolveTargets(center, Radius), Contains.Item(hidden));
     }
 
+    [TestCase(2, 1, 78f)]
+    [TestCase(4, 1, 42f)]
+    [TestCase(4, 2, 42f)]
+    public void ApplyZap_WallsReduceDamageOnceAndKeepFullStun(int distance, int walls, float damage)
+    {
+        Vector3 center = new(5200f, 0f, 5200f);
+        ArcSurge surge = CreateCaster(center);
+        for (int x = 1; x <= walls; x++)
+            SpawnWall(center + CellOffset(x, 0));
+        GameObject target = CreateZapTarget("BehindWall", center + CellOffset(distance, 0));
+        Physics.SyncTransforms();
+
+        surge.ApplyZap(new List<GameObject> { target }, center, Radius);
+
+        Assert.That(target.GetComponent<Health>().CurrentHealth, Is.EqualTo(StartingHealth - damage).Within(Tolerance));
+        Assert.That(target.GetComponent<Unit>().IsStunned, Is.True);
+    }
+
     [Test]
     public void ResolveTargets_EnemyShieldStillBlocksEvenWithAWallInTheWay()
     {

@@ -1,8 +1,8 @@
 # Maps
 
-The game ships two 11x8 boards. Bot battles draw one at random, weighted by
-`MapDefinition.RandomPickWeight`: **Concourse Spine** 80%, **Concourse Compact** 20%. The lobby's map
-picker lists both, and Concourse Compact stays the fallback and default.
+The four 11x8 boards share the same deployment and central hill rectangle. Bot battles draw
+Spine 40%, Compact 10%, Runway 25% and Switchback 25%. The lobby lists all four.
+Concourse Compact stays the fallback and default.
 
 # Map: Concourse Compact
 
@@ -50,6 +50,36 @@ Concourse, with the walls that stood on the two back ranks removed.
 - **Hill:** the same central 3x4 block, columns 4-6 x rows 2-5, split by a two-wall spine at (5, 3) and
   (5, 4), leaving 10 hill cells. `MapDefinition` drops any walled cell from the hill it is given.
 - **Deployment:** the same back-rank columns 2, 4, 6 and 8.
+
+# Map: Runway
+
+The centre column runs the length of the board. Sniper and Farsight can watch the crossing while Ramrod threatens a straight charge. Commander can screen the crossing, or Pogo Rider can jump a bunker to reach the outside lane.
+
+```
+...........
+....#.#....
+..#.....#..
+..##.......
+.......##..
+..#.....#..
+....#.#....
+...........
+```
+
+# Map: Switchback
+
+The two gates enter the hill from opposite sides. Sentinel can hold one entrance while Grenade and Overcharge punish crews stacked around a corner. Breach can cut straight through the long wall, and Blitz can leap past it.
+
+```
+...........
+..#.....#..
+...###...#.
+.#.....##..
+..##.....#.
+.#...###...
+..#.....#..
+...........
+```
 
 ## Invariants
 

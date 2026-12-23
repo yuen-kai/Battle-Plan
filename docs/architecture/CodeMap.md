@@ -75,8 +75,8 @@ mode's fog entry is reached, so `BattleSession` and `JoinGameUIController` alway
 options. The home mode modal disables locked modes and the fog toggle. Only the home Battle path
 applies these locks: the Friendly battle screen still lets the player choose any mode and fog setting.
 `TitleScreenUIController.ShowReward` draws a unit portrait, or a mode icon with a fog badge for fog
-entries, on the road node, the next-unlock chip, and the unlock reveal card. In the Editor and in
-development builds (`Debug.isDebugBuild`), tapping a road node calls `PlayerProfile.SetProgress`.
+entries, on the road node, the next-unlock chip, and the unlock reveal card. In every build, holding
+a road node for half a second without moving calls `PlayerProfile.SetProgress`.
 That sets current and best trophies to the node's threshold, relocks everything above it, and plays
 the reveal for the node landed on.
 
@@ -98,17 +98,33 @@ decider is settled by whichever president covered more ground the moment either 
   `GameLoop.ResolveFieldedCatalogIndex`, so `RosterRules` validation and `ConfigureTeam` are
   untouched and his `UnitData` stays `unavailableForRoster`. `GameLoop.GetPresident` finds him by his
   `PresidentialRecall` component rather than by slot index.
+- Both crews use the map's normal back-rank spawn cells. The president substitution changes the
+  escorting crew's middle unit, not either crew's deployment geometry.
 - A wiped crew is a leg result rather than a match result, so the round loop's elimination break is
   skipped for this mode and arbitration gets the round first.
 - The full-screen `escort-alert` carries the two moments worth interrupting for: the leg clock's last
   call at `EscortSeries.FinalWarningRounds` (`ShowEscortClockCall`), and a leg's verdict during the
   intermission (`ShowEscortLegVerdict`, headline plus series score, toned win/loss). A deciding leg
   goes to the results overlay instead, so the two never stack.
+- The first-leg role coin toss starts in the centre of the briefing. Once it lands, the coin slides
+  to the right as the local player's role verdict enters on the left.
 - The bot does not walk its whole crew at one objective here. `BotPlayer.ResolveEscortRoles` splits
   it: the president plans first and runs his own route, his crew screens the cell he committed to,
   and a defending crew takes the ground between him and his zone (`BuildEscortInterceptTargets`).
   `WouldAbandonHill` is King of the Hill only. The defence reads the president's position out of
   `BotKnowledge`, never off the board, and guards the zone until it has seen him.
+
+## Bot planning
+
+`BotPlayer.CreatePlanningContribution` reserves movement routes first. It uses teammates’ predicted
+positions to score screens, firing lanes, exposed escape cells and landing sites. Projectile scoring
+traces the live wall and shield colliders, using the team bullet radius for volleys and barrages.
+Breach needs a visible enemy before the first obstruction. Blast cover is checked from the impact
+point, so a grenade can clear a wall and still land on the exposed side. A single cast can
+replace a route if it beats the cost of cooldown, a lost shot and objective progress.
+`GameLoop.RunDodgePhase` passes the committed orders to `BotPlayer.CreateDodgeContribution`, which
+reads its own crew’s orders and the revealed attacks. A dive must improve the predicted outcome
+after accounting for exposure, lost casts and objectives. Skipping a dive preserves the original order.
 
 ## Planning layout
 
@@ -241,7 +257,11 @@ Planning previews ask an ability for optional path points through `BuildPlannedP
 
 Breach’s standard rockets are team variants of the ordinary bullet built by `ProjectileBuilder.BuildBreachRockets`. The first material takes the local team tint. The casing, fins and exhaust keep their own materials. Bunker Buster uses its separate ability prefab.
 
-Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Voltaic's `ArcSurge` is not a projectile: it resolves targets by radius and raycasts only against enemy shields, so walls never block it and its planning and telegraph discs are unclipped circles of `abilityRadius`. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser. Salvo aims it the way Breach aims Bunker Buster: the target square can be anywhere on the board except the caster's own cell, and `SuppressingFire.ResolveBarrageDirection` points the cone and the barrage from the caster through that square.
+Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser. Salvo aims it the way Breach aims Bunker Buster: the target square can be anywhere on the board except the caster's own cell, and `SuppressingFire.ResolveBarrageDirection` points the cone and the barrage from the caster through that square.
+
+Voltaic's `ArcSurge` hits enemies within the full radius unless an enemy shield intercepts the arc.
+One or more walls between caster and target reduce damage by 40% once (130 to 78 or 70 to 42).
+Stun duration and the circular planning and dodge previews stay unchanged.
 
 ## Unit composition and data
 
@@ -260,6 +280,12 @@ A networked unit prefab normally combines:
 Static tuning lives in `UnitData` assets under `Assets/UnitStats/`. Prefab wiring lives under `Assets/Prefabs/Units/`; projectile prefabs live under `Assets/Prefabs/Projectiles/`. When changing a character, inspect its ability script, `UnitData` asset, unit prefab, and relevant projectile prefab together.
 
 Important `UnitData` targeting fields include `selectAbilitySquare`, `selectAbilityDirection`, `abilityFixedDistance`, `abilitySquareRange`, `abilityRadius`, `responseRange`, and `responseDistLine`. Planning and server sanitation both depend on these values.
+
+### Unit previews
+
+`UnitInfoPopup` loops the clips in `UnitData.previews` from `Assets/UnitPreviews`. Farsight and Sniper
+each have a separate basic attack and ability clip. Commander, Sniper Lock and Salvo carry their
+before/after badges in the video frames. The sandbox setups live in `docs/unitPreviews.md`.
 
 ### Character models
 
@@ -292,10 +318,10 @@ capsule's world height, so a model sitting at the root hovers over the board by 
 
 - `GridSystem` owns coordinate conversion and reusable grid math.
 - `MapCatalog.Active` exposes the current `MapDefinition`; `GameLoop.wallLayout` is its live wall-cell set and
-  `GameLoop.KingOfTheHillCells` its hill. The catalog holds two 11x8 boards, Concourse Compact and
-  Concourse Spine; `docs/design/MapPlan.md` has their layouts. The lobby's map picker lists the catalog;
+  `GameLoop.KingOfTheHillCells` its hill. The catalog holds four 11x8 boards, Concourse Compact,
+  Concourse Spine, Runway and Switchback. `docs/design/MapPlan.md` has their layouts. The lobby's map picker lists the catalog;
   bot battles draw one with `MapCatalog.PickRandom`, weighted by `MapDefinition.RandomPickWeight`
-  (Spine 80%, Compact 20%). `MatchOptions.mapId` replicates the choice so both peers resolve the same board.
+  (Spine 40%, Compact 10%, Runway 25%, Switchback 25%). `MatchOptions.mapId` replicates the choice so both peers resolve the same board.
 - Grid size is the board's: `GridSystem.ColumnCount`/`RowCount` read `MapCatalog.Active`. `MapDefinition.Scratch`
   builds an off-catalog 15x10 board for tests and tools. `ArenaBuilder` bakes the arena floor to the shipped board.
 - Objective cells are drawn on the deck by `GameLoop.ObjectiveOutline`, shared by the hill pad and the

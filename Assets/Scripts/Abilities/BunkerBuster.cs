@@ -40,6 +40,16 @@ public class BunkerBuster : Ability
 
     public Vector3 ResolvePlannedImpactPoint(Vector3 abilitySquare)
     {
+        return ResolveImpactPoint(abilitySquare, BlockingLayerMask());
+    }
+
+    public Vector3 ResolveWallImpactPoint(Vector3 abilitySquare)
+    {
+        return ResolveImpactPoint(abilitySquare, LayerMask.GetMask("Walls") | ShieldRush.GetEnemyShieldMask(gameObject));
+    }
+
+    private Vector3 ResolveImpactPoint(Vector3 abilitySquare, int layerMask)
+    {
         Vector3 launchPoint = GetLaunchPoint();
         Vector3 aimPoint = new(abilitySquare.x, launchPoint.y, abilitySquare.z);
 
@@ -58,7 +68,7 @@ public class BunkerBuster : Ability
                 direction,
                 out RaycastHit hit,
                 travel,
-                BlockingLayerMask(),
+                layerMask,
                 QueryTriggerInteraction.Ignore
             )
         )
@@ -86,7 +96,7 @@ public class BunkerBuster : Ability
         return walls | LayerMask.GetMask(enemyTeam);
     }
 
-    private Vector3 GetLaunchPoint()
+    public Vector3 GetLaunchPoint()
     {
         Vector3 position = transform.position;
         return new Vector3(position.x, FlightHeightCells * GameLoop.cellSize, position.z);

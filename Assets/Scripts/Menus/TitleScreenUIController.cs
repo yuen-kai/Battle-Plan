@@ -16,6 +16,8 @@ public class TitleScreenUIController : MonoBehaviour
     private const float BurstSeconds = 0.7f;
     private const float RaysDegreesPerSecond = 9f;
     private const long CountUpDelayMilliseconds = 350;
+    private const long ProgressHoldMilliseconds = 500;
+    private const float ProgressHoldSlop = 12f;
     private const float FallbackPlateRoom = 52f;
 
     private static int shownTrophies = -1;
@@ -1192,10 +1194,26 @@ public class TitleScreenUIController : MonoBehaviour
 
     private void AllowProgressJump(VisualElement card, int trophies)
     {
-        if (!Debug.isDebugBuild)
-            return;
         card.pickingMode = PickingMode.Position;
-        card.RegisterCallback<ClickEvent>(_ => JumpToProgress(trophies));
+        IVisualElementScheduledItem hold = null;
+        Vector3 pressedAt = Vector3.zero;
+        void Cancel() => hold?.Pause();
+        card.RegisterCallback<PointerDownEvent>(evt =>
+        {
+            Cancel();
+            pressedAt = evt.position;
+            hold = card.schedule.Execute(() => JumpToProgress(trophies));
+            hold.ExecuteLater(ProgressHoldMilliseconds);
+        });
+        card.RegisterCallback<PointerMoveEvent>(evt =>
+        {
+            if ((evt.position - pressedAt).sqrMagnitude > ProgressHoldSlop * ProgressHoldSlop)
+                Cancel();
+        });
+        card.RegisterCallback<PointerUpEvent>(_ => Cancel());
+        card.RegisterCallback<PointerLeaveEvent>(_ => Cancel());
+        card.RegisterCallback<PointerCancelEvent>(_ => Cancel());
+        card.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
     }
 
     private void JumpToProgress(int trophies)

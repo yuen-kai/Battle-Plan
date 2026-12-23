@@ -1184,7 +1184,6 @@
 
 /* === ESCORT LEG BRIEFING === */
 
-/* The coin's space is reserved from the first frame so the toss never shifts the layout. */
 .escort-briefing {
     position: absolute;
     left: 0;
@@ -1211,6 +1210,8 @@
 }
 
 .escort-briefing__verdict {
+    position: absolute;
+    left: 104px;
     width: 620px;
     max-width: 58%;
     align-items: flex-start;
@@ -1266,10 +1267,11 @@
 
 /* Drawn by Painter2D over this square, so it carries a size and no paint of its own. */
 .escort-briefing__stage {
+    position: absolute;
+    left: 50%;
     width: 360px;
     height: 360px;
     flex-shrink: 0;
-    margin-left: var(--toy-space-xl);
 }
 
 /* Sized and coloured in C#: the faces are Painter2D fills, so the ink is pinned to the fill rather than

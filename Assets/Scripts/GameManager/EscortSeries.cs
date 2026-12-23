@@ -81,7 +81,6 @@ public static class EscortSeries
     public const int LegsToWin = 2;
     public const int DeciderLeg = 3;
     public const int ExtractionZoneWidthCells = 3;
-    public const int DefenderRowsFromExtraction = 3;
 
     private static readonly int[] legWins = new int[GameLoop.TeamCount];
 
@@ -251,101 +250,14 @@ public static class EscortSeries
     public static List<Vector2Int[]> CreateSpawnLayout(int legNumber)
     {
         Vector2Int[][] layout = new Vector2Int[GameLoop.TeamCount][];
-        HashSet<Vector2Int> taken = new();
-
         for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
-        {
-            if (!IsEscortingTeam(legNumber, teamIndex))
-                continue;
-
             layout[teamIndex] = GameLoop.CreateSpawnPositions(
                 false,
                 teamIndex,
                 RosterRules.UnitsPerPlayer
             );
-            taken.UnionWith(layout[teamIndex]);
-        }
-
-        for (int teamIndex = 0; teamIndex < GameLoop.TeamCount; teamIndex++)
-        {
-            if (layout[teamIndex] != null)
-                continue;
-
-            layout[teamIndex] = CreateDefenderDeployment(
-                teamIndex,
-                RosterRules.UnitsPerPlayer,
-                taken
-            );
-            taken.UnionWith(layout[teamIndex]);
-        }
 
         return layout.ToList();
-    }
-
-    private static Vector2Int[] CreateDefenderDeployment(
-        int defendingTeamIndex,
-        int unitCount,
-        IEnumerable<Vector2Int> takenCells
-    )
-    {
-        Vector2Int[] backRank = GameLoop.CreateSpawnPositions(false, defendingTeamIndex, unitCount);
-        int extractionRow = HomeRow(defendingTeamIndex);
-        int forward = extractionRow == 0 ? DefenderRowsFromExtraction : -DefenderRowsFromExtraction;
-        int preferredRow = Mathf.Clamp(extractionRow + forward, 0, GridSystem.RowCount - 1);
-
-        HashSet<Vector2Int> blocked = new(takenCells ?? Enumerable.Empty<Vector2Int>());
-        blocked.UnionWith(ExtractionCellsFor(GameLoop.GetEnemyTeamIndex(defendingTeamIndex)));
-
-        Vector2Int[] positions = new Vector2Int[unitCount];
-        for (int index = 0; index < unitCount; index++)
-        {
-            Vector2Int preferred = new(backRank[index].x, preferredRow);
-            if (!TryFindNearestOpenCell(preferred, blocked, out positions[index]))
-            {
-                throw new System.InvalidOperationException(
-                    $"No open defender deployment cell near ({preferred.x},{preferred.y}) on "
-                        + $"{MapCatalog.Active.DisplayName}."
-                );
-            }
-            blocked.Add(positions[index]);
-        }
-        return positions;
-    }
-
-    private static bool TryFindNearestOpenCell(
-        Vector2Int preferred,
-        HashSet<Vector2Int> blocked,
-        out Vector2Int found
-    )
-    {
-        found = preferred;
-        HashSet<Vector2Int> walls = GameLoop.wallLayout;
-        List<Vector2Int> candidates = new();
-
-        for (int row = 0; row < GridSystem.RowCount; row++)
-        {
-            for (int column = 0; column < GridSystem.ColumnCount; column++)
-            {
-                Vector2Int cell = new(column, row);
-                if (!walls.Contains(cell) && !blocked.Contains(cell))
-                    candidates.Add(cell);
-            }
-        }
-
-        if (candidates.Count == 0)
-            return false;
-
-        candidates.Sort(
-            (left, right) =>
-            {
-                int byDistance = GridSystem
-                    .GetGridDistance(preferred, left)
-                    .CompareTo(GridSystem.GetGridDistance(preferred, right));
-                return byDistance != 0 ? byDistance : GridSystem.CompareCellsRowMajor(left, right);
-            }
-        );
-        found = candidates[0];
-        return true;
     }
 
     public static EscortLegResult ResolveLeg(

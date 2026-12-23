@@ -18,17 +18,18 @@ public readonly struct BotEnemySighting
 
 public readonly struct BotDodgeThreat
 {
-    public readonly bool IsLine;
-    public readonly Vector2Int Origin;
-    public readonly Vector2Int Target;
-    public readonly float Radius;
+    public readonly Func<Vector2Int, float> Risk;
+
+    public BotDodgeThreat(Func<Vector2Int, float> risk)
+    {
+        Risk = risk;
+    }
 
     public BotDodgeThreat(bool isLine, Vector2Int origin, Vector2Int target, float radius)
     {
-        IsLine = isLine;
-        Origin = origin;
-        Target = target;
-        Radius = Mathf.Max(0f, radius);
+        Risk = cell => isLine
+            ? (BotPlayer.InFireLane(origin, target - origin, cell, radius) ? 5f : 0f)
+            : (Vector2.Distance(cell, target) <= radius ? 4f : 0f);
     }
 }
 
@@ -136,7 +137,7 @@ public static class BotFrozenUnits
     }
 }
 
-// Server-only. Plans from fog observation and memory alone (except IgnoresFog); dodges read public telegraphs, never submitted plans.
+// Server-only. Plans from fog observation and memory alone (except IgnoresFog); dodges read public telegraphs and the bot crew’s committed orders.
 public sealed class BotPlayer
 {
     public const int RandomRouteSlack = 2;
@@ -145,7 +146,6 @@ public sealed class BotPlayer
     public const float MinimumSmokeScore = 1f;
     public const float SupportTrailDistance = 2.5f;
     private const float BrawlerRange = 3f;
-    private const float AbilityValueNoise = 1f;
     private const float LostShotPenalty = 0.75f;
     private const float DefaultEnemyShotRange = 5f;
 
@@ -199,6 +199,7 @@ public sealed class BotPlayer
     {
         PlanningContributionCount++;
         LastPlanUsedAbility = false;
+        Physics.SyncTransforms();
         RefreshObservation();
 
         GameObject[] botUnits = GameLoop
@@ -210,42 +211,8 @@ public sealed class BotPlayer
         if (botUnits.Length == 0)
             return plans;
 
-        GameObject abilityUnit = null;
-        Vector2Int abilityTarget = default;
-        bool abilityNeedsTarget = false;
-        GameObject[] abilityCandidateUnits = botUnits
-            .Where(unit => !BotFrozenUnits.IsFrozen(unit, TeamIndex))
-            .ToArray();
-        TryChooseAbility(
-            abilityCandidateUnits,
-            botUnits,
-            out abilityUnit,
-            out abilityTarget,
-            out abilityNeedsTarget
-        );
-        LastPlanUsedAbility = abilityUnit != null;
-        if (LastPlanUsedAbility)
-            AbilityContributionCount++;
-
         HashSet<Vector2Int> occupiedCells = new(botUnits.Select(GetCell).Concat(visibleEnemyCells));
         List<Vector2Int> crewDestinations = new();
-        Vector2Int abilityLanding = default;
-        bool abilityRelocatesCaster =
-            abilityUnit != null
-            && abilityNeedsTarget
-            && abilityUnit
-                .GetComponent<Ability>()
-                .TryGetCasterDestination(
-                    GameLoop.gridCoordToWorld(abilityTarget),
-                    abilityUnit.GetComponent<Movement>().unitData,
-                    out abilityLanding
-                );
-        if (abilityRelocatesCaster)
-        {
-            occupiedCells.Add(abilityLanding);
-            crewDestinations.Add(abilityLanding);
-        }
-
         List<Vector2Int> targets = GetStrategicTargets(
             gameLoop.Options.gameMode,
             knowledge.GetTargetCells(),
@@ -275,19 +242,6 @@ public sealed class BotPlayer
                 crewDestinations.Add(start);
                 continue;
             }
-            if (unit == abilityUnit)
-            {
-                plans[unit] = abilityNeedsTarget
-                    ? (
-                        true,
-                        new List<Vector3> { startWorld, GameLoop.gridCoordToWorld(abilityTarget) }
-                    )
-                    : (true, new List<Vector3> { startWorld });
-                if (!abilityRelocatesCaster)
-                    crewDestinations.Add(start);
-                continue;
-            }
-
             occupiedCells.Remove(start);
             UnitData data = unit.GetComponent<Movement>().unitData;
             List<Vector2Int> unitTargets =
@@ -330,6 +284,16 @@ public sealed class BotPlayer
             plans[unit] = (false, cellPath.Select(GameLoop.gridCoordToWorld).ToList());
         }
 
+        TryChooseAbility(botUnits, plans, out GameObject caster, out Vector2Int aim, out bool targeted);
+        if (caster != null)
+        {
+            List<Vector3> order = new() { plans[caster].Item2[0] };
+            if (targeted)
+                order.Add(GameLoop.gridCoordToWorld(aim));
+            plans[caster] = (true, order);
+            LastPlanUsedAbility = true;
+            AbilityContributionCount++;
+        }
         return plans;
     }
 
@@ -384,6 +348,20 @@ public sealed class BotPlayer
         );
         if (firingPositions.Count == 0)
             return strategicTargets;
+        if (data.canShootWhileMoving && visibleEnemyCells.Contains(quarry))
+        {
+            List<BotShooter> enemies = GetKnownEnemyShooters();
+            var firingRoute = firingPositions
+                .Where(cell => GridDistance(start, cell) <= data.moveDist)
+                .Select(cell => GridSystem.FindPath(start, cell, blockedCells))
+                .Where(path => path != null && path.Count <= data.moveDist + 1)
+                .OrderBy(path => enemies.Count(enemy => CanShoot(enemy, path[^1])))
+                .ThenByDescending(path => path.Count(cell =>
+                    IsWithin(cell, quarry, data.targetRange) && GridSystem.HasGridLineOfSight(cell, quarry)))
+                .FirstOrDefault();
+            if (firingRoute != null)
+                return new List<Vector2Int> { firingRoute[^1] };
+        }
         if (firingPositions.Contains(start) && random.NextDouble() > 0.2)
             return new List<Vector2Int> { start };
         return firingPositions;
@@ -674,7 +652,8 @@ public sealed class BotPlayer
     public PathsDict CreateDodgeContribution(
         IReadOnlyCollection<GameObject> alertedUnits,
         IReadOnlyList<(GameObject unit, Vector3 square, UnitData data)> activations,
-        int maxDiveRange
+        int maxDiveRange,
+        PathsDict committed
     )
     {
         DodgeContributionCount++;
@@ -686,23 +665,25 @@ public sealed class BotPlayer
             .Where(activation =>
                 activation.unit != null && GameLoop.GetTeamIndex(activation.unit) != TeamIndex
             )
-            .Select(activation => new BotDodgeThreat(
-                activation.data.responseDistLine,
-                activation.data.responseDistLine
-                    ? GridSystem.ConvertToGridCoords(GridSystem.GetNearestGridCell(activation.unit))
-                    : GridSystem.ConvertToGridCoords(activation.square),
-                GridSystem.ConvertToGridCoords(activation.square),
-                activation.data.responseDistLine
-                    ? activation.data.responseRange
-                    : activation.data.abilityRadius
-            ))
+            .Where(activation => activation.data.responseRange > 0f)
+            .Select(activation => DodgeThreat(activation.unit, activation.square, activation.data))
             .ToList();
 
         HashSet<Vector2Int> occupied = new(
             GameLoop.GetTeamUnits(TeamIndex).Where(IsLiving).Select(GetCell)
         );
         occupied.UnionWith(visibleEnemyCells);
-        List<Vector2Int> knownEnemies = knowledge.GetTargetCells();
+        List<BotShooter> shooters = GetKnownEnemyShooters();
+        foreach (GameObject ally in GameLoop.GetTeamUnits(TeamIndex).Where(IsLiving))
+        {
+            if (!committed.TryGetValue(ally, out var order))
+                continue;
+            if (!order.Item1)
+                occupied.UnionWith(order.Item2.Select(GridSystem.ConvertToGridCoords));
+            else if (ally.GetComponent<Ability>().TryGetCasterDestination(
+                order.Item2[^1], ally.GetComponent<Movement>().unitData, out Vector2Int landing))
+                occupied.Add(landing);
+        }
 
         foreach (
             GameObject unit in alertedUnits
@@ -712,13 +693,39 @@ public sealed class BotPlayer
         )
         {
             Vector2Int start = GetCell(unit);
+            bool hasOrder = committed.TryGetValue(unit, out var plan);
+            bool casting = hasOrder && plan.Item1;
+            if (hasOrder && !casting)
+                occupied.ExceptWith(plan.Item2.Select(GridSystem.ConvertToGridCoords));
             occupied.Remove(start);
             List<Vector2Int> reachable = GridSystem.GetReachableCells(
                 start,
                 maxDiveRange,
                 occupied
             );
-            Vector2Int safest = ChooseSafestDodgeCell(start, reachable, threats, knownEnemies);
+            bool moving = hasOrder && !casting && plan.Item2.Count > 1;
+            Vector2Int planned = moving ? GridSystem.ConvertToGridCoords(plan.Item2[^1]) : start;
+            bool president = gameLoop.GetPresident(TeamIndex) == unit;
+            bool vulnerable = unit.GetComponent<Health>()?.CurrentHealth <= TripleVolley.VolleyDamage;
+            float PositionCost(Vector2Int cell)
+            {
+                float cost = shooters.Count(enemy => CanShoot(enemy, cell)) * 1.2f;
+                if (WouldAbandonHill(gameLoop.Options.gameMode, planned, cell))
+                    cost += 2f;
+                if (president && EscortSeries.ExtractionCellsFor(TeamIndex).Contains(planned)
+                    && !EscortSeries.ExtractionCellsFor(TeamIndex).Contains(cell))
+                    cost += 3f;
+                return cost;
+            }
+            Vector2Int safest = ChooseSafestDodgeCell(start, reachable, threats,
+                PositionCost, casting, planned, vulnerable);
+            if (safest == start)
+            {
+                occupied.Add(start);
+                if (moving)
+                    occupied.UnionWith(plan.Item2.Select(GridSystem.ConvertToGridCoords));
+                continue;
+            }
             List<Vector2Int> path =
                 GridSystem.FindPath(start, safest, occupied) ?? new List<Vector2Int> { start };
             if (path.Count > maxDiveRange + 1)
@@ -808,8 +815,8 @@ public sealed class BotPlayer
     }
 
     private void TryChooseAbility(
-        IReadOnlyList<GameObject> casters,
         IReadOnlyList<GameObject> crew,
+        PathsDict routes,
         out GameObject selectedUnit,
         out Vector2Int target,
         out bool needsTarget
@@ -821,8 +828,10 @@ public sealed class BotPlayer
         float bestValue = AbilityThreshold;
         List<BotShooter> knownEnemies = GetKnownEnemyShooters();
 
-        foreach (GameObject unit in casters)
+        foreach (GameObject unit in crew)
         {
+            if (BotFrozenUnits.IsFrozen(unit, TeamIndex))
+                continue;
             UnitData data = unit.GetComponent<Movement>()?.unitData;
             Ability ability = unit.GetComponent<Ability>();
             if (data == null || ability == null || unit.GetComponent<Unit>()?.CanUseAbility != true)
@@ -833,6 +842,7 @@ public sealed class BotPlayer
                     data,
                     ability,
                     crew,
+                    routes,
                     knownEnemies,
                     out Vector2Int optionTarget,
                     out bool optionNeedsTarget,
@@ -843,15 +853,44 @@ public sealed class BotPlayer
                 continue;
             }
 
-            float noisyValue = value + (float)random.NextDouble() * AbilityValueNoise;
-            if (noisyValue <= bestValue)
+            Vector2Int start = GetCell(unit);
+            Vector2Int end = GridSystem.ConvertToGridCoords(routes[unit].Item2[^1]);
+            Vector2Int castEnd = start;
+            if (optionNeedsTarget && ability.TryGetCasterDestination(
+                GameLoop.gridCoordToWorld(optionTarget), data, out Vector2Int landing))
+            {
+                if (WouldAbandonHill(gameLoop.Options.gameMode, start, landing)
+                    || routes.Any(pair => pair.Key != unit && pair.Value.Item2.Any(
+                        point => GridSystem.ConvertToGridCoords(point) == landing)))
+                    continue;
+                castEnd = landing;
+            }
+
+            bool gainsObjective = gameLoop.Options.IsKingOfTheHill
+                && GameLoop.KingOfTheHillCells.Contains(end)
+                && !GameLoop.KingOfTheHillCells.Contains(castEnd);
+            if (unit == gameLoop.GetPresident(TeamIndex) && end != start)
+            {
+                if (EscortSeries.ExtractionCellsFor(TeamIndex).Contains(end))
+                    continue;
+                gainsObjective = true;
+            }
+            bool hasShot = visibleEnemyCells.Any(cell =>
+                IsWithin(end, cell, data.targetRange) && GridSystem.HasGridLineOfSight(end, cell));
+            float net = NetAbilityValue(value, data.abilityCooldownRounds, hasShot, gainsObjective);
+            if (net <= bestValue)
                 continue;
 
-            bestValue = noisyValue;
+            bestValue = net;
             selectedUnit = unit;
             target = optionTarget;
             needsTarget = optionNeedsTarget;
         }
+    }
+
+    public static float NetAbilityValue(float value, int cooldown, bool hasShot, bool gainsObjective)
+    {
+        return value - 0.2f * cooldown - (hasShot ? LostShotPenalty : 0f) - (gainsObjective ? 1.5f : 0f);
     }
 
     private bool TryEvaluateAbility(
@@ -859,6 +898,7 @@ public sealed class BotPlayer
         UnitData data,
         Ability ability,
         IReadOnlyList<GameObject> crew,
+        PathsDict routes,
         IReadOnlyList<BotShooter> knownEnemies,
         out Vector2Int target,
         out bool needsTarget,
@@ -870,16 +910,18 @@ public sealed class BotPlayer
         value = 0f;
         Vector2Int start = GetCell(unit);
 
+        List<BotShooter> allies = crew.Where(ally => ally != unit)
+            .Select(ally => new BotShooter(
+                GridSystem.ConvertToGridCoords(routes[ally].Item2[^1]),
+                ShotRangeOf(ally),
+                ScreenWeightOf(ally)
+            )).ToList();
+
         if (ability is Smoke)
         {
             if (!data.selectAbilitySquare || data.selectAbilityDirection)
                 return false;
-            List<BotShooter> allies = crew.Select(ally => new BotShooter(
-                    GetCell(ally),
-                    ShotRangeOf(ally),
-                    ScreenWeightOf(ally)
-                ))
-                .ToList();
+            allies.Add(new BotShooter(start, 0f, ScreenWeightOf(unit)));
             if (
                 !TryChooseSmokeCenter(
                     start,
@@ -905,112 +947,353 @@ public sealed class BotPlayer
             return false;
 
         if (ability is ShieldStance)
-            return TryEvaluateShield(start, data, out target, out needsTarget, out value);
+            return TryEvaluateShield(start, allies, out target, out needsTarget, out value);
         if (ability is Pogo)
-            return TryEvaluatePogo(start, data, crew, out target, out needsTarget, out value);
+            return TryEvaluatePogo(start, data, allies, out target, out needsTarget, out value);
         if (data.selectAbilityDirection)
-            return TryEvaluateDirectional(start, data, out target, out needsTarget, out value);
+            return TryEvaluateDirectional(start, data, ability, allies, out target, out needsTarget, out value);
 
         AbilityLineOfFire lineOfFire = ability.LineOfFire;
         if (!data.selectAbilitySquare)
         {
-            bool isRecall = ability is PresidentialRecall;
-            float reach = !isRecall && data.abilityRadius > 0f ? data.abilityRadius : data.targetRange;
-            int caught = visibleEnemyCells.Count(cell =>
-                IsWithin(start, cell, reach) && HasUsableLineOfFire(start, cell, lineOfFire)
-            );
-            if (caught == 0)
-                return false;
-            value = isRecall ? 3f : (1.5f + 1.2f * caught) * DamageBias;
-            return true;
+            if (ability is PresidentialRecall)
+            {
+                int attackers = knownEnemies.Count(enemy => CanShoot(enemy, start));
+                value = attackers * 1.5f + ScreenWeightOf(unit) / 3f - 1f;
+                return attackers > 0 && allies.Count > 0;
+            }
+            foreach (Vector2Int enemy in visibleEnemyCells)
+            {
+                if (!IsWithin(start, enemy, data.abilityRadius)
+                    || !visibleEnemyUnits.TryGetValue(enemy, out GameObject victim)
+                    || Physics.Linecast(unit.transform.position, victim.transform.position,
+                        ShieldRush.GetEnemyShieldMask(TeamIndex)))
+                    continue;
+                if (ability is ArcSurge surge)
+                {
+                    Vector3 from = GameLoop.gridCoordToWorld(start);
+                    Vector3 to = GameLoop.gridCoordToWorld(enemy);
+                    bool inner = surge.RingDamage(from, to, data.abilityRadius) == ArcSurge.InnerRingDamage;
+                    value += (inner ? 2.8f : 1.3f) * ArcSurge.DamageMultiplier(from, to);
+                }
+                else
+                    value += 1.3f;
+            }
+            value *= DamageBias;
+            return value > 0f;
         }
-
-        List<Vector2Int> aims = OrderAimCandidates(start, visibleEnemyCells, lineOfFire)
-            .Where(cell =>
-                GridDistance(start, cell) <= data.abilitySquareRange
-                && (data.responseDistLine || !GameLoop.wallLayout.Contains(cell))
-                && (ability is not SuppressingFire || IsWithin(start, cell, data.bulletRange))
-            )
-            .ToList();
-        if (aims.Count == 0)
-            return false;
 
         needsTarget = true;
-        if (data.responseDistLine || data.abilityRadius <= 0f)
+        if (data.responseDistLine)
         {
-            target = aims[0];
-            value = 2.5f * DamageBias;
-            return true;
+            IEnumerable<Vector2Int> aims = OrderAimCandidates(start, visibleEnemyCells, lineOfFire);
+            if (ability is AreaLock)
+                aims = aims.Concat(InterceptionCells(visibleEnemyCells, allies)).Distinct();
+            foreach (Vector2Int aim in aims)
+            {
+                if (aim == start || GridDistance(start, aim) > data.abilitySquareRange)
+                    continue;
+                float score = 0f;
+                if (ability is BunkerBuster rocket)
+                {
+                    Vector3 origin = rocket.GetLaunchPoint();
+                    Vector3 impact = rocket.ResolveWallImpactPoint(GameLoop.gridCoordToWorld(aim));
+                    Vector3 ray = impact - origin;
+                    if (ray.sqrMagnitude <= Mathf.Epsilon)
+                        continue;
+
+                    float distance = ray.magnitude;
+                    bool directHit = false;
+                    foreach (GameObject enemy in visibleEnemyUnits.Values)
+                    {
+                        Collider body = enemy.GetComponent<Collider>();
+                        if (body == null || !body.Raycast(new Ray(origin, ray), out RaycastHit hit, distance))
+                            continue;
+                        distance = hit.distance;
+                        directHit = true;
+                    }
+                    if (!directHit)
+                        continue;
+
+                    impact = origin + ray.normalized * Mathf.Max(0f, distance - 0.01f);
+                    int hits = visibleEnemyUnits.Values.Count(enemy =>
+                        BlastReaches(impact, enemy, data.abilityRadius));
+                    score = hits > 0 ? 2.4f + 1.6f * (hits - 1) : 0f;
+                }
+                else if (ability is SuppressingFire)
+                {
+                    foreach (BotShooter enemy in knownEnemies)
+                    {
+                        if (!visibleEnemyUnits.TryGetValue(enemy.Cell, out GameObject victim)
+                            || !InBarrage(start, aim, enemy.Cell, data.bulletRange))
+                            continue;
+                        Vector3 ray = victim.transform.position - unit.transform.position;
+                        ray.y = 0f;
+                        if (ProjectileHits(unit, data, ray, true).Contains(victim))
+                            score += LanePressure(enemy, allies);
+                    }
+                }
+                else
+                {
+                    Vector3 origin = unit.transform.position;
+                    Vector3 end = GameLoop.gridCoordToWorld(aim);
+                    end.y = origin.y;
+                    if (!InFireLane(start, aim - start, aim, 0.5f)
+                        || Physics.Linecast(origin, end, CoverMask)
+                        || gameLoop.DoesWorldSegmentCrossActiveSmoke(origin, end))
+                        continue;
+                    if (!visibleEnemyCells.Contains(aim))
+                        score = 3.2f;
+                    else
+                    {
+                        BotShooter enemy = knownEnemies.FirstOrDefault(entry => entry.Cell == aim);
+                        score = LanePressure(enemy, allies);
+                    }
+                }
+                if (score > value)
+                {
+                    value = score;
+                    target = aim;
+                }
+            }
+            value *= DamageBias;
+            return value > 0f;
         }
 
-        int bestCaught = 0;
-        foreach (Vector2Int aim in aims)
+        bool leap = ability is ShatterLeap;
+        var escapes = visibleEnemyCells.ToDictionary(cell => cell,
+            cell => GridSystem.GetReachableCells(cell, data.diveRange));
+        for (int x = 0; x < GridSystem.ColumnCount; x++)
+        for (int y = 0; y < GridSystem.RowCount; y++)
         {
-            int caught = visibleEnemyCells.Count(cell => IsWithin(aim, cell, data.abilityRadius));
-            if (caught <= bestCaught)
+            Vector2Int aim = new(x, y);
+            if (GridDistance(start, aim) > data.abilitySquareRange || GameLoop.wallLayout.Contains(aim))
                 continue;
-            bestCaught = caught;
-            target = aim;
+            if (leap && (visibleEnemyCells.Contains(aim) || allies.Any(ally => ally.Cell == aim)
+                || WouldAbandonHill(gameLoop.Options.gameMode, start, aim)))
+                continue;
+            float score = 0f;
+            foreach (Vector2Int enemy in visibleEnemyCells)
+            {
+                if (!IsWithin(aim, enemy, data.abilityRadius))
+                    continue;
+                if (!leap && (!visibleEnemyUnits.TryGetValue(enemy, out GameObject victim)
+                    || !BlastReaches(GameLoop.gridCoordToWorld(aim) + Helper.heightOffset(unit.transform),
+                        victim, data.abilityRadius)))
+                    continue;
+                score += 1.5f;
+                if (!leap)
+                    score += EscapePressure(aim, data.abilityRadius, escapes[enemy], allies);
+                else if (allies.Any(ally => CanShoot(ally, enemy)))
+                    score += 0.8f;
+                if (gameLoop.Options.IsKingOfTheHill && GameLoop.KingOfTheHillCells.Contains(enemy))
+                    score += 1f;
+                if (leap && !GridSystem.HasGridLineOfSight(start, enemy))
+                    score += 1.2f;
+                if (aim == enemy)
+                    score += 0.25f;
+            }
+            if (leap)
+                score -= 0.8f * knownEnemies.Count(enemy =>
+                    !IsWithin(aim, enemy.Cell, data.abilityRadius) && CanShoot(enemy, aim));
+            if (score > value)
+            {
+                value = score;
+                target = aim;
+            }
         }
-        value = (1.5f + 1.2f * bestCaught) * DamageBias;
+        value *= DamageBias;
+        return value > 0f;
+    }
+
+    private int CoverMask => LayerMask.GetMask("Walls") | ShieldRush.GetEnemyShieldMask(TeamIndex);
+
+    private static float LanePressure(BotShooter enemy, List<BotShooter> allies)
+    {
+        float pressure = allies.Where(ally => CanShoot(enemy, ally.Cell))
+            .Select(ally => ally.Weight).DefaultIfEmpty().Max();
+        return 1.4f + Mathf.Min(2f, pressure);
+    }
+
+    public static bool BlastHasClearPath(Vector3 origin, Vector3 point, float radius, int coverMask)
+    {
+        return Vector3.Distance(origin, point) <= radius * GameLoop.cellSize
+            && !Physics.Linecast(origin, point, coverMask);
+    }
+
+    private bool BlastReaches(Vector3 origin, GameObject victim, float radius)
+    {
+        Vector3 point = victim.transform.position;
+        if (!BlastHasClearPath(origin, point, radius, CoverMask))
+            return false;
+        Ray ray = new(origin, point - origin);
+        foreach (GameObject other in visibleEnemyUnits.Values)
+        {
+            if (other != victim && other.TryGetComponent(out Collider body)
+                && body.Raycast(ray, out _, Vector3.Distance(origin, point)))
+                return false;
+        }
         return true;
+    }
+
+    private IEnumerable<GameObject> ProjectileHits(GameObject caster, UnitData data, Vector3 direction,
+        bool barrage)
+    {
+        GameObject prefab = TeamIndex == GameLoop.HostTeamIndex ? data.blueBulletPrefab : data.redBulletPrefab;
+        float radius = Shooting.GetProjectileCollisionRadius(prefab);
+        int enemyLayer = LayerMask.GetMask(GameLoop.GetTeamName(GameLoop.GetEnemyTeamIndex(TeamIndex)));
+        Vector3 origin = caster.transform.position;
+        float range = data.bulletRange * GameLoop.cellSize;
+        return TraceProjectiles(origin, direction, range, radius, CoverMask, enemyLayer,
+            visibleEnemyUnits.Values, barrage);
+    }
+
+    public static IEnumerable<GameObject> TraceProjectiles(
+        Vector3 origin, Vector3 direction, float range, float radius, int coverMask,
+        int enemyLayer, ICollection<GameObject> visible, bool barrage
+    )
+    {
+        int mask = coverMask | enemyLayer;
+        RaycastHit[] hits = radius > 0f
+            ? Physics.SphereCastAll(origin, radius, direction.normalized, range, mask, QueryTriggerInteraction.Ignore)
+            : Physics.RaycastAll(origin, direction.normalized, range, mask, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit hit in hits.OrderBy(hit => hit.distance))
+        {
+            GameObject obstacle = hit.collider.gameObject;
+            if ((enemyLayer & (1 << obstacle.layer)) != 0)
+            {
+                if (!visible.Contains(obstacle))
+                    continue;
+                yield return obstacle;
+                if (!barrage)
+                    continue;
+            }
+            if (barrage && obstacle.layer == LayerMask.NameToLayer("Walls"))
+            {
+                Vector2Int wall = GridSystem.ConvertToGridCoords(hit.collider.bounds.center);
+                Vector2Int offset = wall - GridSystem.ConvertToGridCoords(origin);
+                if (Mathf.Abs(offset.x) <= 1 && Mathf.Abs(offset.y) <= 1)
+                    continue;
+            }
+            yield break;
+        }
+    }
+
+    public static IEnumerable<Vector2Int> InterceptionCells(
+        IReadOnlyCollection<Vector2Int> enemies,
+        IReadOnlyList<BotShooter> allies
+    )
+    {
+        foreach (BotShooter ally in allies)
+        {
+            foreach (Vector2Int enemy in enemies)
+            {
+                if (GridDistance(enemy, ally.Cell) <= 2
+                    || !enemies.Any(other => other != enemy && CanShoot(ally, other)))
+                    continue;
+                List<Vector2Int> route = GridSystem.FindPath(enemy, ally.Cell);
+                if (route != null && route.Count > 2 && !allies.Any(other => other.Cell == route[1]))
+                    yield return route[1];
+            }
+        }
+    }
+
+    public static float EscapePressure(
+        Vector2Int aim, float radius, IEnumerable<Vector2Int> reachable, IReadOnlyList<BotShooter> allies
+    )
+    {
+        int exits = 0;
+        int covered = 0;
+        foreach (Vector2Int cell in reachable)
+        {
+            if (IsWithin(aim, cell, radius))
+                continue;
+            exits++;
+            if (allies.Any(ally => CanShoot(ally, cell)))
+                covered++;
+        }
+        return exits == 0 ? 1.6f : 1.4f * covered / exits;
+    }
+
+    private static bool CanShoot(BotShooter shooter, Vector2Int cell) =>
+        shooter.ShotRange > 0f && IsWithin(shooter.Cell, cell, shooter.ShotRange)
+        && GridSystem.HasGridLineOfSight(shooter.Cell, cell);
+
+    internal static bool InFireLane(Vector2Int start, Vector2 direction, Vector2Int cell, float width)
+    {
+        Vector2 offset = cell - start;
+        float along = Vector2.Dot(offset, direction.normalized);
+        return along > 0f && (offset - along * direction.normalized).sqrMagnitude <= width * width
+            && GridSystem.HasGridLineOfSight(start, cell);
+    }
+
+    public static bool InBarrage(Vector2Int start, Vector2Int aim, Vector2Int cell, float range)
+    {
+        return cell != start && aim != start && IsWithin(start, cell, range)
+            && Vector2.Angle(aim - start, cell - start) <= SuppressingFire.BarrageSpreadDegrees
+            && !GridSystem.DoesCellSegmentCrossCells(start, cell, GameLoop.wallLayout
+                .Where(wall => Mathf.Abs(wall.x - start.x) > 1 || Mathf.Abs(wall.y - start.y) > 1)
+                .ToHashSet());
+    }
+
+    public static bool InVolley(Vector2Int start, Vector2Int direction, Vector2Int cell, float range)
+    {
+        return IsWithin(start, cell, range)
+            && TripleVolley.ComputeFanDirections(new Vector3(direction.x, 0, direction.y))
+                .Any(ray => InFireLane(start, new Vector2(ray.x, ray.z), cell, 0.5f));
     }
 
     private bool TryEvaluateDirectional(
         Vector2Int start,
         UnitData data,
+        Ability ability,
+        List<BotShooter> allies,
         out Vector2Int target,
         out bool needsTarget,
         out float value
     )
     {
         target = default;
-        needsTarget = false;
+        needsTarget = true;
         value = 0f;
-        int shotRange = Mathf.CeilToInt(data.targetRange);
-        foreach (
-            Vector2Int visibleTarget in visibleEnemyCells
-                .OrderBy(cell => GridDistance(start, cell))
-                .ThenBy(cell => cell.x)
-                .ThenBy(cell => cell.y)
-        )
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
         {
-            Vector2Int delta = visibleTarget - start;
-            int directionalDistance = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y));
-            if (directionalDistance > data.abilityFixedDistance + shotRange)
+            Vector2Int direction = new(dx, dy);
+            if (direction == Vector2Int.zero || !GridSystem.IsCellInBounds(start + direction))
                 continue;
-
-            Vector2Int direction = new(Math.Sign(delta.x), Math.Sign(delta.y));
-            Vector2Int directionTarget = start + direction;
-            Vector2Int destination = GridSystem.GetDirectionalDestination(
-                start,
-                direction,
-                data.abilityFixedDistance,
-                GameLoop.wallLayout
-            );
-            if (
-                direction == Vector2Int.zero
-                || !GridSystem.IsCellInBounds(directionTarget)
-                || destination == start
-                || WouldAbandonHill(gameLoop.Options.gameMode, start, destination)
-                || GridDistance(destination, visibleTarget) > shotRange
-                || !GridSystem.HasGridLineOfSight(destination, visibleTarget)
-            )
+            float score;
+            if (ability is TripleVolley)
             {
-                continue;
+                HashSet<GameObject> hits = new();
+                foreach (Vector3 ray in TripleVolley.ComputeFanDirections(new Vector3(dx, 0f, dy)))
+                    hits.UnionWith(ProjectileHits(ability.gameObject, data, ray, false));
+                score = 1.45f * hits.Count;
             }
-
-            target = directionTarget;
-            needsTarget = true;
-            value = 2.5f * DamageBias;
-            return true;
+            else
+            {
+                Vector2Int end = GridSystem.GetDirectionalDestination(
+                    start, direction, data.abilityFixedDistance, GameLoop.wallLayout);
+                if (end == start || WouldAbandonHill(gameLoop.Options.gameMode, start, end))
+                    continue;
+                int hits = DashRush.GetSweptCells(start, end, direction).Count(visibleEnemyCells.Contains);
+                if (hits == 0)
+                    continue;
+                score = 2.6f * hits + 0.5f * allies.Count(ally => IsWithin(end, ally.Cell, ally.ShotRange));
+            }
+            if (score > value)
+            {
+                value = score;
+                target = start + direction;
+            }
         }
-        return false;
+        value *= DamageBias;
+        return value > 0f;
     }
 
     private bool TryEvaluateShield(
         Vector2Int start,
-        UnitData data,
+        List<BotShooter> allies,
         out Vector2Int target,
         out bool needsTarget,
         out float value
@@ -1034,7 +1317,7 @@ public sealed class BotPlayer
         if (shooters.Count == 0)
             return false;
 
-        int bestCovered = 0;
+        float bestCovered = 0;
         for (int dx = -1; dx <= 1; dx++)
         {
             for (int dy = -1; dy <= 1; dy++)
@@ -1043,9 +1326,17 @@ public sealed class BotPlayer
                 if (direction == Vector2Int.zero || !GridSystem.IsCellInBounds(start + direction))
                     continue;
                 Vector2 facing = ((Vector2)direction).normalized;
-                int covered = shooters.Count(cell =>
-                    Vector2.Dot(((Vector2)(cell - start)).normalized, facing) > 0.7f
-                );
+                float covered = 0f;
+                foreach (Vector2Int shooter in shooters)
+                {
+                    if (Vector2.Dot(((Vector2)(shooter - start)).normalized, facing) <= 0.7f)
+                        continue;
+                    covered += 1f + allies.Where(ally =>
+                        InFireLane(shooter, ally.Cell - shooter, start, 0.75f)
+                        && Vector2.Dot(ally.Cell - start, facing) <= 0f
+                        && IsWithin(shooter, ally.Cell, visibleEnemyUnits.TryGetValue(shooter, out GameObject enemy) ? ShotRangeOf(enemy) : 0f))
+                        .Sum(ally => ally.Weight);
+                }
                 if (covered <= bestCovered)
                     continue;
                 bestCovered = covered;
@@ -1056,14 +1347,14 @@ public sealed class BotPlayer
             return false;
 
         needsTarget = true;
-        value = (1f + 1.2f * bestCovered) * SupportBias;
+        value = (1.5f * bestCovered) * SupportBias;
         return true;
     }
 
     private bool TryEvaluatePogo(
         Vector2Int start,
         UnitData data,
-        IReadOnlyList<GameObject> crew,
+        IReadOnlyList<BotShooter> allies,
         out Vector2Int target,
         out bool needsTarget,
         out float value
@@ -1072,7 +1363,7 @@ public sealed class BotPlayer
         target = default;
         needsTarget = false;
         value = 0f;
-        HashSet<Vector2Int> occupied = new(crew.Select(GetCell).Concat(visibleEnemyCells));
+        HashSet<Vector2Int> occupied = new(allies.Select(ally => ally.Cell).Concat(visibleEnemyCells)) { start };
         bool alreadyHasShot = visibleEnemyCells.Any(cell =>
             IsWithin(start, cell, data.targetRange) && GridSystem.HasGridLineOfSight(start, cell)
         );
@@ -1080,6 +1371,7 @@ public sealed class BotPlayer
 
         foreach (KeyValuePair<Vector2Int, GameObject> quarry in visibleEnemyUnits)
         {
+            bool supported = allies.Any(ally => CanShoot(ally, quarry.Key));
             Vector2 enemyFacing = new(
                 quarry.Value.transform.forward.x,
                 quarry.Value.transform.forward.z
@@ -1113,7 +1405,7 @@ public sealed class BotPlayer
                         (behind ? 1.5f : 0f)
                         - 0.6f * exposure
                         + (1f - HealthFractionAt(quarry.Key))
-                        + (float)random.NextDouble() * 0.3f;
+                        + (supported ? 0.5f : 0f);
                     if (score <= bestScore)
                         continue;
                     bestScore = score;
@@ -1472,91 +1764,71 @@ public sealed class BotPlayer
             .path;
     }
 
+    private static BotDodgeThreat DodgeThreat(GameObject caster, Vector3 square, UnitData data)
+    {
+        Vector2Int start = GetCell(caster);
+        Vector2Int aim = GridSystem.ConvertToGridCoords(square);
+        Ability ability = caster.GetComponent<Ability>();
+        if (ability is TripleVolley)
+            return new BotDodgeThreat(cell => InVolley(start, aim - start, cell, data.bulletRange) ? 2f : 0f);
+        if (ability is SuppressingFire)
+            return new BotDodgeThreat(cell => InBarrage(start, aim, cell, data.bulletRange) ? 3f : 0f);
+        if (ability is BunkerBuster rocket)
+        {
+            Vector3 impact = rocket.ResolvePlannedImpactPoint(square);
+            impact.y = 0f;
+            return new BotDodgeThreat(cell =>
+                Vector3.Distance(impact, GameLoop.gridCoordToWorld(cell)) <= data.abilityRadius * GameLoop.cellSize
+                    ? 4f : 0f);
+        }
+        if (ability is ArcSurge surge)
+            return new BotDodgeThreat(cell => IsWithin(start, cell, data.abilityRadius)
+                ? surge.DamageAt(GameLoop.gridCoordToWorld(start), GameLoop.gridCoordToWorld(cell),
+                    data.abilityRadius) / 25f : 0f);
+        return new BotDodgeThreat(data.responseDistLine, start, aim,
+            data.responseDistLine ? data.responseRange : data.abilityRadius);
+    }
+
     public static Vector2Int ChooseSafestDodgeCell(
         Vector2Int start,
         IEnumerable<Vector2Int> reachableCells,
-        IEnumerable<BotDodgeThreat> threats,
-        IEnumerable<Vector2Int> knownEnemyCells
+        IReadOnlyList<BotDodgeThreat> threats,
+        Func<Vector2Int, float> positionCost,
+        bool casting = false,
+        Vector2Int? plannedEnd = null,
+        bool vulnerable = false
     )
     {
-        List<BotDodgeThreat> threatList = threats?.ToList() ?? new List<BotDodgeThreat>();
-        List<Vector2Int> enemies = knownEnemyCells?.ToList() ?? new List<Vector2Int>();
+        float Risk(Vector2Int cell) => threats.Sum(threat => threat.Risk(cell));
+        Vector2Int planned = plannedEnd ?? start;
+        float currentRisk = Risk(start);
+        float danger = planned == start ? currentRisk : Mathf.Max(currentRisk * 0.5f, Risk(planned));
+        if (danger <= 0f)
+            return start;
+
         Vector2Int best = start;
-        float bestThreatClearance = float.NegativeInfinity;
-        int bestEnemyDistance = int.MinValue;
-        int bestTravelDistance = int.MaxValue;
-
-        foreach (
-            Vector2Int candidate in (reachableCells ?? new[] { start })
-                .Distinct()
-                .OrderBy(cell => cell.x)
-                .ThenBy(cell => cell.y)
-        )
+        float bestCost = danger + positionCost(planned) + (vulnerable ? 2f : 0f);
+        foreach (Vector2Int cell in reachableCells)
         {
-            float threatClearance =
-                threatList.Count == 0
-                    ? 0f
-                    : threatList.Min(threat => ThreatClearance(candidate, threat));
-            int enemyDistance =
-                enemies.Count == 0 ? 0 : enemies.Min(enemy => GridDistance(candidate, enemy));
-            int travelDistance = GridDistance(start, candidate);
-
-            bool better =
-                threatClearance > bestThreatClearance + 0.001f
-                || (
-                    Mathf.Abs(threatClearance - bestThreatClearance) <= 0.001f
-                    && (
-                        enemyDistance > bestEnemyDistance
-                        || (
-                            enemyDistance == bestEnemyDistance
-                            && (
-                                travelDistance < bestTravelDistance
-                                || (
-                                    travelDistance == bestTravelDistance
-                                    && CompareCells(candidate, best) < 0
-                                )
-                            )
-                        )
-                    )
-                );
-            if (!better)
+            if (cell == start)
                 continue;
-
-            best = candidate;
-            bestThreatClearance = threatClearance;
-            bestEnemyDistance = enemyDistance;
-            bestTravelDistance = travelDistance;
+            float risk = Risk(cell);
+            if (risk >= danger)
+                continue;
+            float cost = risk + (vulnerable && risk > 0f ? 2f : 0f) + positionCost(cell)
+                + (casting ? 2f : 0.6f)
+                + 0.15f * GridDistance(start, cell);
+            if (cost >= bestCost)
+                continue;
+            bestCost = cost;
+            best = cell;
         }
-
         return best;
-    }
-
-    private static float ThreatClearance(Vector2Int cell, BotDodgeThreat threat)
-    {
-        if (!threat.IsLine)
-            return Vector2.Distance(cell, threat.Target) - threat.Radius;
-
-        Vector2 point = cell;
-        Vector2 start = threat.Origin;
-        Vector2 end = threat.Target;
-        Vector2 line = end - start;
-        if (line.sqrMagnitude <= Mathf.Epsilon)
-            return Vector2.Distance(point, start) - threat.Radius;
-
-        // Line abilities continue past their selected direction anchor until a wall.
-        float projection = Mathf.Max(0f, Vector2.Dot(point - start, line) / line.sqrMagnitude);
-        return Vector2.Distance(point, start + line * projection) - threat.Radius;
     }
 
     private static int GridDistance(Vector2Int left, Vector2Int right)
     {
         return Mathf.Abs(left.x - right.x) + Mathf.Abs(left.y - right.y);
-    }
-
-    private static int CompareCells(Vector2Int left, Vector2Int right)
-    {
-        int xComparison = left.x.CompareTo(right.x);
-        return xComparison != 0 ? xComparison : left.y.CompareTo(right.y);
     }
 
     private static bool IsLiving(GameObject unit)

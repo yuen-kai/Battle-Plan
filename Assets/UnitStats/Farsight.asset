@@ -18,6 +18,9 @@ MonoBehaviour:
   playStyle: Takes advantage of positioning with his piercing arrows
   weaponName: Piercing bow
   unitSprite: {fileID: 21300000, guid: 5fd614d15d21e48d59e6ec4daf675b83, type: 3}
+  previews:
+  - {fileID: 32900000, guid: f62d2570efd814ed0b7ec891d30e7432, type: 3}
+  - {fileID: 32900000, guid: 4ec4a90c972ae474eb682c585741134a, type: 3}
   unavailableForRoster: 0
   abilityName: Triple Volley
   abilityDescription: Fires three piercing arrows in a horizontal fan down a chosen direction.

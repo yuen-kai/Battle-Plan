@@ -42,7 +42,48 @@ public static class MapCatalog
         randomPickWeight: 4f
     );
 
-    public static readonly IReadOnlyList<MapDefinition> All = new[] { ConcourseCompact, ConcourseSpine };
+    public static readonly MapDefinition Runway = new(
+        MapId.Runway,
+        "Runway",
+        "Open centre · side bunkers",
+        new[]
+        {
+            "...........",
+            "....#.#....",
+            "..#.....#..",
+            "..##.......",
+            ".......##..",
+            "..#.....#..",
+            "....#.#....",
+            "...........",
+        },
+        MapDefinition.Cells(new RectInt(4, 2, 3, 4)),
+        randomPickWeight: 2.5f
+    );
+
+    public static readonly MapDefinition Switchback = new(
+        MapId.Switchback,
+        "Switchback",
+        "Offset gates · close quarters",
+        new[]
+        {
+            "...........",
+            "..#.....#..",
+            "...###...#.",
+            ".#.....##..",
+            "..##.....#.",
+            ".#...###...",
+            "..#.....#..",
+            "...........",
+        },
+        MapDefinition.Cells(new RectInt(4, 2, 3, 4)),
+        randomPickWeight: 2.5f
+    );
+
+    public static readonly IReadOnlyList<MapDefinition> All = new[]
+    {
+        ConcourseCompact, ConcourseSpine, Runway, Switchback
+    };
 
     public static readonly MapDefinition Fallback = ConcourseCompact;
 

@@ -13,6 +13,8 @@ public class ArcSurge : Ability
 
     public const float OuterRingDamage = 70f;
 
+    private const float WallDamageMultiplier = 0.6f;
+
     [SerializeField]
     private float outerRingCells = 1f;
 
@@ -142,6 +144,19 @@ public class ArcSurge : Ability
     }
 
     public float DamageAt(Vector3 center, Vector3 targetPosition, float radiusCells)
+    {
+        return RingDamage(center, targetPosition, radiusCells) * DamageMultiplier(center, targetPosition);
+    }
+
+    public static float DamageMultiplier(Vector3 center, Vector3 targetPosition)
+    {
+        center.y = targetPosition.y = 1f;
+        return Physics.Linecast(center, targetPosition, LayerMask.GetMask("Walls"))
+            ? WallDamageMultiplier
+            : 1f;
+    }
+
+    public float RingDamage(Vector3 center, Vector3 targetPosition, float radiusCells)
     {
         float fullDamageCells = Mathf.Max(0f, radiusCells - outerRingCells);
         return IsWithinCells(center, targetPosition, fullDamageCells)

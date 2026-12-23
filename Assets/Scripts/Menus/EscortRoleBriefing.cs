@@ -22,6 +22,7 @@ public sealed class EscortRoleBriefing
     private const float VerdictSeconds = 0.55f;
     private const float BriefDelaySeconds = 0.18f;
     private const float BriefSeconds = 0.42f;
+    private const float CoinSideInset = 104f;
 
     private const float CurtainLiftSeconds = 0.3f;
 
@@ -141,6 +142,7 @@ public sealed class EscortRoleBriefing
             if (withCoin)
             {
                 StepCoin(elapsed);
+                ApplyCoinStagePosition(elapsed);
                 ApplyCoinFace();
                 stage.MarkDirtyRepaint();
             }
@@ -189,6 +191,7 @@ public sealed class EscortRoleBriefing
         coinAlpha = 0f;
         trail = 0f;
         impact = -1f;
+        stage.style.translate = new Translate(-50f, 0f, 0f);
     }
 
     private void StepCoin(float t)
@@ -269,6 +272,22 @@ public sealed class EscortRoleBriefing
         coinFace.style.translate = new Translate(
             0f,
             -radius * CoinRestOffsetFraction - coinLift * maxLift
+        );
+    }
+
+    private void ApplyCoinStagePosition(float t)
+    {
+        float stageWidth = stage.resolvedStyle.width;
+        float overlayWidth = overlay.resolvedStyle.width;
+        if (stageWidth <= 2f || overlayWidth <= 2f)
+            return;
+
+        float centred = -stageWidth * 0.5f;
+        float atRight = overlayWidth * 0.5f - CoinSideInset - stageWidth;
+        float u = Mathf.Clamp01((t - CoinVerdictAt) / VerdictSeconds);
+        stage.style.translate = new Translate(
+            Mathf.Lerp(centred, atRight, EaseOutCubic(u)),
+            0f
         );
     }
 

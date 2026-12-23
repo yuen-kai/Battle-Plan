@@ -248,4 +248,101 @@ public class BotAbilityTargetingEditModeTests
         Assert.That(DeclaredBy<Smoke>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
         Assert.That(DeclaredBy<ArcSurge>(), Is.EqualTo(AbilityLineOfFire.Irrelevant));
     }
+
+    [Test]
+    public void SaveCooldownWhenOrdinaryFireOrObjectiveProgressIsBetter()
+    {
+        Assert.That(BotPlayer.NetAbilityValue(2.4f, 4, true, false), Is.LessThan(1f));
+        Assert.That(BotPlayer.NetAbilityValue(2.4f, 2, false, true), Is.LessThan(1f));
+        Assert.That(BotPlayer.NetAbilityValue(4f, 3, true, false), Is.GreaterThan(1.5f));
+    }
+
+    [Test]
+    public void AreaLockScreensAnAllyAgainstASecondEnemy()
+    {
+        BotShooter[] allies = { new(new Vector2Int(5, 0), 3f) };
+        Vector2Int reinforcement = new(1, 0);
+        Assert.That(BotPlayer.InterceptionCells(new[] { reinforcement }, allies), Is.Empty);
+        Assert.That(BotPlayer.InterceptionCells(new[] { reinforcement, new Vector2Int(6, 0) }, allies),
+            Does.Contain(new Vector2Int(2, 0)));
+    }
+
+    [Test]
+    public void GrenadeFavorsExitsCoveredByAnAlly()
+    {
+        Vector2Int aim = new(4, 0);
+        Vector2Int[] exits = { new(2, 0), new(6, 0) };
+        BotShooter[] allies = { new(new Vector2Int(1, 0), 2f) };
+        Assert.That(BotPlayer.EscapePressure(aim, 1.6f, exits, allies),
+            Is.GreaterThan(BotPlayer.EscapePressure(aim, 1.6f, exits, new BotShooter[0])));
+    }
+
+    [Test]
+    public void VolleyAndBarrageCoverTheFanButLeaveTheFlankSafe()
+    {
+        Vector2Int start = new(5, 3);
+        Assert.That(BotPlayer.InVolley(start, Vector2Int.right, new Vector2Int(9, 4), 7f), Is.True);
+        Assert.That(BotPlayer.InVolley(start, Vector2Int.right, new Vector2Int(5, 4), 7f), Is.False);
+        Assert.That(BotPlayer.InBarrage(start, new Vector2Int(6, 3), new Vector2Int(9, 4), 6f), Is.True);
+        Assert.That(BotPlayer.InBarrage(start, new Vector2Int(6, 3), new Vector2Int(5, 4), 6f), Is.False);
+    }
+
+    [Test]
+    public void DiveMustImproveTheOutcomeAndJustifyInterruptingTheCast()
+    {
+        Vector2Int start = new(1, 1);
+        Vector2Int escape = new(2, 1);
+        Vector2Int[] reachable = { start, escape };
+        BotDodgeThreat[] volley = { new(cell => cell == start ? 2f : 0f) };
+        Assert.That(BotPlayer.ChooseSafestDodgeCell(start, reachable, volley, _ => 0f), Is.EqualTo(escape));
+        Assert.That(BotPlayer.ChooseSafestDodgeCell(start, reachable, volley, _ => 0f, casting: true),
+            Is.EqualTo(start));
+        Assert.That(BotPlayer.ChooseSafestDodgeCell(start, reachable, volley, _ => 0f,
+            casting: true, vulnerable: true), Is.EqualTo(escape));
+        Assert.That(BotPlayer.ChooseSafestDodgeCell(start, reachable, volley,
+            cell => cell == escape ? 3f : 0f), Is.EqualTo(start));
+        BotDodgeThreat[] trapped = { new(false, start, start, 1.6f) };
+        Assert.That(BotPlayer.ChooseSafestDodgeCell(start, reachable, trapped, _ => 0f), Is.EqualTo(start));
+    }
+
+    [Test]
+    public void ProjectileStopsAtCoverExceptForAdjacentBarrageWalls()
+    {
+        Vector3 origin = new(0, 500, 0);
+        GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        GameObject victim = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        try
+        {
+            wall.layer = LayerMask.NameToLayer("Walls");
+            victim.layer = LayerMask.NameToLayer("RedTeam");
+            int cover = 1 << wall.layer;
+            float step = GameLoop.cellSize;
+            victim.transform.position = origin + Vector3.forward * (3f * step);
+            wall.transform.position = origin + Vector3.forward * step;
+            Physics.SyncTransforms();
+
+            IEnumerable<GameObject> Hits(bool barrage, float range) =>
+                BotPlayer.TraceProjectiles(origin, Vector3.forward, range, 0.1f, cover,
+                    1 << victim.layer, new[] { victim }, barrage);
+
+            Assert.That(Hits(false, 4f * step), Is.Empty);
+            Assert.That(Hits(true, 4f * step), Does.Contain(victim));
+            Assert.That(Hits(true, 2f * step), Is.Empty);
+            wall.transform.position = origin + Vector3.forward * (2f * step);
+            Physics.SyncTransforms();
+            Assert.That(Hits(true, 4f * step), Is.Empty);
+            Assert.That(BotPlayer.BlastHasClearPath(origin, victim.transform.position, 4f, cover), Is.False);
+            Assert.That(BotPlayer.BlastHasClearPath(origin + Vector3.forward * (2.5f * step),
+                victim.transform.position, 1f, cover), Is.True);
+
+            wall.transform.position += Vector3.right * step;
+            Physics.SyncTransforms();
+            Assert.That(Hits(false, 4f * step), Does.Contain(victim));
+        }
+        finally
+        {
+            Object.DestroyImmediate(wall);
+            Object.DestroyImmediate(victim);
+        }
+    }
 }

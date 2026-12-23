@@ -439,10 +439,9 @@ public class EscortSeriesEditModeTests
     }
 
     [Test]
-    public void TheDefenceDeploysOffTheZoneItIsGuarding()
+    public void BothCrewsUseTheirNormalDeploymentRows()
     {
         List<Vector2Int[]> layout = EscortSeries.CreateSpawnLayout(1);
-        HashSet<Vector2Int> zone = EscortSeries.ExtractionCellsFor(GameLoop.HostTeamIndex);
 
         Assert.That(
             layout[GameLoop.HostTeamIndex].All(cell => cell.y == 0),
@@ -450,14 +449,9 @@ public class EscortSeriesEditModeTests
             "The escorting crew starts on its own back rank."
         );
         Assert.That(
-            layout[GameLoop.OpponentTeamIndex].Any(cell => zone.Contains(cell)),
-            Is.False,
-            "The defence must not begin standing on the objective."
-        );
-        Assert.That(
-            layout[GameLoop.OpponentTeamIndex].All(cell => cell.y > 0 && cell.y < GridSystem.RowCount - 1),
+            layout[GameLoop.OpponentTeamIndex].All(cell => cell.y == GridSystem.RowCount - 1),
             Is.True,
-            "The defence holds mid-board."
+            "The defence starts on its normal back rank."
         );
     }
 

@@ -32,18 +32,21 @@ public class MapCatalogEditModeTests
         Assert.That(Map.RowCount, Is.EqualTo(8));
     }
 
-    [Test]
-    public void RandomPick_ChoosesConcourseSpineEightyPercentOfTheTime()
+    [TestCase(MapId.ConcourseCompact, 0.10f)]
+    [TestCase(MapId.ConcourseSpine, 0.40f)]
+    [TestCase(MapId.Runway, 0.25f)]
+    [TestCase(MapId.Switchback, 0.25f)]
+    public void RandomPick_UsesPoolWeights(MapId id, float expected)
     {
         System.Random random = new(1234);
         const int draws = 20000;
-        int spine = 0;
+        int hits = 0;
         for (int draw = 0; draw < draws; draw++)
         {
-            if (MapCatalog.PickRandom(random) == MapCatalog.ConcourseSpine)
-                spine++;
+            if (MapCatalog.PickRandom(random).Id == id)
+                hits++;
         }
-        Assert.That(spine / (float)draws, Is.EqualTo(0.8f).Within(0.01f));
+        Assert.That(hits / (float)draws, Is.EqualTo(expected).Within(0.01f));
     }
 
     [Test]
