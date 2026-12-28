@@ -970,6 +970,10 @@ public class ReplayViewer : MonoBehaviour
             shieldAnchor
         );
 
+        if (sample.peek != 0)
+            standIn.diveBody ??= HitBody.DriverFor(standIn.body);
+        standIn.diveBody?.SetPeek(sample.PeekDirection);
+
         int target = sample.lockTarget - 1;
         if (
             standIn.laser != null
@@ -980,7 +984,7 @@ public class ReplayViewer : MonoBehaviour
         {
             (float started, float length) = StatusRun(round, unitIndex, frame, ReplayStatus.Locking);
             standIn.laser.ShowAt(
-                standIn.body.transform.position,
+                standIn.body.transform.position + Shooting.PeekOffset(sample.peek),
                 targetPosition,
                 length > 0f ? Mathf.Clamp01((time - started) / length) : 1f
             );

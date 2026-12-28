@@ -111,7 +111,6 @@ public class Movement : NetworkBehaviour
     // Written once per dive; the indicator's fill derives from elapsed server time, so fog-revealed peers draw it correctly.
     private readonly NetworkVariable<DiveRecoveryState> diveRecovery = new();
 
-    // CONTROLLER
     public override void OnNetworkSpawn()
     {
         temporaryMoveSpeedBoost.Clear();
@@ -203,8 +202,7 @@ public class Movement : NetworkBehaviour
         if (rotateRoutine != null)
             StopCoroutine(rotateRoutine);
 
-        // The recovery hold lives inside the stopped movement coroutine, so anything that cuts
-        // movement short — the next round, a respawn — has already ended it in fact.
+        // Stopping the coroutine also ends dodge recovery.
         ClearDiveRecovery();
         if (IsServer && animator != null && animator.HeldState is "Dive" or "DiveRecovery")
         {
@@ -242,7 +240,6 @@ public class Movement : NetworkBehaviour
         shooting.StartShooting();
     }
 
-    // MOVEMENT
     public IEnumerator MoveToCells(List<Vector3> cells, bool dive = false)
     {
         if (animator != null)
@@ -256,8 +253,7 @@ public class Movement : NetworkBehaviour
             yield return moveRoutine = StartCoroutine(MoveToCell(cell, dive));
         }
 
-        // Nested rather than started as its own coroutine, so PauseMovement stopping this one
-        // stops the recovery with it.
+        // Nest recovery so PauseMovement stops both coroutines.
         if (dive)
         {
             yield return RecoverFromDive();
@@ -579,9 +575,7 @@ public sealed class SpeedBoostIndicatorVisual : MonoBehaviour
         SpeedBoostIndicatorVisual visual =
             indicatorObject.AddComponent<SpeedBoostIndicatorVisual>();
         visual.Build(unitTransform, glowShader);
-        // Host fog cannot NetworkHide server-owned objects, so GameLoop suppresses their existing
-        // renderers locally. Inherit that state before activation to avoid a one-frame information
-        // leak when this visual is created while an enemy is hidden.
+        // Inherit host fog suppression before activation to avoid revealing hidden units for one frame.
         visual.SetForceRenderingOff(forceRenderingOff);
         return visual;
     }
@@ -609,7 +603,7 @@ public sealed class SpeedBoostIndicatorVisual : MonoBehaviour
     private void Build(Transform unitTransform, Shader glowShader)
     {
         PositionAtUnitFeet(unitTransform);
-        groundQuadMesh = CreateGroundQuadMesh();
+        groundQuadMesh = EffectQuad.Create("Move Speed Boost Quad (Runtime)", HideFlags.DontSave);
 
         visualMaterial = new Material(glowShader)
         {
@@ -719,32 +713,6 @@ public sealed class SpeedBoostIndicatorVisual : MonoBehaviour
         quadRenderer.reflectionProbeUsage =
             UnityEngine.Rendering.ReflectionProbeUsage.Off;
         return quadRenderer;
-    }
-
-    private static Mesh CreateGroundQuadMesh()
-    {
-        Mesh mesh = new()
-        {
-            name = "Move Speed Boost Quad (Runtime)",
-            hideFlags = HideFlags.DontSave,
-            vertices = new[]
-            {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3(0.5f, -0.5f, 0f),
-                new Vector3(-0.5f, 0.5f, 0f),
-                new Vector3(0.5f, 0.5f, 0f),
-            },
-            uv = new[]
-            {
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(1f, 1f),
-            },
-            triangles = new[] { 0, 2, 1, 2, 3, 1 },
-        };
-        mesh.RecalculateBounds();
-        return mesh;
     }
 
     private static void DestroyRuntimeObject(Object runtimeObject)

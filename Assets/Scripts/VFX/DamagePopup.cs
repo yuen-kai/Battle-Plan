@@ -3,13 +3,11 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore;
 
-// Purely local and visual. Call on every peer when damage is applied.
 public static class DamagePopup
 {
     // Callers pass the networked root (y 0) or a point over the head; both resolve to this body centre.
     private const float BodyCentreHeight = 0.9f;
 
-    // Only worldPosition's ground column is used.
     public static void Spawn(
         Vector3 worldPosition,
         float amount,
@@ -31,10 +29,9 @@ public static class DamagePopup
 // World space so render-texture cameras see it; faces the camera plane and climbs along the camera's up axis.
 public sealed class DamagePopupLabel : MonoBehaviour
 {
-    // Build the OswaldCaps-Bold TMP font asset into a Resources folder at this path; until then the fallback is used.
+    // Falls back to the TMP resource if the custom font is missing.
     private const string FontResourcePath = "Fonts/OswaldCaps-Bold SDF";
 
-    // Ships inside TextMeshPro's own resources, so it always resolves.
     private const string FallbackFontResourcePath = "Fonts & Materials/LiberationSans SDF";
 
     // TMP lays out world-space glyphs at 0.1 units per point. Only an opening guess; the size is corrected against the produced glyphs.
@@ -180,7 +177,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         tone = LookFor(requested, crit);
         origin = spawnPosition;
 
-        // Axes are taken once at the hit so the number does not swim when the camera punches.
+        // Capture the axes before camera shake.
         Quaternion view = ViewRotation();
         driftUp = view * Vector3.up;
         driftRight = view * Vector3.right;
@@ -312,7 +309,7 @@ public sealed class DamagePopupLabel : MonoBehaviour
         if (ink.height > 0.0001f && ink.width > 0.0001f)
             return ink;
 
-        // Nothing legible came back (missing atlas or no digits), so fall back to unsqueezed two-digit proportions.
+        // Use two-digit proportions if the atlas has no usable glyphs.
         float width = cap * 1.5f;
         return Rect.MinMaxRect(-width * 0.5f, 0f, width * 0.5f, cap);
     }
@@ -554,7 +551,6 @@ public sealed class DamagePopupLabel : MonoBehaviour
                 resolvedFont = Resources.Load<TMP_FontAsset>(FallbackFontResourcePath);
         }
 
-        // A null is survivable: TextMeshPro keeps its own default face.
         return resolvedFont;
     }
 
@@ -639,7 +635,6 @@ public sealed class DamagePopupLabel : MonoBehaviour
         return best;
     }
 
-    /// <summary>Authors a swatch in the sRGB values a palette is picked in.</summary>
     private static Color Rgb(int red, int green, int blue)
     {
         return new Color(red / 255f, green / 255f, blue / 255f, 1f);

@@ -35,7 +35,6 @@ public class Health : NetworkBehaviour
     // World lift per unit of distance from the camera, so the gap holds at any range and field of view.
     private const float MinCanvasScreenGap = 0.07f;
 
-    // For dev tooling and tests.
     public float CurrentHealth => currentHealth.Value;
     public float MaxHealth => unitData != null ? Mathf.Max(0f, unitData.maxHealth) : 0f;
     public bool IsAlive => isAlive.Value;
@@ -114,7 +113,6 @@ public class Health : NetworkBehaviour
     public static float AuthoredCanvasHeight(Transform unit, Transform canvas) =>
         canvas is RectTransform canvasRect ? canvasRect.anchoredPosition.y * unit.localScale.y : 0f;
 
-    // Works on live units and replay copies.
     public static void ShowHealthBar(
         Transform unit,
         Transform canvas,
@@ -262,8 +260,7 @@ public class Health : NetworkBehaviour
     {
         critAnnouncedUntil = Time.time + CritAnnouncementSeconds;
 
-        // Edit-mode harnesses damage an unspawned Health, and NGO logs an error for an RPC sent off a
-        // session that is not running.
+        // Unspawned edit-mode units cannot send RPCs.
         if (IsSpawned)
             AnnounceCritClientRpc();
     }
@@ -277,7 +274,6 @@ public class Health : NetworkBehaviour
         critAnnouncedUntil = Time.time + CritAnnouncementSeconds;
     }
 
-    // Consumed so it can only colour one number.
     private bool TakeCritAnnouncement()
     {
         bool announced = Time.time <= critAnnouncedUntil;
@@ -352,8 +348,7 @@ public class Health : NetworkBehaviour
         }
 #endif
 
-        // Impact frame on every peer; NetworkVariable callbacks also fire after fog NetworkShow
-        // resync, but only react to an actual decrease.
+        // NetworkShow also resyncs health. Only decreases trigger hit effects.
         if (newValue >= previousValue || !gameObject.activeInHierarchy)
             return;
 
@@ -425,7 +420,6 @@ public class Health : NetworkBehaviour
         float fraction = Mathf.Clamp(health / unitData.maxHealth, 0f, 1f);
         healthFill.localScale = new Vector3(fraction, 1f, 1f);
 
-        // Same ramp and thresholds as the HUD card.
         if (healthFillImage != null)
             healthFillImage.color = TeamPalette.ForHealthFraction(fraction);
     }
@@ -443,7 +437,6 @@ public class Health : NetworkBehaviour
     }
 }
 
-// Purely local and visual; runs on every peer from the alive-state callback.
 static class DeathCollapse
 {
     // Read by HitReaction's corpse so the hole and the falling body stay in sync.
@@ -627,7 +620,6 @@ sealed class DeathCollapseRunner : MonoBehaviour
             return;
         }
 
-        // Posed before the first frame is drawn; an unsized quad is a one-metre white square.
         Step(0f);
     }
 
@@ -917,8 +909,10 @@ sealed class DeathCollapseRunner : MonoBehaviour
     MeshRenderer CreateQuad(string quadName, Shader shader, out Material material)
     {
         material = null;
-        Mesh mesh = SharedQuad();
-        if (shader == null || mesh == null)
+        if (sharedQuad == null)
+            sharedQuad = EffectQuad.CreateBillboard("DeathCollapseQuad");
+
+        if (shader == null || sharedQuad == null)
         {
             Debug.LogWarning($"[DeathCollapse] missing shader or quad mesh for '{quadName}'");
             return null;
@@ -926,7 +920,7 @@ sealed class DeathCollapseRunner : MonoBehaviour
 
         GameObject quad = new(quadName);
         quad.transform.SetParent(transform, false);
-        quad.AddComponent<MeshFilter>().sharedMesh = mesh;
+        quad.AddComponent<MeshFilter>().sharedMesh = sharedQuad;
 
         material = new Material(shader);
 
@@ -937,34 +931,6 @@ sealed class DeathCollapseRunner : MonoBehaviour
         renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
         renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
         return renderer;
-    }
-
-    // Built by hand so a death never creates a collider that could answer a line-of-sight raycast.
-    // Unity may unload it between scenes; the null check rebuilds it.
-    static Mesh SharedQuad()
-    {
-        if (sharedQuad != null)
-            return sharedQuad;
-
-        sharedQuad = new Mesh { name = "DeathCollapseQuad" };
-        sharedQuad.vertices = new[]
-        {
-            new Vector3(-0.5f, -0.5f, 0f),
-            new Vector3(0.5f, -0.5f, 0f),
-            new Vector3(-0.5f, 0.5f, 0f),
-            new Vector3(0.5f, 0.5f, 0f),
-        };
-        sharedQuad.uv = new[]
-        {
-            new Vector2(0f, 0f),
-            new Vector2(1f, 0f),
-            new Vector2(0f, 1f),
-            new Vector2(1f, 1f),
-        };
-        sharedQuad.triangles = new[] { 0, 2, 1, 2, 3, 1 };
-        // Flat bounds make billboards pop in and out of the frustum as they roll.
-        sharedQuad.bounds = new Bounds(Vector3.zero, Vector3.one);
-        return sharedQuad;
     }
 
     void OnDestroy()

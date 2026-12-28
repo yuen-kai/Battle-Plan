@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Purely local and visual. Call on each peer at the moment of impact.
 public class ImpactShockwave : MonoBehaviour
 {
     // Above the fog overlay tiles (y 0.05); each layer gets its own slice so transparent sorting is
@@ -45,14 +44,12 @@ public class ImpactShockwave : MonoBehaviour
     static readonly Color CoolLight = new(0.303f, 0.719f, 1f);
     static readonly Color WarmLight = new(1f, 0.578f, 0.276f);
 
-    // Shared by the dust and the crest so the two agree on where the front is.
     const float OutlineRag = 0.17f;
     const float MassLean = 0.29f;
     const float VentCount = 4f;
     const float VentHalfWidth = 0.038f;
     const float BoundaryCells = 7f;
 
-    // Shared by the dust and the crest so the crest burns along the dust's lumps.
     const float LumpCycles = 26f;
     const float LumpSlope = 0.55f;
     const float LumpShare = 0.40f;
@@ -249,8 +246,7 @@ public class ImpactShockwave : MonoBehaviour
     void Build(Color color, float radius, float life, bool withLightPop, float groundDust)
     {
         maxRadius = radius;
-        // Collected before any layer is built so every quad is handed the same wedge, and the
-        // thrown clods can have their travel cut short by the slab that stops them.
+        // Use the same shield intersections for shader clipping and clod travel.
         shadow = BlastShadow.Collect(transform.position, radius);
         shadow.Strike();
         dustSeed = Random.Range(0f, 20f);
@@ -271,7 +267,6 @@ public class ImpactShockwave : MonoBehaviour
         collarTravel = frontTravel * 1.15f;
         collarLife = collarTravel + 0.2f;
 
-        // Tied to the crossing so the flash and the mass peak together whatever the duration.
         coreRise = frontTravel * 0.39f;
         coreHoldStart = frontTravel * 0.60f;
         coreHoldEnd = frontTravel * 1.30f;
@@ -390,7 +385,6 @@ public class ImpactShockwave : MonoBehaviour
         rimMaterial.SetFloat(ArcCountId, Mathf.Floor(Random.Range(5f, 8f)));
         rimMaterial.SetFloat(ArcSpanId, 0.076f);
         rimMaterial.SetFloat(ArcSeedId, arcSeed);
-        // Same fields the dust evaluates, so the arcs ride its boundary.
         ApplySilhouette(rimMaterial, shapeSeed);
         rimMaterial.SetFloat(IntensityId, 0f);
     }
@@ -623,7 +617,6 @@ public class ImpactShockwave : MonoBehaviour
         Destroy(gameObject);
     }
 
-    // In world units; the crest rides the same numbers.
     void FrontGeometry(float elapsed, out float outerWorld, out float bandWorld)
     {
         float travel = Mathf.Clamp01(elapsed / frontTravel);
@@ -662,7 +655,7 @@ public class ImpactShockwave : MonoBehaviour
         rimMaterial.SetFloat(RadiusId, Mathf.Clamp01(outerWorld / frontQuadHalf));
         rimMaterial.SetFloat(WidthId, Mathf.Clamp(width / frontQuadHalf, 0.002f, 0.5f));
         rimMaterial.SetFloat(IntensityId, Mathf.Lerp(2.7f, 3.05f, eased) * Mathf.Pow(fade, 0.9f));
-        // The crest reads the dust's relief, so it has to be handed the dust's drifting seed.
+        // Match the dust seed to keep the crest on its boundary.
         rimMaterial.SetFloat(SeedId, dustSeed + elapsed * 0.9f);
     }
 
@@ -805,7 +798,6 @@ public class ImpactShockwave : MonoBehaviour
         popLight.intensity = lightPeak * Mathf.Pow(1f - progress, 3f);
     }
 
-    // Evaluated by both the dust and the crest.
     void ApplySilhouette(Material material, float seed)
     {
         material.SetFloat(OuterRagId, OutlineRag);
@@ -863,9 +855,7 @@ public class ImpactShockwave : MonoBehaviour
         if (sharedQuadMesh != null)
             return sharedQuadMesh;
 
-        // Borrowed from a throwaway primitive: the built-in quad outlives the GameObject that
-        // carried it, and this keeps a dozen clods from each paying for CreatePrimitive.
-        // Deactivated before Destroy's end-of-frame sweep so its collider never touches the board.
+        // Cache the built-in mesh and disable the temporary collider before deferred destruction.
         GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Quad);
         temporary.SetActive(false);
         MeshFilter filter = temporary.GetComponent<MeshFilter>();
@@ -875,7 +865,6 @@ public class ImpactShockwave : MonoBehaviour
         return sharedQuadMesh;
     }
 
-    // Snaps any caller colour to one of the two hue bands that stay saturated and bright through the tonemapper.
     static bool IsCoolHue(Color color)
     {
         float peak = Mathf.Max(color.r, Mathf.Max(color.g, color.b));

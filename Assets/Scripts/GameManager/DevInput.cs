@@ -5,15 +5,13 @@ using System.Text;
 using Unity.Netcode;
 using UnityEngine;
 
-// Dev-only no-mouse API for execute_code. Runs server-side and is inert unless GameLoop.devMode.
+// Server input for dev mode.
 // Dev-mode planning and dodge windows wait indefinitely until SubmitPlans() / SubmitDodge().
 public static class DevInput
 {
     // Queued plans for the next SubmitPlans(): unit -> (useAbility, world-space path incl. start).
     private static readonly Dictionary<GameObject, (bool ability, List<Vector3> path)> pending =
         new();
-
-    // ---- Match / mode control -------------------------------------------------------------
 
     public static void StartMatch(float speed = -1f)
     {
@@ -175,8 +173,6 @@ public static class DevInput
 
     public static void ResetSpeed() => Time.timeScale = 1f;
 
-    // ---- Plan queueing --------------------------------------------------------------------
-
     // Flat col,row pairs; the unit's current cell is prepended.
     public static void SetPath(int team, int unitIndex, params int[] colRowPairs)
     {
@@ -243,8 +239,6 @@ public static class DevInput
         Debug.Log($"[DevInput] Queued self-targeted ability for team {team} unit {unitIndex}.");
     }
 
-    // ---- Dodge phase -----------------------------------------------------------------------
-
     private static readonly Dictionary<GameObject, List<Vector3>> pendingDodges = new();
 
     // Only for an alerted unit during a dodge window; capped at the ability's diveRange.
@@ -296,8 +290,6 @@ public static class DevInput
             );
     }
 
-    // ---- Submission -----------------------------------------------------------------------
-
     // The server auto-fills every unset unit with a no-move plan.
     public static void SubmitPlans()
     {
@@ -324,8 +316,6 @@ public static class DevInput
     public static void EndPlanning() => SubmitPlans();
 
     public static void ResolveRound() => SubmitPlans();
-
-    // ---- Reconnect grace -------------------------------------------------------------------
 
     // Kicks a remote human seat to exercise the reconnect path; bots and the host cannot be dropped.
     public static bool DropParticipant(int team = GameLoop.OpponentTeamIndex)
@@ -361,8 +351,6 @@ public static class DevInput
 
         return GameLoop.Instance.DevExtendDodgeWindow(extraSeconds);
     }
-
-    // ---- Observation ----------------------------------------------------------------------
 
     // (-1,-1) if unavailable.
     public static Vector2Int GridOf(int team, int unitIndex)
@@ -432,7 +420,7 @@ public static class DevInput
         if (GameLoop.Instance != null)
             sb.AppendLine(GameLoop.Instance.DevDescribeSmokeModel());
 
-        // A seat that came back without the re-derivation reads localTelegraphs=0 prompt=no while the window is open.
+        // A missing dodge restore leaves localTelegraphs=0 and prompt=no during an open window.
         if (GameLoop.Instance != null)
             sb.AppendLine(GameLoop.Instance.DevDescribeDodgeWindow());
 
@@ -479,8 +467,6 @@ public static class DevInput
         }
         return sb.ToString();
     }
-
-    // ---- Internals ------------------------------------------------------------------------
 
     private static GameObject GetUnit(int team, int unitIndex)
     {
@@ -536,7 +522,6 @@ public class DevAutoHostRunner : MonoBehaviour
 {
     IEnumerator Start()
     {
-        // Give the boot scene a moment so NetworkManager is fully initialized before hosting.
         yield return new WaitForSecondsRealtime(0.5f);
 
         float deadline = Time.realtimeSinceStartup + 30f;

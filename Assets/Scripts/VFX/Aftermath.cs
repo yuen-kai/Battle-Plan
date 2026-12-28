@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Purely local and visual. Call on every peer at the moment of impact.
 public static class Aftermath
 {
     public static void Spawn(
@@ -370,16 +369,6 @@ public static class Aftermath
         static readonly int DeathStartId = Shader.PropertyToID("_DeathStart");
         static readonly int DeathEndId = Shader.PropertyToID("_DeathEnd");
         static readonly int DeathSpanId = Shader.PropertyToID("_DeathSpan");
-
-        static readonly Vector3[] QuadVertices =
-        {
-            new(-0.5f, -0.5f, 0f),
-            new(0.5f, -0.5f, 0f),
-            new(-0.5f, 0.5f, 0f),
-            new(0.5f, 0.5f, 0f),
-        };
-        static readonly Vector2[] QuadUvs = { new(0f, 0f), new(1f, 0f), new(0f, 1f), new(1f, 1f) };
-        static readonly int[] QuadTriangles = { 0, 2, 1, 2, 3, 1 };
 
         static Mesh sharedQuad;
 
@@ -998,8 +987,7 @@ public static class Aftermath
                 float age = elapsed - spark.Delay;
                 float progress = Mathf.Clamp01(age / Mathf.Max(0.01f, spark.Lifetime));
 
-                // Closed form rather than integrated per frame, so an arc is identical on every peer
-                // and at every frame rate the capture rig runs at.
+                // Evaluate arcs analytically so trajectories are independent of frame rate.
                 float damped =
                     spark.Drag > 0.001f ? (1f - Mathf.Exp(-spark.Drag * age)) / spark.Drag : age;
                 Vector3 position =
@@ -1078,8 +1066,10 @@ public static class Aftermath
         MeshRenderer CreateQuad(string quadName, Shader shader, out Material material)
         {
             material = null;
-            Mesh mesh = SharedQuad();
-            if (shader == null || mesh == null)
+            if (sharedQuad == null)
+                sharedQuad = EffectQuad.CreateBillboard("AftermathQuad");
+
+            if (shader == null || sharedQuad == null)
             {
                 Debug.LogWarning($"[Aftermath] missing shader or quad mesh for '{quadName}'");
                 return null;
@@ -1089,7 +1079,7 @@ public static class Aftermath
             quad.transform.SetParent(transform, false);
 
             MeshFilter filter = quad.AddComponent<MeshFilter>();
-            filter.sharedMesh = mesh;
+            filter.sharedMesh = sharedQuad;
 
             material = new Material(shader);
             // Without the shadow every layer draws over a raised slab.
@@ -1103,21 +1093,6 @@ public static class Aftermath
             renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             return renderer;
-        }
-
-        // Built by hand so no collider is created. Unity may unload it between scenes; the null check rebuilds it.
-        static Mesh SharedQuad()
-        {
-            if (sharedQuad != null)
-                return sharedQuad;
-
-            sharedQuad = new Mesh { name = "AftermathQuad" };
-            sharedQuad.vertices = QuadVertices;
-            sharedQuad.uv = QuadUvs;
-            sharedQuad.triangles = QuadTriangles;
-            // Flat bounds make billboards pop in and out of the frustum as they rotate.
-            sharedQuad.bounds = new Bounds(Vector3.zero, Vector3.one);
-            return sharedQuad;
         }
 
         static Color ToLdr(Color color)

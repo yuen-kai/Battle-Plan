@@ -1,7 +1,6 @@
 using System.Collections;
 using UnityEngine;
 
-// Purely local: spawn it on each peer.
 public class BeamVFX : MonoBehaviour
 {
     [Header("Widths (world units)")]
@@ -169,7 +168,6 @@ public class BeamVFX : MonoBehaviour
         glowLine.widthCurve = AnimationCurve.Constant(0f, 1f, glowWidth * multiplier);
     }
 
-    // Destroys the whole BeamVFX object when done.
     public IEnumerator FadeOut(float duration = 0.2f)
     {
         StopPulse();
@@ -192,7 +190,6 @@ public class BeamVFX : MonoBehaviour
 
     void OnDestroy()
     {
-        // Materials were instantiated in Build(); free them.
         if (coreLine != null)
             Destroy(coreLine.material);
         if (glowLine != null)

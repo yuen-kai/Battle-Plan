@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Purely local and visual: displaces the visual body, never the authoritative position. Call on every peer when damage is applied.
 public static class HitReaction
 {
     // severity is damage as a fraction of max health (clamped); 1 is a hit that nearly kills.
@@ -18,7 +17,6 @@ public static class HitReaction
             driver.Strike(sourcePosition, force);
     }
 
-    // The networked object deactivates the frame it dies, so the fall is carried by a standalone copy that outlives it.
     public static void PlayDeath(GameObject victim, Vector3 sourcePosition, Color teamColor)
     {
         if (victim == null)
@@ -31,32 +29,27 @@ public static class HitReaction
             return;
         }
 
-        // Already deactivated by the death it is reacting to. The body still has to leave, and the
-        // puppet owns nothing on the unit, so it can be dropped from here on its own.
+        // The unit may already be inactive when the death callback runs.
         HitDeathPuppet.SpawnFor(victim.transform, sourcePosition, teamColor);
     }
 }
 
-// The networked root's position and scale are replicated, so deformation runs on model children only, never the base puck or board overlays.
+// Only deform model children. The root transform is replicated.
 static class HitBody
 {
-    // Root children that carry board UI or overlays rather than the model.
     static readonly string[] NonBodyNames =
     {
         "canvas", "bar", "alert", "vision", "cone", "puck", "overlay", "indicator",
         "laser", "path", "glow", "ring", "shadow", "marker", "range", "fog",
     };
 
-    // Damage fraction, clamped.
     internal static float Force(float severity) => Mathf.Clamp(severity, 0.05f, 1.15f);
 
     internal static bool IsBodyPart(Transform child)
     {
         if (child == null)
             return false;
-        // Deep for UI, shallow for effects: a canvas anywhere under a child means the child is the
-        // health bar, but a model that happens to carry a muzzle flash is still the model, and
-        // dropping it would leave the unit with no body to react with at all.
+        // Search descendants for UI, but keep models with nested muzzle flashes.
         if (child.GetComponentInChildren<Canvas>(true) != null)
             return false;
         if (child.GetComponent<ParticleSystem>() != null || child.GetComponent<LineRenderer>() != null)
@@ -103,7 +96,6 @@ static class HitBody
         }
     }
 
-    // The world box the character's surfaces occupy right now.
     internal static bool TryBounds(IReadOnlyList<Renderer> renderers, out Bounds bounds)
     {
         bounds = default;
@@ -147,7 +139,6 @@ static class HitBody
         footHeight = Mathf.Clamp(bounds.min.y - root.position.y, -3f, 2f);
     }
 
-    // The horizontal direction a hit from sourcePosition pushes toward.
     internal static Vector3 AwayFrom(Transform victim, Vector3 sourcePosition)
     {
         if (victim == null)
@@ -172,7 +163,6 @@ static class HitBody
         return driver;
     }
 
-    // Null when there is no board to film.
     internal static Camera BoardCamera()
     {
         Camera board = GameLoop.Instance != null ? GameLoop.Instance.TeamCamera : null;
@@ -231,6 +221,7 @@ class HitReactionDriver : MonoBehaviour
 
     struct BodyPart
     {
+        public bool IsGun;
         public Transform Part;
         public Vector3 BasePosition;
         public Quaternion BaseRotation;
@@ -269,6 +260,73 @@ class HitReactionDriver : MonoBehaviour
     private float? replayTime;
     private Vector3 lastPosition;
     private Vector3 diveDirection;
+
+    const float PeekSidestep = 0.4f;
+    const float PeekGunReach = 0.35f;
+    // Rigid arm segments part from the torso beyond this.
+    const float PeekShoulderReach = 0.12f;
+    const float PeekTorsoLeanDegrees = 16f;
+    const float PeekSeconds = 0.2f;
+
+    static readonly string[] GunModelSuffixes = { "rifle", "pistol", "shotgun" };
+    static readonly HashSet<string> ShoulderBoneNames = new()
+    {
+        "ShoulderL",
+        "ShoulderR",
+        "shoulder.L",
+        "shoulder.R",
+    };
+
+    // A bone moved after animation. Clips may leave it alone or stop writing while culled, so the unposed value is kept.
+    class PeekBone
+    {
+        public Transform Bone;
+        public float Reach;
+        public bool Leans => Reach <= 0f;
+        private bool posed;
+        private Vector3 restPosition;
+        private Vector3 posedPosition;
+        private Quaternion restRotation;
+        private Quaternion posedRotation;
+
+        public void Release()
+        {
+            if (!posed || Bone == null)
+                return;
+            if (Bone.localPosition == posedPosition)
+                Bone.localPosition = restPosition;
+            if (Bone.localRotation == posedRotation)
+                Bone.localRotation = restRotation;
+            posed = false;
+        }
+
+        public void Pose(Vector3 swing, Quaternion lean)
+        {
+            if (Bone == null)
+                return;
+            restPosition = Bone.localPosition;
+            restRotation = Bone.localRotation;
+            if (Leans)
+                Bone.rotation = lean * Bone.rotation;
+            else
+                Bone.position += swing * Reach;
+            posedPosition = Bone.localPosition;
+            posedRotation = Bone.localRotation;
+            posed = true;
+        }
+    }
+
+    private PeekBone[] peekBones;
+
+    private Vector3 peekTarget;
+    private Vector3 peekPose;
+
+    internal void SetPeek(Vector2Int direction)
+    {
+        peekTarget = new Vector3(direction.x, 0f, direction.y);
+        if (peekTarget != Vector3.zero && EnsureBody())
+            enabled = true;
+    }
 
     internal void SetDiveState(string state, float? sampleTime = null)
     {
@@ -314,8 +372,7 @@ class HitReactionDriver : MonoBehaviour
 
         shoveDirection = HitBody.AwayFrom(transform, sourcePosition);
 
-        // A second hit landing mid-recovery takes over the timeline but inherits whatever weight the
-        // first one had left, so a chip hit cannot cancel the reaction to a grenade.
+        // A weaker follow-up hit must preserve the remaining recoil.
         if (running && !collapsing)
         {
             float left = 1f - Mathf.Clamp01(elapsed / Mathf.Max(0.01f, lifetime));
@@ -359,7 +416,7 @@ class HitReactionDriver : MonoBehaviour
             turnSign
         );
 
-        // Gone this frame: the server keeps the networked object one frame longer than clients, and the puppet already stands in its place.
+        // Hide the server model during the frame it overlaps the corpse.
         collapsing = true;
         elapsed = 0f;
         lifetime = CollapseHoldSeconds;
@@ -372,7 +429,7 @@ class HitReactionDriver : MonoBehaviour
 
     void LateUpdate()
     {
-        // After the animation pass, so a rig that carries root motion cannot argue with the pose.
+        // Apply after animation so root motion cannot overwrite the pose.
         if (diving || landing)
         {
             Vector3 travel = Vector3.ProjectOnPlane(transform.position - lastPosition, Vector3.up);
@@ -383,6 +440,8 @@ class HitReactionDriver : MonoBehaviour
                 landing = false;
         }
 
+        peekPose = Vector3.MoveTowards(peekPose, peekTarget, Time.deltaTime / PeekSeconds);
+
         elapsed += Time.deltaTime;
         if (running && elapsed >= lifetime)
         {
@@ -392,7 +451,7 @@ class HitReactionDriver : MonoBehaviour
         }
         if (!running)
         {
-            if (diving || landing)
+            if (diving || landing || peekPose != Vector3.zero || peekTarget != Vector3.zero)
                 ApplyPose(0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f);
             else
                 Restore();
@@ -422,7 +481,7 @@ class HitReactionDriver : MonoBehaviour
             1f
         );
 
-        // Driven from here rather than the card's own Update so the mark cannot lag a frame behind the body.
+        // Update the mark with the body to avoid a one-frame lag.
         if (contact != null)
             contact.Track(ContactPoint());
     }
@@ -470,6 +529,63 @@ class HitReactionDriver : MonoBehaviour
         turn *= pose;
     }
 
+    private Vector3 PeekSwing => peekPose.normalized * Mathf.SmoothStep(0f, 1f, peekPose.magnitude);
+
+    private void ReleasePeekBones()
+    {
+        if (peekBones == null)
+            return;
+        // Children first, so each parent returns to rest under settled children.
+        for (int i = peekBones.Length - 1; i >= 0; i--)
+            peekBones[i].Release();
+    }
+
+    private void PosePeekBones(Vector3 swing)
+    {
+        peekBones ??= FindPeekBones();
+        Quaternion lean = Quaternion.AngleAxis(
+            PeekTorsoLeanDegrees * swing.magnitude,
+            Vector3.Cross(Vector3.up, swing)
+        );
+        foreach (PeekBone bone in peekBones)
+            bone.Pose(swing, lean);
+    }
+
+    private PeekBone[] FindPeekBones()
+    {
+        List<PeekBone> found = new();
+        foreach (BodyPart part in parts)
+        {
+            if (part.Part == null)
+                continue;
+            foreach (Transform bone in part.Part.GetComponentsInChildren<Transform>(true))
+            {
+                string parent = bone.parent != null ? bone.parent.name : "";
+                bool leans = (bone.name == "Torso" && parent == "Hips") || bone.name == "spine.002";
+                bool holdsGun =
+                    bone.name == "Gun"
+                    || (parent == "Person" && bone.name is ("Bone" or "Bone.002"));
+                float reach =
+                    ShoulderBoneNames.Contains(bone.name) ? PeekShoulderReach
+                    : holdsGun ? PeekGunReach
+                    : 0f;
+                if (leans || reach > 0f)
+                    found.Add(new PeekBone { Bone = bone, Reach = reach });
+            }
+        }
+        return found.ToArray();
+    }
+
+    private static bool IsGunModel(string partName)
+    {
+        foreach (string suffix in GunModelSuffixes)
+        {
+            if (partName.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     void ApplyPose(
         float shove,
         float lift,
@@ -484,8 +600,7 @@ class HitReactionDriver : MonoBehaviour
         if (parts == null || parts.Length == 0)
             return;
 
-        // Built in world space, where the shove is guaranteed horizontal and unit length, and only
-        // then brought into the root's frame.
+        // Compute the horizontal push in world space before converting to local space.
         Vector3 localUp = transform.InverseTransformDirection(Vector3.up);
         Vector3 localAim = transform.InverseTransformDirection(shoveDirection);
         Vector3 leanAxis = transform.InverseTransformDirection(
@@ -505,25 +620,37 @@ class HitReactionDriver : MonoBehaviour
         if ((diving || landing) && !collapsing)
             ApplyDive(ref turn, ref localOffset);
 
+        ReleasePeekBones();
+        Vector3 gunOffset = Vector3.zero;
+        if (peekPose != Vector3.zero && !diving && !landing && !collapsing)
+        {
+            Vector3 swing = PeekSwing;
+            localOffset += transform.InverseTransformVector(swing * PeekSidestep);
+            gunOffset = transform.InverseTransformVector(swing * PeekGunReach);
+        }
+
         for (int i = 0; i < parts.Length; i++)
         {
             Transform part = parts[i].Part;
             if (part == null)
                 continue;
 
-            // The offset from the feet lives in the root's frame while the scale lives in the
-            // part's, and an imported model is rarely aligned to its parent — this one is yawed a
-            // quarter turn, which would compress it across the impact instead of along it.
+            // Offsets use root axes. Scale uses the imported model’s axes, which may be rotated.
             Quaternion intoPart = Quaternion.Inverse(parts[i].BaseRotation);
             Vector3 crushed = Vector3.Scale(parts[i].BasePosition - bodyPivotLocal, rootSquash);
 
             part.localPosition = bodyPivotLocal + turn * crushed + localOffset;
+            if (parts[i].IsGun)
+                part.localPosition += gunOffset;
             part.localRotation = turn * parts[i].BaseRotation;
             part.localScale = Vector3.Scale(
                 parts[i].BaseScale,
                 Squash(intoPart * localAim, intoPart * localUp, compress, spread, sink, uniform)
             );
         }
+
+        if (gunOffset != Vector3.zero)
+            PosePeekBones(PeekSwing);
 
         if (canvas != null)
         {
@@ -560,7 +687,9 @@ class HitReactionDriver : MonoBehaviour
 
     void Restore()
     {
+        ReleasePeekBones();
         diving = landing = false;
+        peekPose = peekTarget = Vector3.zero;
         running = false;
         collapsing = false;
         visualOffset = Vector3.zero;
@@ -604,6 +733,7 @@ class HitReactionDriver : MonoBehaviour
             parts[i] = new BodyPart
             {
                 Part = found[i],
+                IsGun = IsGunModel(found[i].name),
                 BasePosition = found[i].localPosition,
                 BaseRotation = found[i].localRotation,
                 BaseScale = found[i].localScale,
@@ -635,7 +765,6 @@ class HitReactionDriver : MonoBehaviour
         return parts.Length > 0;
     }
 
-    // The health bar's holder, found by what it is rather than by what it is called.
     Transform FindCanvas()
     {
         for (int i = 0; i < transform.childCount; i++)
@@ -647,7 +776,6 @@ class HitReactionDriver : MonoBehaviour
         return null;
     }
 
-    // The offset rides the shove: the body clears most of its knockback within the first captured frame.
     Vector3 ContactPoint()
     {
         return transform.position
@@ -711,9 +839,7 @@ class HitStampFlash : MonoBehaviour
         Collider cardCollider = card.GetComponent<Collider>();
         if (cardCollider != null)
         {
-            // Disabled before it is destroyed: destruction waits for the end of the frame, and a
-            // collider standing in a unit's chest for even one frame could answer a line-of-sight
-            // raycast that decides gameplay.
+            // Disable immediately so line-of-sight rays cannot hit the collider before Destroy runs.
             cardCollider.enabled = false;
             Destroy(cardCollider);
         }
@@ -794,8 +920,7 @@ class HitStampFlash : MonoBehaviour
         Transform view = board.transform;
         float drift = DriftDistance * (1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / (HoldSeconds + FadeSeconds)), 2f));
 
-        // Pulled toward the camera so the mass wins against the body it is wrapping, but still
-        // depth-tested so it cannot show through a wall between the board and the lens.
+        // Bias toward the camera while preserving wall occlusion.
         transform.SetPositionAndRotation(anchor + facing * drift - view.forward * 0.3f, view.rotation);
         transform.localScale = Vector3.one * size;
         material.SetVector(
@@ -813,7 +938,7 @@ class HitStampFlash : MonoBehaviour
     }
 }
 
-// A standalone copy of the model, since the networked object deactivates the frame it dies. Its clocks come from DeathCollapse so the hole beneath cannot drift.
+// The copy survives unit deactivation and shares timing with DeathCollapse.
 class HitDeathPuppet : MonoBehaviour
 {
     static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -854,7 +979,6 @@ class HitDeathPuppet : MonoBehaviour
     float spinSign = 1f;
     float elapsed;
 
-    // Drops a corpse for a unit this has no other knowledge of, live or already hidden.
     internal static void SpawnFor(Transform root, Vector3 sourcePosition, Color teamColor)
     {
         if (root == null)
@@ -903,8 +1027,7 @@ class HitDeathPuppet : MonoBehaviour
         puppet.baseRotation = root.rotation;
         puppet.tiltAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Vector3.right;
         puppet.charTone = Color.Lerp(CharColor, teamColor * 0.22f, TeamInChar);
-        // Clamped short of the root, which sits above the model's head: a crush hung from there
-        // would pull the body off the floor instead of pressing it into it.
+        // Clamp the pivot below the root so compression keeps the feet on the floor.
         puppet.footHeight = Mathf.Min(footHeight, centreHeight - 0.1f);
         puppet.spinSign = spinSign;
         puppet.Pose();
@@ -917,8 +1040,7 @@ class HitDeathPuppet : MonoBehaviour
 
         for (int i = 0; i < sources.Length; i++)
         {
-            // activeSelf rather than activeInHierarchy: by the time a death reaches here the whole
-            // unit is usually switched off, and a corpse made of nothing is worse than no corpse.
+            // Use activeSelf because the unit may already be inactive.
             Renderer source = sources[i];
             if (source == null || !source.enabled || !source.gameObject.activeSelf)
                 continue;
@@ -948,8 +1070,7 @@ class HitDeathPuppet : MonoBehaviour
 
             piece.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer pieceRenderer = piece.AddComponent<MeshRenderer>();
-            // Shared, never instanced: the corpse borrows the crew's materials and tints itself
-            // through a property block, so nothing it does can follow the living units home.
+            // Tint via a property block to preserve shared crew materials.
             pieceRenderer.sharedMaterials = source.sharedMaterials;
             pieceRenderer.shadowCastingMode = source.shadowCastingMode;
             pieceRenderer.receiveShadows = false;

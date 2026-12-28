@@ -37,7 +37,7 @@ MonoBehaviour:
   bulletSpeed: 3
   targetRange: 5
   bulletRange: 7
-  damage: 8
+  damage: 5
   backstabMultiplier: 1
   backstabAngle: 90
   findTargetTime: 0

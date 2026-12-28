@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
+// Movement paths contain the route. Ability paths contain the caster cell and an optional target.
 public class PathsDict : Dictionary<GameObject, (bool, List<Vector3>)>, INetworkSerializable
 {
-    public PathsDict()
-        : base() { }
+    public PathsDict() { }
 
     public PathsDict(PathsDict dict)
         : base(dict) { }
@@ -24,8 +24,8 @@ public class PathsDict : Dictionary<GameObject, (bool, List<Vector3>)>, INetwork
                 NetworkObjectReference netRef = kvp.Key.GetComponent<NetworkObject>();
                 serializer.SerializeValue(ref netRef);
 
-                var (boolValue, path) = kvp.Value;
-                serializer.SerializeValue(ref boolValue);
+                var (useAbility, path) = kvp.Value;
+                serializer.SerializeValue(ref useAbility);
 
                 int pathCount = path?.Count ?? 0;
                 serializer.SerializeValue(ref pathCount);
@@ -47,8 +47,8 @@ public class PathsDict : Dictionary<GameObject, (bool, List<Vector3>)>, INetwork
                 NetworkObjectReference netRef = default;
                 serializer.SerializeValue(ref netRef);
 
-                bool boolValue = false;
-                serializer.SerializeValue(ref boolValue);
+                bool useAbility = false;
+                serializer.SerializeValue(ref useAbility);
 
                 int pathCount = 0;
                 serializer.SerializeValue(ref pathCount);
@@ -63,7 +63,7 @@ public class PathsDict : Dictionary<GameObject, (bool, List<Vector3>)>, INetwork
 
                 if (netRef.TryGet(out NetworkObject netObj))
                 {
-                    this[netObj.gameObject] = (boolValue, path);
+                    this[netObj.gameObject] = (useAbility, path);
                 }
                 else
                 {

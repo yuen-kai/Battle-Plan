@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Purely local and visual. Call on every peer; never gate gameplay on it.
 public static class AbilityWindup
 {
     static readonly Dictionary<Transform, AbilityWindupRunner> RunningByCaster = new();
@@ -395,8 +394,6 @@ class AbilityWindupRunner : MonoBehaviour
         Destroy(gameObject);
     }
 
-    // ---------------------------------------------------------------- hazard plate
-
     void BuildMark()
     {
         Shader telegraph = Shader.Find("BattlePlan/WindupTelegraph");
@@ -670,8 +667,6 @@ class AbilityWindupRunner : MonoBehaviour
         DestroyMaterial(ref plateMaterial);
     }
 
-    // ---------------------------------------------------------------- caster
-
     void CollectCasterBody()
     {
         if (caster == null)
@@ -717,7 +712,7 @@ class AbilityWindupRunner : MonoBehaviour
         }
     }
 
-    // The networked root's transform is off limits, so only model children are posed, never the health bar, vision cone or pucks on the root.
+    // Pose only model children. The root is networked and also carries UI.
     static bool IsBodyPart(Transform child)
     {
         if (child.GetComponentInChildren<Canvas>(true) != null)
@@ -892,8 +887,6 @@ class AbilityWindupRunner : MonoBehaviour
         inkApplied = false;
     }
 
-    // ---------------------------------------------------------------- charge
-
     void BuildCharge()
     {
         if (caster == null)
@@ -1028,7 +1021,7 @@ class AbilityWindupRunner : MonoBehaviour
 
         quad.transform.SetParent(chargeRoot, false);
         Renderer quadRenderer = quad.GetComponent<Renderer>();
-        // Shared, not instanced: blades vary through a property block, and assigning `material` would leak a copy per blade.
+        // Use property blocks to avoid cloning the material for each blade.
         quadRenderer.sharedMaterial = material;
         quadRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         quadRenderer.receiveShadows = false;
@@ -1261,8 +1254,6 @@ class AbilityWindupRunner : MonoBehaviour
         DestroyMaterial(ref orbMaterial);
         DestroyMaterial(ref bladeMaterial);
     }
-
-    // ---------------------------------------------------------------- teardown
 
     // Shader colours are passed raw, so sRGB ink is converted here.
     static Color Srgb(float r, float g, float b)

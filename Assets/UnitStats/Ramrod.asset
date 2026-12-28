@@ -41,7 +41,7 @@ MonoBehaviour:
   bulletSpeed: 2
   targetRange: 2.5
   bulletRange: 3
-  damage: 8
+  damage: 5
   backstabMultiplier: 1
   backstabAngle: 90
   bulletExplodesOnImpact: 0

@@ -148,6 +148,10 @@ public sealed class BotPlayer
     private const float BrawlerRange = 3f;
     private const float LostShotPenalty = 0.75f;
     private const float DefaultEnemyShotRange = 5f;
+    private const float DamagePerRisk = 25f;
+    private const float DuelCommitment = 2.2f;
+    private const float FreeShotCommitment = 1f;
+    private const float SharedDiveCost = 0.4f;
 
     private readonly GameLoop gameLoop;
     private readonly System.Random random;
@@ -158,6 +162,7 @@ public sealed class BotPlayer
     private readonly HashSet<Vector2Int> observedCells = new();
     private readonly Dictionary<Vector2Int, int> lastObservedEpoch = new();
     private int observationEpoch;
+    private int roundsSinceAbility = 1;
 
     public int TeamIndex { get; }
     public BotPlaystyle Playstyle { get; }
@@ -184,7 +189,8 @@ public sealed class BotPlayer
             BotPlaystyle.Skirmish => 0.8f,
             _ => 1f,
         };
-    private float AbilityThreshold => Playstyle == BotPlaystyle.Rush ? 1f : 1.5f;
+    private float AbilityThreshold =>
+        AbilityPatience(Playstyle == BotPlaystyle.Rush ? 1.7f : 2.2f, roundsSinceAbility);
     private float SupportBias => Playstyle == BotPlaystyle.Anchor ? 1.4f : 1f;
     private float DamageBias => Playstyle == BotPlaystyle.Rush ? 1.3f : 1f;
     private float ShortStepChance =>
@@ -294,6 +300,7 @@ public sealed class BotPlayer
             LastPlanUsedAbility = true;
             AbilityContributionCount++;
         }
+        roundsSinceAbility = LastPlanUsedAbility ? 0 : roundsSinceAbility + 1;
         return plans;
     }
 
@@ -706,7 +713,15 @@ public sealed class BotPlayer
             bool moving = hasOrder && !casting && plan.Item2.Count > 1;
             Vector2Int planned = moving ? GridSystem.ConvertToGridCoords(plan.Item2[^1]) : start;
             bool president = gameLoop.GetPresident(TeamIndex) == unit;
-            bool vulnerable = unit.GetComponent<Health>()?.CurrentHealth <= TripleVolley.VolleyDamage;
+            bool vulnerable = unit.GetComponent<Health>()?.CurrentHealth
+                <= DamagePerRisk * DodgeDanger(start, planned, threats);
+            float commitment = SharedDiveCost * dives.Count + (float)random.NextDouble();
+            if (!casting)
+                commitment += FiringCommitment(
+                    planned,
+                    unit.GetComponent<Movement>().unitData.targetRange,
+                    shooters.Where(enemy => visibleEnemyCells.Contains(enemy.Cell))
+                );
             float PositionCost(Vector2Int cell)
             {
                 float cost = shooters.Count(enemy => CanShoot(enemy, cell)) * 1.2f;
@@ -718,7 +733,7 @@ public sealed class BotPlayer
                 return cost;
             }
             Vector2Int safest = ChooseSafestDodgeCell(start, reachable, threats,
-                PositionCost, casting, planned, vulnerable);
+                PositionCost, casting, planned, vulnerable, commitment);
             if (safest == start)
             {
                 occupied.Add(start);
@@ -886,6 +901,14 @@ public sealed class BotPlayer
             target = optionTarget;
             needsTarget = optionNeedsTarget;
         }
+    }
+
+    // The bar an ability must beat: raised right after a cast, then easing each round the crew holds back.
+    public static float AbilityPatience(float threshold, int roundsSinceAbility)
+    {
+        return roundsSinceAbility <= 0
+            ? threshold + 0.5f
+            : threshold - 0.2f * Mathf.Min(roundsSinceAbility - 1, 3);
     }
 
     public static float NetAbilityValue(float value, int cooldown, bool hasShot, bool gainsObjective)
@@ -1789,6 +1812,38 @@ public sealed class BotPlayer
             data.responseDistLine ? data.responseRange : data.abilityRadius);
     }
 
+    private static float DodgeDanger(
+        Vector2Int start,
+        Vector2Int planned,
+        IReadOnlyList<BotDodgeThreat> threats
+    )
+    {
+        float current = threats.Sum(threat => threat.Risk(start));
+        return planned == start
+            ? current
+            : Mathf.Max(current * 0.5f, threats.Sum(threat => threat.Risk(planned)));
+    }
+
+    // What a dive gives up: the shot from this cell, worth most when the enemy in it can shoot back.
+    public static float FiringCommitment(
+        Vector2Int cell,
+        float shotRange,
+        IEnumerable<BotShooter> visibleEnemies
+    )
+    {
+        float commitment = 0f;
+        foreach (BotShooter enemy in visibleEnemies)
+        {
+            if (!CanShoot(new BotShooter(cell, shotRange), enemy.Cell))
+                continue;
+            commitment = Mathf.Max(
+                commitment,
+                CanShoot(enemy, cell) ? DuelCommitment : FreeShotCommitment
+            );
+        }
+        return commitment;
+    }
+
     public static Vector2Int ChooseSafestDodgeCell(
         Vector2Int start,
         IEnumerable<Vector2Int> reachableCells,
@@ -1796,13 +1851,13 @@ public sealed class BotPlayer
         Func<Vector2Int, float> positionCost,
         bool casting = false,
         Vector2Int? plannedEnd = null,
-        bool vulnerable = false
+        bool vulnerable = false,
+        float commitment = 0f
     )
     {
         float Risk(Vector2Int cell) => threats.Sum(threat => threat.Risk(cell));
         Vector2Int planned = plannedEnd ?? start;
-        float currentRisk = Risk(start);
-        float danger = planned == start ? currentRisk : Mathf.Max(currentRisk * 0.5f, Risk(planned));
+        float danger = DodgeDanger(start, planned, threats);
         if (danger <= 0f)
             return start;
 
@@ -1816,7 +1871,7 @@ public sealed class BotPlayer
             if (risk >= danger)
                 continue;
             float cost = risk + (vulnerable && risk > 0f ? 2f : 0f) + positionCost(cell)
-                + (casting ? 2f : 0.6f)
+                + (casting ? 2f : 0.6f) + commitment
                 + 0.15f * GridDistance(start, cell);
             if (cost >= bestCost)
                 continue;

@@ -23,6 +23,15 @@ public class Shooting : NetworkBehaviour
     private const float ShotEdgeWeight = 1f;
     private const float ShotCenterWeight = 1f;
 
+    private const float PeekReachCells = 0.5f;
+    private const float PeekLaneMargin = 0.35f;
+    private const float PeekCentreTolerance = 0.1f;
+    private const float DiagonalTolerance = 0.1f;
+
+    private readonly NetworkVariable<byte> peek = new();
+    public byte Peek => peek.Value;
+    public Vector2Int PeekDirection => PeekSide(peek.Value);
+
     [HideInInspector]
     public bool allowShooting = true;
 
@@ -40,6 +49,9 @@ public class Shooting : NetworkBehaviour
         targetLock.OnValueChanged += OnTargetLockChanged;
         targetLaser.SetLock(targetLock.Value);
 
+        peek.OnValueChanged += OnPeekChanged;
+        PosePeek();
+
         if (!IsServer)
         {
             enabled = false;
@@ -55,6 +67,7 @@ public class Shooting : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         targetLock.OnValueChanged -= OnTargetLockChanged;
+        peek.OnValueChanged -= OnPeekChanged;
 
         if (IsServer)
         {
@@ -90,6 +103,88 @@ public class Shooting : NetworkBehaviour
     {
         EnsureTargetLaser();
         targetLaser.SetLock(newValue);
+    }
+
+    private void OnPeekChanged(byte previousValue, byte newValue) => PosePeek();
+
+    private void PosePeek()
+    {
+        HitReactionDriver body =
+            peek.Value != 0 ? HitBody.DriverFor(gameObject) : GetComponent<HitReactionDriver>();
+        if (body != null)
+            body.SetPeek(PeekDirection);
+    }
+
+    private void SetPeek(byte value)
+    {
+        if (IsServer && IsSpawned)
+            peek.Value = value;
+    }
+
+    // Low bits hold the side the body leans to. High bits hold a second step that brings the muzzle back onto a diagonal lane.
+    public static byte PackPeek(Vector2Int side, Vector2Int alongLane = default)
+    {
+        return (byte)(
+            ReplaySample.PackDirection(side) | (ReplaySample.PackDirection(alongLane) << 4)
+        );
+    }
+
+    public static Vector2Int PeekSide(byte peek) => ReplaySample.UnpackDirection((byte)(peek & 0xF));
+
+    public static Vector3 PeekOffset(byte peek)
+    {
+        Vector2Int step = PeekSide(peek) + ReplaySample.UnpackDirection((byte)(peek >> 4));
+        return new Vector3(step.x, 0f, step.y) * (PeekReachCells * GameLoop.cellSize);
+    }
+
+    // Every way to lean around a wall on this aim, best first.
+    public static List<byte> PeekOptions(Vector2Int cell, Vector3 aim)
+    {
+        List<Vector2Int> sides = PeekSides(cell, aim);
+        List<byte> options = new();
+        foreach (Vector2Int side in sides)
+            options.Add(PackPeek(side));
+
+        if (Mathf.Abs(Mathf.Abs(aim.x) - Mathf.Abs(aim.z)) > DiagonalTolerance * GameLoop.cellSize)
+            return options;
+
+        Vector2Int horizontal = new(aim.x > 0f ? 1 : -1, 0);
+        Vector2Int vertical = new(0, aim.z > 0f ? 1 : -1);
+        if (sides.Contains(horizontal))
+            options.Add(PackPeek(horizontal, vertical));
+        if (sides.Contains(vertical))
+            options.Add(PackPeek(vertical, horizontal));
+        return options;
+    }
+
+    // Open sides across the line of fire, the one nearer the target first.
+    public static List<Vector2Int> PeekSides(Vector2Int cell, Vector3 aim)
+    {
+        Vector2 heading = new Vector2(aim.x, aim.z).normalized;
+        List<Vector2Int> sides = new();
+        foreach (
+            Vector2Int side in new[]
+            {
+                Vector2Int.up,
+                Vector2Int.right,
+                Vector2Int.down,
+                Vector2Int.left,
+            }
+        )
+        {
+            if (
+                Vector2.Dot(heading, side) is > -0.5f and < 0.75f
+                && GridSystem.IsCellInBounds(cell + side)
+                && !GameLoop.wallLayout.Contains(cell + side)
+            )
+            {
+                sides.Add(side);
+            }
+        }
+        sides.Sort((left, right) =>
+            Vector2.Dot(heading, right).CompareTo(Vector2.Dot(heading, left))
+        );
+        return sides;
     }
 
     private void BeginTargetLock(GameObject target, float duration)
@@ -148,6 +243,7 @@ public class Shooting : NetworkBehaviour
         if (shootingCoroutine != null)
             StopCoroutine(shootingCoroutine);
         ClearTargetLock();
+        SetPeek(0);
 
         allowShooting = true;
         stillShooting = true;
@@ -197,7 +293,7 @@ public class Shooting : NetworkBehaviour
 
     private Vector3 GetHorizontalTargetPosition(GameObject target)
     {
-        Vector3 targetPosition = target.transform.position;
+        Vector3 targetPosition = target.transform.position - PeekOffset(Peek);
         targetPosition.y = transform.position.y;
         return targetPosition;
     }
@@ -238,7 +334,7 @@ public class Shooting : NetworkBehaviour
 
             while (currentAmmo > 0)
             {
-                if (target == null || !lineOfSight(target))
+                if (target == null || !HoldsShot(target))
                 {
                     ClearTargetLock();
                     target = FindNearestEnemy();
@@ -291,7 +387,8 @@ public class Shooting : NetworkBehaviour
                     transform.forward,
                     unitData.bulletSpread,
                     shotZones,
-                    consumeAmmo: true
+                    consumeAmmo: true,
+                    muzzleOffset: PeekOffset(Peek)
                 );
                 continuousShotsFired++;
                 lastShotTime = shotTime;
@@ -315,6 +412,7 @@ public class Shooting : NetworkBehaviour
         }
 
         yield return new WaitForSeconds(0.1f);
+        SetPeek(0);
         stillShooting = false;
     }
 
@@ -356,7 +454,8 @@ public class Shooting : NetworkBehaviour
         float range = -1,
         bool? pierces = null,
         bool ignoreAdjacentWalls = false,
-        bool consumeAmmo = false
+        bool consumeAmmo = false,
+        Vector3 muzzleOffset = default
     )
     {
         if (baseDirection.sqrMagnitude <= Mathf.Epsilon)
@@ -379,7 +478,7 @@ public class Shooting : NetworkBehaviour
         bool bulletPierces = pierces ?? unitData.bulletPierces;
         replayShotPierces = bulletPierces;
 
-        Vector3 origin = transform.position;
+        Vector3 origin = transform.position + muzzleOffset;
         bullets.Add(
             CreateBullet(
                 origin,
@@ -559,6 +658,7 @@ public class Shooting : NetworkBehaviour
     {
         GameObject nearestEnemy = null;
         float nearestDistance = Mathf.Infinity;
+        byte nearestPeek = 0;
 
         if (IsServer)
         {
@@ -569,12 +669,14 @@ public class Shooting : NetworkBehaviour
             foreach (GameObject enemy in enemies)
             {
                 float distance = Vector3.Distance(transform.position, enemy.transform.position);
-                if (distance < nearestDistance && lineOfSight(enemy))
+                if (distance < nearestDistance && TryFindShot(enemy, out byte lean))
                 {
                     nearestEnemy = enemy;
                     nearestDistance = distance;
+                    nearestPeek = lean;
                 }
             }
+            SetPeek(nearestPeek);
             return nearestEnemy;
         }
 
@@ -600,7 +702,7 @@ public class Shooting : NetworkBehaviour
 
             GameObject enemy = netObj.gameObject;
             float distance = Vector3.Distance(transform.position, enemy.transform.position);
-            if (distance < nearestDistance && lineOfSight(enemy))
+            if (distance < nearestDistance && TryFindShot(enemy, out _))
             {
                 nearestEnemy = enemy;
                 nearestDistance = distance;
@@ -609,8 +711,18 @@ public class Shooting : NetworkBehaviour
         return nearestEnemy;
     }
 
-    bool lineOfSight(GameObject enemy)
+    private bool HoldsShot(GameObject enemy)
     {
+        if (!TryFindShot(enemy, out byte lean))
+            return false;
+        SetPeek(lean);
+        return true;
+    }
+
+    // lean is zero for a shot from the unit's centre, or the packed peek that takes the gun around a wall it would graze.
+    private bool TryFindShot(GameObject enemy, out byte lean)
+    {
+        lean = 0;
         Unit identity = GetComponent<Unit>();
         if (
             GameLoop.Instance != null
@@ -621,20 +733,92 @@ public class Shooting : NetworkBehaviour
             return false;
         }
 
-        if (
-            GameLoop.Instance != null
+        if (CrossesSmoke(transform.position, enemy) || !HasClearShot(transform.position, enemy))
+            return false;
+
+        if (IsWallCrowdingLane(enemy))
+        {
+            Vector2Int cell = GridSystem.ConvertToGridCoords(transform.position);
+            List<byte> options = PeekOptions(
+                cell,
+                enemy.transform.position - transform.position
+            );
+            if (options.Remove(Peek))
+                options.Insert(0, Peek);
+
+            foreach (byte candidate in options)
+            {
+                Vector3 muzzle = transform.position + PeekOffset(candidate);
+                if (
+                    IsMuzzleBlocked(muzzle)
+                    || CrossesSmoke(muzzle, enemy)
+                    || !HasClearShot(muzzle, enemy)
+                )
+                {
+                    continue;
+                }
+                lean = candidate;
+                break;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool CrossesSmoke(Vector3 origin, GameObject enemy)
+    {
+        return GameLoop.Instance != null
             && GameLoop.Instance.DoesWorldSegmentCrossActiveSmoke(
-                transform.position,
+                origin,
                 enemy.transform.position
+            );
+    }
+
+    private bool IsMuzzleBlocked(Vector3 muzzle)
+    {
+        return Physics.CheckSphere(
+            muzzle,
+            GetProjectileCollisionRadius(ResolveBulletPrefab()),
+            LayerMask.GetMask("Walls", enemyTeam),
+            QueryTriggerInteraction.Ignore
+        );
+    }
+
+    // True for a unit settled in its cell whose line to the enemy passes close to a neighbouring wall.
+    private bool IsWallCrowdingLane(GameObject enemy)
+    {
+        Vector3 fromCentre = transform.position - GridSystem.GetNearestGridCell(gameObject);
+        fromCentre.y = 0f;
+        if (fromCentre.magnitude > PeekCentreTolerance * GameLoop.cellSize)
+            return false;
+
+        Vector3 lane = enemy.transform.position - transform.position;
+        if (
+            !Physics.SphereCast(
+                transform.position,
+                GetProjectileCollisionRadius(ResolveBulletPrefab()) + PeekLaneMargin,
+                lane.normalized,
+                out RaycastHit hit,
+                Mathf.Min(lane.magnitude, 2f * GameLoop.cellSize),
+                LayerMask.GetMask("Walls"),
+                QueryTriggerInteraction.Ignore
             )
         )
         {
             return false;
         }
 
-        Vector3 directionToEnemy = (enemy.transform.position - transform.position).normalized;
+        Vector2Int offset =
+            GridSystem.ConvertToGridCoords(hit.collider.bounds.center)
+            - GridSystem.ConvertToGridCoords(transform.position);
+        return Mathf.Abs(offset.x) <= 1 && Mathf.Abs(offset.y) <= 1;
+    }
+
+    private bool HasClearShot(Vector3 origin, GameObject enemy)
+    {
+        Vector3 directionToEnemy = (enemy.transform.position - origin).normalized;
         bool hitSomething = TryProjectileCast(
-            transform.position,
+            origin,
             directionToEnemy,
             unitData.targetRange * GameLoop.cellSize,
             LayerMask.GetMask("Walls", enemyTeam),
@@ -761,12 +945,14 @@ public sealed class TargetLaserVisual : MonoBehaviour
     private static readonly Color EndColor = Color.red;
 
     private LineRenderer beam;
+    private Shooting shooter;
     private TargetLockState lockState;
     private Transform target;
 
     private void Awake()
     {
         beam = GetComponent<LineRenderer>();
+        shooter = GetComponent<Shooting>();
         beam.positionCount = 2;
         beam.enabled = false;
 
@@ -822,7 +1008,10 @@ public sealed class TargetLaserVisual : MonoBehaviour
 
         float progress = lockState.ProgressAt(manager.ServerTime.Time);
         beam.enabled = true;
-        beam.SetPosition(0, transform.position);
+        Vector3 muzzle = transform.position;
+        if (shooter != null)
+            muzzle += Shooting.PeekOffset(shooter.Peek);
+        beam.SetPosition(0, muzzle);
         beam.SetPosition(1, target.position);
         beam.startWidth = beam.endWidth = Mathf.Lerp(StartWidth, EndWidth, progress);
         beam.startColor = beam.endColor = Color.Lerp(StartColor, EndColor, progress);

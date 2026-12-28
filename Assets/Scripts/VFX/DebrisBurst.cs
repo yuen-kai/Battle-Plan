@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Purely local and visual. Call on every peer at the moment of impact.
 public static class DebrisBurst
 {
     const float LifeSeconds = 1.34f;
@@ -38,8 +37,7 @@ public static class DebrisBurst
 
     const float BiasConeDegrees = 62f;
 
-    // Fog tiles sit at y 0.05 and shockwaves at 0.08. Burning cards ride above the dust to win the depth
-    // test against it; the burn sits under everything.
+    // Scorch, bed and coals sit between fog (0.05) and shockwaves (0.08).
     const float ScorchHeight = 0.060f;
     const float BedHeight = 0.064f;
     const float CoalHeight = 0.068f;
@@ -277,8 +275,7 @@ public static class DebrisBurst
             cardMesh = BuildCardMesh();
             BuildMaterials();
 
-            // Collected before any piece is placed so the whole burst agrees on where shields are. Every layer
-            // is fed because the slab material is translucent.
+            // All layers need clipping because shields are translucent.
             shadow = BlastShadow.Collect(transform.position, radius);
             shadow.Apply(scorchMaterial);
             shadow.Apply(bedMaterial);
@@ -400,7 +397,6 @@ public static class DebrisBurst
                 fireMaterials[i] = BuildFireMaterial(fireTextures[i]);
             }
 
-            // Shared sprite: alpha is the mark, green char density, red coal seams, blue how long each patch holds heat.
             Shader scorch = Shader.Find("BattlePlan/DebrisScorch");
             Shader coals = Shader.Find("BattlePlan/DebrisCoals");
             if (scorch != null && coals != null)
@@ -428,7 +424,6 @@ public static class DebrisBurst
                 coalMaterial.SetFloat(FlickerId, 0f);
                 coalMaterial.SetFloat(PhaseId, 0f);
 
-                // Optional.
                 Shader bed = Shader.Find("BattlePlan/DebrisBed");
                 if (bed != null)
                 {
@@ -510,7 +505,6 @@ public static class DebrisBurst
             return fallback;
         }
 
-        // The fallback unlit shader has no hot hue, so the piece degrades to all-grey rather than throwing.
         static void SetEmber(
             Material material,
             Vector4 tone,
@@ -530,7 +524,6 @@ public static class DebrisBurst
             material.SetFloat(EmberFillId, 1f);
         }
 
-        // Where that shader is missing the piece degrades to a soft-cored version.
         static Material BuildFireMaterial(Texture2D sprite)
         {
             Shader fire = Shader.Find("BattlePlan/DebrisFire");
@@ -680,8 +673,7 @@ public static class DebrisBurst
                 float settled = chunk.RiseSeconds + chunk.FallSeconds + chunk.BounceSeconds;
                 chunk.ExitAt = Mathf.Max(settled + 0.12f, Random.Range(0.48f, 0.57f));
 
-                // Where StepChunks' drag curve would leave this piece, so a slab can cut the throw short. Hero pieces
-                // loft over shields and are left alone.
+                // Match StepChunks drag when testing shield crossings. Hero pieces clear the shield.
                 float carry = chunk.RiseSeconds + chunk.FallSeconds + chunk.SkidSeconds;
                 float travel =
                     chunk.HorizontalSpeed
@@ -808,7 +800,6 @@ public static class DebrisBurst
 
             for (int i = landingStart; i < landingEnd; i++)
             {
-                // Not the canopy sprite: its voids are sized for the dominant lobe.
                 Card card = MakeCard(
                     dustMaterials[Mathf.Min(1 + i % 2, dustMaterials.Length - 1)],
                     transform.position,
@@ -831,7 +822,7 @@ public static class DebrisBurst
             }
         }
 
-        // place pulled back to the near face of any slab between it and the blast; height is kept.
+        // Clip horizontal travel at the nearest shield while preserving height.
         Vector3 InShadow(Vector3 place)
         {
             Vector3 outward = new(place.x - transform.position.x, 0f, place.z - transform.position.z);
@@ -864,7 +855,7 @@ public static class DebrisBurst
             cardRenderer.lightProbeUsage = LightProbeUsage.Off;
             cardRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
 
-            // Held back until the step that owns it sizes it; an unsized card is a one-metre blob.
+            // Hide until the first update sets the card size.
             node.SetActive(false);
 
             return new Card
@@ -1613,8 +1604,7 @@ public static class DebrisBurst
                 Vector3 second = corners[face[1]];
                 Vector3 third = corners[face[2]];
 
-                // Every lump still wraps the origin, so a face's own centre says which way is out
-                // and the winding can be corrected instead of hand-ordered.
+                // Each lump encloses the origin, so face centres determine outward winding.
                 Vector3 normal = Vector3.Cross(second - first, third - first).normalized;
                 if (Vector3.Dot(normal, (first + second + third) / 3f) < 0f)
                 {

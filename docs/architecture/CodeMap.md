@@ -121,10 +121,13 @@ positions to score screens, firing lanes, exposed escape cells and landing sites
 traces the live wall and shield colliders, using the team bullet radius for volleys and barrages.
 Breach needs a visible enemy before the first obstruction. Blast cover is checked from the impact
 point, so a grenade can clear a wall and still land on the exposed side. A single cast can
-replace a route if it beats the cost of cooldown, a lost shot and objective progress.
+replace a route if it beats the cost of cooldown, a lost shot and objective progress. The bar it must
+clear (`AbilityPatience`) rises after a cast and eases each round the crew holds back.
 `GameLoop.RunDodgePhase` passes the committed orders to `BotPlayer.CreateDodgeContribution`, which
 reads its own crew’s orders and the revealed attacks. A dive must improve the predicted outcome
-after accounting for exposure, lost casts and objectives. Skipping a dive preserves the original order.
+after accounting for exposure, lost casts, objectives and lost shots. `FiringCommitment` weighs a
+mutual duel most, each extra diver costs more, and a small random term varies close calls. A threat
+that could kill the unit outweighs those costs. Skipping a dive preserves the original order.
 
 ## Planning layout
 
@@ -256,6 +259,13 @@ Planning previews ask an ability for optional path points through `BuildPlannedP
 4. Per-shot exceptions must travel through both creation paths so host and clients see the same collision behavior.
 
 Breach’s standard rockets are team variants of the ordinary bullet built by `ProjectileBuilder.BuildBreachRockets`. The first material takes the local team tint. The casing, fins and exhaust keep their own materials. Bunker Buster uses its separate ability prefab.
+
+A unit settled in its cell leans its gun out when it already has a clear shot and a neighbouring wall
+crowds the lane. A wall that blocks the shot from the unit's centre still blocks it. `Shooting.TryFindShot` tries each lean from `PeekOptions`, and `PeekOffset` moves only
+the muzzle; the collider stays put. On an exact diagonal the last options lean to the open side but keep
+the muzzle on the lane, since a sideways muzzle would run into a wall beside the target. `peek` replicates the side,
+`HitReactionDriver.SetPeek` sidesteps the body upright on its base and swings the torso, arms and gun out further, and `ReplaySample.peek` carries it into replays. Fog still
+decides which enemies can be targeted.
 
 Suppressing Fire is the current example of a narrow collision exception: its bullets ignore every wall in the caster's eight adjacent cells. Ordinary bullets and later walls keep normal collision behavior. Its planning preview and dodge telegraph draw the barrage as a ground cone matching the ability's spread and the unit's ordinary bullet range, rather than a line laser. Salvo aims it the way Breach aims Bunker Buster: the target square can be anywhere on the board except the caster's own cell, and `SuppressingFire.ResolveBarrageDirection` points the cone and the barrage from the caster through that square.
 

@@ -103,7 +103,7 @@ public struct ReplayUnit : INetworkSerializable
     }
 }
 
-// Fourteen bytes: frames dominate the payload.
+// Fifteen bytes: frames dominate the payload.
 public struct ReplaySample : INetworkSerializable
 {
     public const float PositionScale = 100f;
@@ -122,6 +122,9 @@ public struct ReplaySample : INetworkSerializable
 
     /// <summary>The locked target's unit index plus one, or 0 for no lock.</summary>
     public byte lockTarget;
+
+    /// <summary>How the unit leans around a wall, packed by Shooting.PackPeek.</summary>
+    public byte peek;
 
     public bool Alive => (flags & ReplaySampleFlags.Alive) != 0;
     public bool Known => (flags & ReplaySampleFlags.Known) != 0;
@@ -145,10 +148,11 @@ public struct ReplaySample : INetworkSerializable
         return (byte)(index < 0 ? 0 : index + 1);
     }
 
-    public Vector2Int ShieldFacing =>
-        shieldDirection >= 1 && shieldDirection <= Directions.Length
-            ? Directions[shieldDirection - 1]
-            : Vector2Int.zero;
+    public static Vector2Int UnpackDirection(byte packed) =>
+        packed >= 1 && packed <= Directions.Length ? Directions[packed - 1] : Vector2Int.zero;
+
+    public Vector2Int ShieldFacing => UnpackDirection(shieldDirection);
+    public Vector2Int PeekDirection => Shooting.PeekSide(peek);
 
     public static ReplaySample Capture(Vector3 position, float yawDegrees, float health, bool alive)
     {
@@ -191,6 +195,7 @@ public struct ReplaySample : INetworkSerializable
         serializer.SerializeValue(ref cooldown);
         serializer.SerializeValue(ref shieldDirection);
         serializer.SerializeValue(ref lockTarget);
+        serializer.SerializeValue(ref peek);
     }
 }
 
@@ -536,6 +541,7 @@ public class ReplayRound
                     sample.status = ReplayStatus.None;
                     sample.shieldDirection = 0;
                     sample.lockTarget = 0;
+                    sample.peek = 0;
                 }
                 filtered[i] = sample;
             }

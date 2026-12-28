@@ -43,6 +43,7 @@ public class ReplayEditModeTests
             enemy.flags |= ReplaySample.SeenBy(Opponent);
             enemy.status = ReplayStatus.Locking;
             enemy.lockTarget = 1;
+            enemy.peek = 1;
             if (f <= SeenUntilFrame)
                 enemy.flags |= ReplaySample.SeenBy(Viewer);
             round.frames.Add(new[] { own, enemy });
@@ -278,6 +279,7 @@ public class ReplayEditModeTests
         Assert.That(hidden.z, Is.Zero);
         Assert.That(hidden.status, Is.EqualTo(ReplayStatus.None));
         Assert.That(hidden.lockTarget, Is.Zero);
+        Assert.That(hidden.peek, Is.Zero);
         Assert.That(view.frames[SeenUntilFrame][1].Has(ReplayStatus.Locking), Is.True);
         Assert.That(
             view.events.Exists(e => e.kind == ReplayEventKind.Animation),

@@ -26,11 +26,11 @@ public class CombatBalanceEditModeTests
     [Test]
     public void UnitAssets_MatchAccuracyAdjustedDamageProfile()
     {
-        AssertStats("Commander", damage: 8, magazineSize: 5, maxHealth: 120);
-        AssertStats("PogoRider", damage: 12, magazineSize: 3, maxHealth: 120);
-        AssertStats("Ramrod", damage: 8, magazineSize: 10, maxHealth: 160);
-        AssertStats("Sniper", damage: 50, magazineSize: 1, maxHealth: 80);
-        AssertStats("Soldier", damage: 10, magazineSize: 5, maxHealth: 120);
+        AssertStats("Commander", damage: 5, magazineSize: 5, maxHealth: 120);
+        AssertStats("PogoRider", damage: 8, magazineSize: 3, maxHealth: 120);
+        AssertStats("Ramrod", damage: 5, magazineSize: 10, maxHealth: 160);
+        AssertStats("Sniper", damage: 33, magazineSize: 1, maxHealth: 80);
+        AssertStats("Soldier", damage: 7, magazineSize: 5, maxHealth: 120);
 
         UnitData pogo = LoadUnit("PogoRider");
         Assert.That(pogo.backstabMultiplier, Is.EqualTo(2f).Within(FloatTolerance));
@@ -119,7 +119,7 @@ public class CombatBalanceEditModeTests
     }
 
     [Test]
-    public void StandardTarget_ProvisionalMissAllowancesStayWithinTwoToFourMagazines()
+    public void StandardTarget_ProvisionalMissAllowancesStayWithinThreeToSixMagazines()
     {
         UnitData commander = LoadUnit("Commander");
         UnitData pogo = LoadUnit("PogoRider");
@@ -190,15 +190,15 @@ public class CombatBalanceEditModeTests
         {
             Assert.That(
                 magazines,
-                Is.InRange(2f - FloatTolerance, 4f + FloatTolerance),
-                $"{name} should stay within the provisional 3 ± 1 magazine allowance."
+                Is.InRange(3f - FloatTolerance, 6f + FloatTolerance),
+                $"{name} should stay within the provisional 3 to 6 magazine allowance."
             );
         }
 
         Assert.That(
             attackModes.Average(mode => mode.magazines),
-            Is.EqualTo(3.1f).Within(0.02f),
-            "The provisional miss-adjusted center should remain near three magazines."
+            Is.EqualTo(4.69f).Within(0.02f),
+            "The provisional miss-adjusted center should remain near 4.7 magazines."
         );
     }
 
@@ -211,18 +211,18 @@ public class CombatBalanceEditModeTests
         UnitData sniper = LoadUnit("Sniper");
         UnitData soldier = LoadUnit("Soldier");
 
-        AssertHitBreakpoints(commander.damage, 10, 15, 20, "Commander");
-        AssertHitBreakpoints(pogo.damage, 7, 10, 14, "Pogo frontal");
+        AssertHitBreakpoints(commander.damage, 16, 24, 32, "Commander");
+        AssertHitBreakpoints(pogo.damage, 10, 15, 20, "Pogo frontal");
         AssertHitBreakpoints(
             pogo.damage * pogo.backstabMultiplier,
-            4,
             5,
-            7,
+            8,
+            10,
             "Pogo backstab"
         );
-        AssertHitBreakpoints(ramrod.damage, 10, 15, 20, "Ramrod");
-        AssertHitBreakpoints(sniper.damage, 2, 3, 4, "Sniper");
-        AssertHitBreakpoints(soldier.damage, 8, 12, 16, "Soldier");
+        AssertHitBreakpoints(ramrod.damage, 16, 24, 32, "Ramrod");
+        AssertHitBreakpoints(sniper.damage, 3, 4, 5, "Sniper");
+        AssertHitBreakpoints(soldier.damage, 12, 18, 23, "Soldier");
     }
 
     private static void AssertStats(

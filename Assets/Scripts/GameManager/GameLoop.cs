@@ -356,21 +356,18 @@ public struct EscortState : INetworkSerializable, System.IEquatable<EscortState>
 
 public class GameLoop : NetworkBehaviour
 {
-    // === EXPLICIT DEV MODE (no-mouse input, fast-forward, self-run) ===
     // Local MPPM connectivity is configured separately and must never turn this on.
     public static bool devMode = false;
 
-    // Execution fast-forward, applied via Time.timeScale while devMode is on; reset to 1 otherwise.
     public static float devSpeedMultiplier = 6f;
 
-    // Diagnostic: server seconds the last dev planning phase waited for the agent's submit.
+    // Server seconds spent waiting for the last dev planning submission.
     public static float lastPlanningSeconds;
 
-    // Server-only: paths queued by DevInput, plus a flag that ends the otherwise unbounded dev planning wait.
+    // Dev planning waits indefinitely for an explicit submission.
     private PathsDict devSubmittedPaths;
     private bool devEndPlanningNow;
 
-    // Dev-mode dodge phase control (mirrors the planning model: wait for an explicit submit).
     private bool devDodgeSubmitted;
 
     public enum Phase
@@ -383,16 +380,11 @@ public class GameLoop : NetworkBehaviour
         Activating,
     }
 
-    // Current round-loop phase, observable by dev tooling.
     public static Phase currentPhase = Phase.Idle;
 
-    // === ABILITY / DODGE PHASE (server-only round state) ===
-    // Ability plans ride in PathsDict as (true, [startCell, targetSquare]); movement plans are (false, [cells...]).
-    // Enemies within an ability's responseRange get a dodge window whose dive replaces their planned move and ability.
     public Dictionary<int, HashSet<GameObject>> dodgeAlerted; // logical team -> alerted units
 
-    // dodgeAlerted only exists while the window is open, possibly for zero frames, so round-scoped
-    // observers read this instead. Cleared as each round opens.
+    // A dodge window can close within one frame. Keep its alerts until the next round.
     private readonly HashSet<int> dodgeAlertedTeamsThisRound = new();
     public bool WasTeamAlertedToDodgeThisRound(int teamIndex) =>
         dodgeAlertedTeamsThisRound.Contains(teamIndex);
@@ -443,8 +435,7 @@ public class GameLoop : NetworkBehaviour
 
     public const float DodgeRecoverySeconds = 2f;
 
-    // Server time the open dodge window closes on (0 outside a window) and its telegraphs, kept so a
-    // seat reclaimed inside the window is handed the same window back.
+    // Reconnects reuse the original server deadline and telegraphs. Zero means the window is closed.
     private double dodgeWindowEndTime;
     private readonly HashSet<int> dodgeCasterTeams = new();
     private readonly List<(
@@ -480,9 +471,6 @@ public class GameLoop : NetworkBehaviour
     private float returnFireWindowUntil;
 
     private bool IsReturnFireWindowOpen => Time.time < returnFireWindowUntil;
-
-    // === UNIT OVERLAP (server-only round state) ===
-    // No two units share a cell; a unit arriving on an occupied cell is shoved aside.
 
     public const int MaxDisplacementSteps = 3;
 
@@ -595,10 +583,10 @@ public class GameLoop : NetworkBehaviour
     private List<Vector2Int[]> spawns = CreateSpawnLayout(UseDevSpawnLayout());
 
 #if UNITY_EDITOR
-    // DEV: keep the production deployment in dev mode. Set before the Game scene loads.
+    // Set before scene load to use production deployment in dev mode.
     public static bool devUseProductionSpawns;
 
-    // DEV: the crew a dev match fields, by catalogue index; null leaves the dev rosters alone. Set before the host starts.
+    // Set catalogue indices before hosting to override the dev roster.
     public static int[] devHostRosterOverride;
     public static int[] devOpponentRosterOverride;
 
@@ -653,7 +641,7 @@ public class GameLoop : NetworkBehaviour
         );
     }
 
-    // Public so the lobby preview draws the deployment from the same routine the match uses.
+    // Shared by deployment and the lobby preview.
     public static List<Vector2Int[]> CreateSpawnLayout(
         GameMode gameMode,
         int legNumber,
@@ -808,12 +796,10 @@ public class GameLoop : NetworkBehaviour
     private Vector3 framedCameraPosition;
     private bool matchBucksAwarded;
 
-    // Game Settings
     const float planningTimePerUnit = 9f;
     const float minimumPlanningTime = 12f;
     const float planningUndoGraceSeconds = 1f;
 
-    // Actions
     public static System.Action<bool> OrderAllowShooting;
     public static System.Action<bool> OrderStillShooting;
     public static System.Action OrderContinueShooting;
@@ -838,7 +824,6 @@ public class GameLoop : NetworkBehaviour
     private bool planningChangesOpen;
     private double planningDeadline;
 
-    // === KING OF THE HILL ===
     // Lives on the always-visible GameLoop object so fog NetworkHide never drops a control update.
     private readonly NetworkVariable<HillControlState> replicatedHillControl = new(
         HillControlState.Empty
@@ -847,7 +832,6 @@ public class GameLoop : NetworkBehaviour
     private Coroutine hillFillCoroutine;
     private static Color HillUncontestedColour => TeamPalette.HillUnclaimed;
 
-    // === ESCORT THE PRESIDENT ===
     private readonly NetworkVariable<EscortState> replicatedEscortState = new(EscortState.Empty);
     private readonly Dictionary<int, ObjectiveOutline> escortOverlays = new();
     private int escortRoundsRemaining;
@@ -881,7 +865,6 @@ public class GameLoop : NetworkBehaviour
     public Camera TeamCamera;
 
 #if UNITY_EDITOR
-    // DEV: camera that camera-facing effects turn to instead of the board camera; only the trailer rig sets it.
     public static Camera devViewCameraOverride;
 #endif
 
@@ -903,9 +886,7 @@ public class GameLoop : NetworkBehaviour
     private bool matchEnded;
     private bool disconnectRecoveryStarted;
 
-    // === RECONNECT GRACE ===
-    // A dropped seat holds the round loop at the round boundary. Execution and dodge windows are never
-    // suspended; a drop during planning unwinds the round.
+    // A disconnect during planning restarts the round. Later phases finish before waiting for rejoin.
     private int rejoinHoldTeamIndex = -1;
     private double rejoinHoldDeadline;
     private readonly HashSet<ulong> pendingRejoinRestores = new();
@@ -922,14 +903,12 @@ public class GameLoop : NetworkBehaviour
 
     private bool IsHoldingForRejoin => rejoinHoldTeamIndex >= 0;
 
-    // === BATTLE REPORT ===
     // Withheld until FinishGame: replicating earlier would leak the enemy's committed orders mid-match.
     private BattleReport battleReport;
     private BattleReportRound openReportRound;
 
     public BattleReport LastBattleReport { get; private set; }
 
-    // === FOG OF WAR ===
     [Header("Fog of War")]
     [SerializeField]
     private GameObject fogOverlayCellPrefab;
@@ -959,7 +938,7 @@ public class GameLoop : NetworkBehaviour
     private Coroutine serverFogCoroutine;
     private Coroutine unitPositionSyncCoroutine;
 
-    // Client: pooled 150-tile dark overlay from local-owned units plus the public smoke mirror.
+    // Client fog overlay uses local vision and the public smoke cells.
     private readonly Dictionary<Vector2Int, Renderer> fogOverlayTiles = new();
     private MaterialPropertyBlock fogOverlayProperties;
     private GameObject fogOverlayRoot;
@@ -1092,7 +1071,6 @@ public class GameLoop : NetworkBehaviour
         if (TutorialSession.IsActive && tutorialDirector == null)
             tutorialDirector = gameObject.AddComponent<TutorialDirector>();
 
-        // Same arrangement for the sandbox, which is also loopback-host-only.
         if (SandboxSession.IsActive && sandboxDirector == null)
             sandboxDirector = gameObject.AddComponent<SandboxDirector>();
 
@@ -1840,8 +1818,6 @@ public class GameLoop : NetworkBehaviour
         RoundCommittedNumber = roundNumber;
         CaptureRoundStart();
 
-        // === ABILITY DODGE PHASE (start of execution, when applicable) ===
-        // Dive paths returned here have already replaced the dodgers' planned moves in `paths` and cancelled their abilities.
         List<(GameObject unit, Vector3 square, UnitData data)> activations =
             CollectAbilityActivations(paths);
         if (activations.Count > 0)
@@ -1864,7 +1840,6 @@ public class GameLoop : NetworkBehaviour
         HashSet<Unit> cooldownsStartedThisRound = new();
         activations = StartAbilityCooldowns(activations, cooldownsStartedThisRound);
 
-        // Dodge telegraphs are planning aids; clear them on every client before movement and abilities start.
         HideAbilityTelegraphsClientRpc();
         currentPhase = Phase.Executing;
         // Smoke registers as each canister lands, so the window stays open while abilities resolve.
@@ -1906,8 +1881,7 @@ public class GameLoop : NetworkBehaviour
         {
             if (CheckStillMoving() || IsReturnFireWindowOpen)
             {
-                // Null-safe: every Shooting unsubscribes on despawn, so a mid-execution teardown empties these delegates
-                // and a bare invoke would throw and strand the round.
+                // Despawn can remove every subscriber during execution.
                 OrderContinueShooting?.Invoke();
                 while (CheckStillMoving() || IsReturnFireWindowOpen)
                 {
@@ -1962,7 +1936,6 @@ public class GameLoop : NetworkBehaviour
                     yield break;
             }
 
-            // Served at the one point in the round where nothing is mid-flight, the same seam the sandbox rebuild uses.
             if (legRebuildPending)
             {
                 legRebuildPending = false;
@@ -2000,12 +1973,11 @@ public class GameLoop : NetworkBehaviour
             {
                 RebuildPracticeBoard();
                 roundNumber = 0;
-                // Replaced crews are only reaped at the end of this frame; one frame keeps them out of the new round.
+                // Wait for Unity to destroy the previous crews.
                 yield return null;
                 continue;
             }
 
-            // Fast-forward the whole simulation (movement/shooting/physics) in dev mode.
             Time.timeScale = devMode ? Mathf.Max(0.01f, devSpeedMultiplier) : 1f;
 
             SetCardsInteractableClientRpc(true);
@@ -2062,8 +2034,7 @@ public class GameLoop : NetworkBehaviour
             }
             else if (devMode)
             {
-                // Agent-driven planning: DevInput submits plans server-side and execute_code takes real seconds, so wait
-                // indefinitely for DevInput.SubmitPlans()/EndPlanning(). Plans queued before this round end planning immediately.
+                // DevInput can submit before planning opens.
                 if (devSubmittedPaths != null)
                     devEndPlanningNow = true;
 
@@ -2081,8 +2052,7 @@ public class GameLoop : NetworkBehaviour
                     && !IsHoldingForRejoin
                     && NetworkManager.Singleton != null
                     && NetworkManager.Singleton.ServerTime.Time < endTime + 1
-                    // devMode can turn on mid-planning (the sandbox clears it in JoinGameUIController.CreateMatch); bail out
-                    // so the code below merges devSubmittedPaths instead of sitting out the whole window.
+                    // Dev mode can start mid-window. Switch to the queued DevInput orders immediately.
                     && !devMode
                     && !sandboxRebuildPending
                 )
@@ -2231,7 +2201,6 @@ public class GameLoop : NetworkBehaviour
         return true;
     }
 
-    // Split from TryRegisterSmokeFootprint so the mutation can be exercised without IsServer on a spawned NetworkBehaviour.
     private void RegisterSmokeFootprintLocal(Vector2Int center)
     {
         smokeDeployments.Add(
@@ -2548,7 +2517,6 @@ public class GameLoop : NetworkBehaviour
     }
 
 #if UNITY_EDITOR
-    // DEV: stands a screen up through the real path so its seen cells are seeded and the vision loop runs.
     public void DevShowSmokeScreen(Vector3[] cellWorldPositions) =>
         ShowSmokeScreenLocal(cellWorldPositions);
 
@@ -2575,7 +2543,6 @@ public class GameLoop : NetworkBehaviour
         clientSmokeVisual = null;
         if (clientSmokeVisualRoot != null)
         {
-            // The visual owns its runtime materials and releases them with the object.
             clientSmokeVisualRoot.SetActive(false);
             Destroy(clientSmokeVisualRoot);
             clientSmokeVisualRoot = null;
@@ -2754,7 +2721,6 @@ public class GameLoop : NetworkBehaviour
 
             UnitData data = movement.unitData;
             List<Vector3> plan = kvp.Value.Item2;
-            // Self-targeted abilities target the unit's own cell.
             Vector3 square = !data.selectAbilitySquare || plan.Count < 2 ? plan[0] : plan[^1];
             activations.Add((unit, square, data));
         }
@@ -2855,7 +2821,6 @@ public class GameLoop : NetworkBehaviour
         }
     }
 
-    // Only open-ended boosts need ending; timed ones run out by themselves.
     private void ClearMoveSpeedBoosts()
     {
         if (!IsServer)
@@ -3039,7 +3004,7 @@ public class GameLoop : NetworkBehaviour
             float telegraphRadius = isCone ? data.bulletRange : data.abilityRadius;
             float coneHalfSpread = isCone ? SuppressingFire.BarrageSpreadDegrees : 0f;
             int casterTeamIndex = unit.GetComponent<Unit>()?.TeamIndex ?? -1;
-            // Kept so a rejoining seat is shown the same already-sanitized payload.
+            // Replay the same validated telegraphs on reconnect.
             activeTelegraphs.Add(
                 (
                     telegraphOrigin,
@@ -3161,7 +3126,6 @@ public class GameLoop : NetworkBehaviour
             .Select(identity => identity.TeamIndex)
             .ToHashSet();
         SetDodgeGuidanceForHumanTeams(casterTeamsAwaitingDodge);
-        // Kept for the window so a returning seat is told what it was told when the window opened.
         dodgeCasterTeams.Clear();
         dodgeCasterTeams.UnionWith(casterTeamsAwaitingDodge);
 
@@ -3264,7 +3228,7 @@ public class GameLoop : NetworkBehaviour
                 }
             }
 
-            // Reads the field so a window extended after opening (a returning seat, the dev hook) is waited out.
+            // Rejoin and dev tools can extend the deadline while this loop runs.
             while (
                 dodgeResponsesReceived.Count < dodgeAlerted.Count
                 && !matchEnded
@@ -3275,7 +3239,6 @@ public class GameLoop : NetworkBehaviour
             }
         }
 
-        // Apply dives: replace the dodger's planned move and cancel its own ability plan.
         foreach (var kvp in dodgeDivePaths)
         {
             if (!IsValidDodgeMovementPlan(kvp.Value.Item1, kvp.Value.Item2))
@@ -3330,8 +3293,7 @@ public class GameLoop : NetworkBehaviour
         }
     }
 
-    // Units whose movement this round is a dodge dive (executed at diveSpeed, then held down for
-    // DodgeRecoverySeconds before the dodger can shoot).
+    // Dives use diveSpeed and delay shooting until recovery ends.
     private readonly HashSet<GameObject> diveUnitsThisRound = new();
 
     // Rejects ability-flagged plans so their looser target-square rules are never read as movement.
@@ -3490,7 +3452,6 @@ public class GameLoop : NetworkBehaviour
         dodgeResponsesReceived.Add(teamIndex);
     }
 
-    // DEV: queue-free server-side dodge submission (any alerted unit, no mouse).
     public void DevSubmitDodgeServer(PathsDict rawPaths)
     {
         if (!IsServer)
@@ -3550,8 +3511,7 @@ public class GameLoop : NetworkBehaviour
         return unitsInRange;
     }
 
-    // Aimed level at muzzle height as AreaLock's beam runs; aiming at the floor square would tilt the
-    // overshoot into the floor and under the cover meant to stop it.
+    // Keep the beam at muzzle height so overshoot cannot pass under cover.
     public static Vector3 ResolveLineAbilityEndpoint(GameObject unit, Vector3 selectedSquare)
     {
         if (unit == null)
@@ -3607,7 +3567,7 @@ public class GameLoop : NetworkBehaviour
         return Vector2.Distance(point2D, closestPointOnLine);
     }
 
-    // === ABILITY TELEGRAPH VISUALS (client-side, runtime-generated like AreaLock's laser) ===
+    // Client ability telegraphs
 
     private const string AbilityRevealLabel = "Activating abilities";
     private const float PlanningAuraClearSeconds = AbilityActivationAura.ReleaseSeconds + 0.3f;
@@ -3926,7 +3886,7 @@ public class GameLoop : NetworkBehaviour
         clientTelegraphs.Clear();
     }
 
-    // === KING OF THE HILL ===
+    // King of the Hill
 
     public static HillControlStatus DetermineHillControl(
         IEnumerable<Vector2Int> hostTeamCells,
@@ -4022,7 +3982,7 @@ public class GameLoop : NetworkBehaviour
         return true;
     }
 
-    // === ESCORT THE PRESIDENT ===
+    // Escort the President
 
     public EscortState EscortStatus => replicatedEscortState.Value;
 
@@ -4031,7 +3991,6 @@ public class GameLoop : NetworkBehaviour
         return EscortExtractionCellsFor(Options.gameMode, EscortSeries.LegNumber, teamIndex);
     }
 
-    // Public for the lobby preview, for the same reason as CreateSpawnLayout.
     public static HashSet<Vector2Int> EscortExtractionCellsFor(
         GameMode gameMode,
         int legNumber,
@@ -4434,7 +4393,6 @@ public class GameLoop : NetworkBehaviour
         );
     }
 
-    // The font capitalises, so the copy is written in prose.
     private void AnnounceEscortFinalCall()
     {
         for (int teamIndex = 0; teamIndex < TeamCount; teamIndex++)
@@ -5110,7 +5068,7 @@ public class GameLoop : NetworkBehaviour
         hillOverlay = null;
     }
 
-    // === FOG OF WAR (server: authoritative per-client visibility) ===
+    // Server visibility
 
     // Server-authored; clients react through the NetworkVariable on this always-visible object.
     public void SetFogOfWarEnabled(bool enabled)
@@ -5776,7 +5734,7 @@ public class GameLoop : NetworkBehaviour
         }
     }
 
-    // === FOG OF WAR (client: local pooled dark overlay, zero server traffic) ===
+    // Client fog overlay
 
     private void StartClientFog()
     {
@@ -5888,7 +5846,6 @@ public class GameLoop : NetworkBehaviour
         if (!TryComputeLocalVisibleCells(out HashSet<Vector2Int> visibleCells))
             return;
 
-        // Fed from the same set so the smoke and the fog tiles cannot drift apart.
         RefreshSmokeSeenCells(visibleCells);
         DrawFogOverlay(visibleCells);
     }
@@ -6106,7 +6063,7 @@ public class GameLoop : NetworkBehaviour
         NetworkManager.SceneManager.LoadScene("HomeScreen", LoadSceneMode.Single);
     }
 
-    // === SANDBOX BOARD CONTROL (server-only, loopback host) ===
+    // Sandbox board controls (loopback host)
     // The round loop remains the only thing that builds a board; everything here is a request or a placement.
 
     // Served at the next round boundary, or immediately when no round loop is left to serve it.
@@ -6172,7 +6129,6 @@ public class GameLoop : NetworkBehaviour
         );
         spawns = CreateSpawnLayout(UseDevSpawnLayout());
 
-        // StartGame clears the previous crews out itself, so this is the whole teardown.
         StartGame();
 
         // Loopback host, so the result screen is dismissed directly rather than via RPC.
@@ -7167,7 +7123,6 @@ public class GameLoop : NetworkBehaviour
             if (movement == null || movement.unitData == null)
                 continue;
 
-            // Ability plan: (true, [startCell, targetSquare]).
             if (kvp.Value.Item1)
             {
                 sanitized[unit] = SanitizeAbilityPlan(unit, movement.unitData, kvp.Value.Item2);
@@ -7215,7 +7170,6 @@ public class GameLoop : NetworkBehaviour
         return sanitized;
     }
 
-    // Invalid plans degrade to a stay-put movement plan (false, [start]) so the round still resolves predictably.
     (bool, List<Vector3>) SanitizeAbilityPlan(
         GameObject unit,
         UnitData data,
@@ -7228,7 +7182,6 @@ public class GameLoop : NetworkBehaviour
         if (unit.GetComponent<Ability>() == null || identity == null || !identity.CanUseAbility)
             return (false, new List<Vector3> { start });
 
-        // Self-targeted abilities need no square.
         if (!data.selectAbilitySquare)
             return (true, new List<Vector3> { start });
 
@@ -7294,8 +7247,7 @@ public class GameLoop : NetworkBehaviour
         return lengths;
     }
 
-    // Authoritative backstop for one unit per cell per team (tampered submissions, partial dodge dives). Shorter
-    // orders are honoured first, so a unit holding its ground keeps its cell.
+    // Resolve same-team destination conflicts after submissions and dives.
     void ApplyFriendlyEndCellSeparation(PathsDict paths)
     {
         if (paths == null)
@@ -7365,7 +7317,7 @@ public class GameLoop : NetworkBehaviour
         }
     }
 
-    // DEV: server-only. Accepts paths for any team, sanitizes them as mouse input, and ends planning immediately.
+    // Dev submissions bypass team ownership but still undergo plan validation.
     public void DevSubmitPlansServer(PathsDict rawPaths)
     {
         if (!IsServer)
@@ -7394,7 +7346,7 @@ public class GameLoop : NetworkBehaviour
         );
     }
 
-    // DEV: server-only. Kicks the connection for real so NGO teardown, the grace hold and the client retry all run.
+    // Disconnect through NGO to exercise the full rejoin path.
     public bool DevDropParticipant(int teamIndex)
     {
         if (!IsServer || NetworkManager == null)
@@ -7428,7 +7380,6 @@ public class GameLoop : NetworkBehaviour
         return true;
     }
 
-    // DEV: closes an open rejoin window now so the forfeit path resolves immediately.
     public bool DevExpireRejoinGrace()
     {
         if (!IsServer)
@@ -7446,7 +7397,6 @@ public class GameLoop : NetworkBehaviour
         return expired;
     }
 
-    // DEV: one-line reconnect state for DevInput.Dump().
     public string DevDescribeRejoinState()
     {
         double now = ReconnectGrace.Now;
@@ -7457,14 +7407,13 @@ public class GameLoop : NetworkBehaviour
         return $"{hold}; seats: {ReconnectGrace.Server.Describe(now)}";
     }
 
-    // DEV: the server's smoke footprint next to the local mirror; server=n client=0 means a missing resend.
+    // A nonempty server footprint with an empty client mirror indicates a missed smoke resend.
     public string DevDescribeSmokeModel()
     {
         return $"smoke server={activeSmokeCells.Count} [{DevDescribeCells(activeSmokeCells)}] "
             + $"client={clientSmokeCells.Count} [{DevDescribeCells(clientSmokeCells)}]";
     }
 
-    // DEV: the open dodge window as the server sees it, next to what this peer was handed.
     public string DevDescribeDodgeWindow()
     {
         double remaining =
@@ -7490,7 +7439,7 @@ public class GameLoop : NetworkBehaviour
             + $"localTelegraphs={clientTelegraphs.Count} prompt={(prompt ? "live" : "no")}";
     }
 
-    // DEV: re-issuing restarts each prompted client's planning session, so extend before anybody draws a dive.
+    // Extend before drawing dives. Reissuing the prompt resets planning.
     public bool DevExtendDodgeWindow(float extraSeconds)
     {
         if (!IsServer || NetworkManager == null)
@@ -7550,7 +7499,6 @@ public class GameLoop : NetworkBehaviour
         );
     }
 
-    // DEV: gives every agent-controlled living unit a deterministic stay-put fallback.
     void DevFillStationaryForControlledTeams(PathsDict dict)
     {
         foreach (var kvp in allTeamUnitObjects)
@@ -7600,7 +7548,7 @@ public class GameLoop : NetworkBehaviour
         diveUnitsThisRound.Clear();
     }
 
-    // === BATTLE REPORT RECORDING (server) ===
+    // Battle report recording
 
     // Called on the first recorded round: units and their Health only exist after StartGame.
     private void EnsureBattleReportStarted()
@@ -7774,7 +7722,7 @@ public class GameLoop : NetworkBehaviour
         LastBattleReport = report;
     }
 
-    // === REPLAY BRANCHES (local host) ===
+    // Replay branches (local host)
 
     // Branches only run where nobody else can see the board: a bot match, or a host the opponent has left.
     private bool branchControl;
@@ -8172,7 +8120,7 @@ public class GameLoop : NetworkBehaviour
         serverFogDirty = true;
     }
 
-    // === REPLAY RECORDING (server) ===
+    // Replay recording
 
     private const int MaxReplayFrames = 600;
 
@@ -8185,7 +8133,6 @@ public class GameLoop : NetworkBehaviour
     private float replayRoundStartTime;
     private Coroutine replayFrameCoroutine;
 
-    // Shares its moment with RecordBattleReportPlans: dives are still distinguishable from moves here.
     private void BeginReplayRound(
         PathsDict paths,
         List<(GameObject unit, Vector3 square, UnitData data)> activations,
@@ -8312,7 +8259,6 @@ public class GameLoop : NetworkBehaviour
         }
     }
 
-    // Resolved exactly as the dodge telegraph resolves it.
     private static void DescribeReplayAbility(
         ReplayPlan plan,
         GameObject unit,
@@ -8420,6 +8366,9 @@ public class GameLoop : NetworkBehaviour
         }
         if (identity != null)
             sample.cooldown = (byte)Mathf.Clamp(identity.AbilityCooldownRoundsRemaining, 0, byte.MaxValue);
+
+        if (shooting != null)
+            sample.peek = shooting.Peek;
 
         TargetLockState targetLock = shooting != null ? shooting.CurrentTargetLock : default;
         if (targetLock.Active)
@@ -8566,7 +8515,7 @@ public class GameLoop : NetworkBehaviour
         round.events[eventIndex] = replayEvent;
     }
 
-    // === REPLAY TRACKS (server) ===
+    // Replay tracks
 
     private const int MaxReplayTracks = 48;
     private readonly List<(GameObject body, ReplayTrack track)> openReplayTracks = new();
@@ -8683,7 +8632,6 @@ public class GameLoop : NetworkBehaviour
         recordingReplayRound.events[recorded] = shot;
     }
 
-    // Idempotent.
     private void EndReplayRound()
     {
         ReplayRound round = recordingReplayRound;
@@ -8829,7 +8777,6 @@ public class GameLoop : NetworkBehaviour
         return cells;
     }
 
-    // Every meeting is settled as it happens, while the rest of the board is still moving.
     IEnumerator ResolveUnitOverlaps(
         PathsDict paths,
         Dictionary<GameObject, Vector2Int> cellsBeforeExecution
@@ -8866,7 +8813,7 @@ public class GameLoop : NetworkBehaviour
         resolvingOverlaps = false;
     }
 
-    // Casters are left out: where an ability sets its caster down is the ability's business, not a route's.
+    // Abilities handle their own landing cells.
     private void CapturePlannedEndCells(PathsDict paths)
     {
         plannedEndCells.Clear();
@@ -8907,7 +8854,6 @@ public class GameLoop : NetworkBehaviour
             Vector2Int cell = GridSystem.ConvertToGridCoords(GridSystem.GetNearestGridCell(unit));
             claimed.Add(cell);
 
-            // Standing anywhere other than the cell on record means the unit has left it.
             if (heldCells.TryGetValue(unit, out Vector2Int held) && held != cell)
                 heldCells.Remove(unit);
 
@@ -8980,7 +8926,7 @@ public class GameLoop : NetworkBehaviour
             }
         }
 
-        // A unit that lost its cell but had nowhere to go does not hold the cell it is trespassing on.
+        // A blocked unit awaiting a shove cannot claim the contested cell.
         foreach (var entry in occupants)
         {
             foreach (GameObject unit in entry.Value)
@@ -9020,7 +8966,6 @@ public class GameLoop : NetworkBehaviour
 
         yield return StartCoroutine(SlideUnitsToCells(displacements));
 
-        // The cell was kept clear for the whole slide, so the unit now holds it.
         foreach (var (unit, cell) in displacements)
         {
             if (unit == null)

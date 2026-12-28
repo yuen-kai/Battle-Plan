@@ -306,6 +306,33 @@ public class BotAbilityTargetingEditModeTests
     }
 
     [Test]
+    public void AbilityBarRisesAfterACastAndEasesWhileTheCrewWaits()
+    {
+        Assert.That(BotPlayer.AbilityPatience(2f, 0), Is.GreaterThan(BotPlayer.AbilityPatience(2f, 1)));
+        Assert.That(BotPlayer.AbilityPatience(2f, 3), Is.LessThan(BotPlayer.AbilityPatience(2f, 1)));
+        Assert.That(BotPlayer.AbilityPatience(2f, 50), Is.EqualTo(BotPlayer.AbilityPatience(2f, 4)));
+    }
+
+    [Test]
+    public void DuelHoldsAgainstAVolleyButNotALethalOne()
+    {
+        Vector2Int start = new(1, 1);
+        Vector2Int escape = new(2, 1);
+        Vector2Int[] reachable = { start, escape };
+        BotDodgeThreat[] volley = { new(cell => cell == start ? 2f : 0f) };
+        float duel = BotPlayer.FiringCommitment(start, 4f, new[] { new BotShooter(escape, 4f) });
+        float freeShot = BotPlayer.FiringCommitment(start, 4f, new[] { new BotShooter(escape, 0f) });
+
+        Assert.That(duel, Is.GreaterThan(freeShot));
+        Assert.That(freeShot, Is.GreaterThan(0f));
+        Assert.That(BotPlayer.FiringCommitment(start, 4f, new BotShooter[0]), Is.Zero);
+        Assert.That(BotPlayer.ChooseSafestDodgeCell(start, reachable, volley, _ => 0f,
+            commitment: duel), Is.EqualTo(start));
+        Assert.That(BotPlayer.ChooseSafestDodgeCell(start, reachable, volley, _ => 0f,
+            vulnerable: true, commitment: duel), Is.EqualTo(escape));
+    }
+
+    [Test]
     public void ProjectileStopsAtCoverExceptForAdjacentBarrageWalls()
     {
         Vector3 origin = new(0, 500, 0);

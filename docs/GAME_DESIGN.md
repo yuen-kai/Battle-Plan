@@ -244,7 +244,7 @@ treat it as historical for those five rather than a current roster-wide referenc
 | Stat | Commander | PogoRider | Ramrod (formerly Shotgunner) | Sniper | Soldier |
 |---|---|---|---|---|---|
 | Role (pitch) | Support | Mobility/flanker | Initiator/tank | Area control | All-rounder |
-| **Damage/bullet** | **8** | **12** | **8** (per pellet) | **50** | **10** |
+| **Damage/bullet** | **5** | **8** | **5** (per pellet) | **33** | **7** |
 | Max health | **120** | **120** | **160** | **80** | **120** |
 | Magazine | 5 | 3 | 10 (one burst) | 1 | 5 |
 | Time between shots (s) | 0.3 | 0.5 | 0.01 | 0 | 0.3 |
@@ -266,15 +266,15 @@ Notes (miss-allowance profile, July 2026 — see §9 for rationale and tuning le
   at least its `targetRange`, and authoritative target acquisition additionally rejects enemies
   outside the team's visible cells.
 - The Shotgunner's magazine of 10 with 0.01s between shots effectively fires a **10-pellet burst**
-  (up to 80 landed damage point-blank), spread ±25°, then reloads 2s. A 120 HP standard target
-  requires 15 landing pellets, or 1.5 perfect bursts; the provisional miss allowance raises that
-  to 2.5 fired-burst equivalents.
-- Sniper: 1-round magazine, 2s visible lock-on laser before each shot, 2.5s reload — 50 damage
-  per hit (**three hits against a 120 HP standard unit; four against the Shotgunner**). The lock
+  (up to 50 landed damage point-blank), spread ±25°, then reloads 2s. A 120 HP standard target
+  requires 24 landing pellets, or 2.4 perfect bursts; the provisional miss allowance raises that
+  to 4 fired-burst equivalents.
+- Sniper: 1-round magazine, 2s visible lock-on laser before each shot, 2.5s reload — 33 damage
+  per hit (**four hits against a 120 HP standard unit; five against the Shotgunner**). The lock
   laser force-reveals the sniper to the victim's team through fog (§6).
-- Clean landed-magazine equivalents vs 120 HP are Commander 3, Pogo 3.33 frontal / 1.67 backstab,
-  Shotgunner 1.5 point-blank bursts, Sniper 3, and Soldier 2.4. Applying the provisional
-  weapon-specific miss allowances yields 3.75 / 4 / 2 / 2.5 / 3.33 / 3 respectively.
+- Clean landed-magazine equivalents vs 120 HP are Commander 4.8, Pogo 5 frontal / 2.67 backstab,
+  Shotgunner 2.4 point-blank bursts, Sniper 4, and Soldier 3.6. Applying the provisional
+  weapon-specific miss allowances yields 6 / 6 / 3.2 / 4 / 4.44 / 4.5 respectively.
 
 **Ability behavior as implemented** (server-side `Ability` subclasses in `Assets/Scripts/Abilities/`,
 invoked by the planning-phase move-or-ability pipeline in `GameLoop` — see §2):
@@ -529,11 +529,11 @@ Pogo 5/6, Shotgunner 60% at intended close range, and Sniper 90%. These are prov
 allowances, **not measured accuracy**; fired/landed outcomes must replace them after playtests.
 
 Current health tiers are **80 glass / 120 standard / 160 tank**. Clean magazine damage is
-Commander 40, Pogo 36 frontal / 72 rear, Shotgunner 80 point-blank, Sniper 50, and Soldier 50.
-Against a standard target the provisional miss-adjusted equivalents are 3.75 / 4 / 2 / 2.5 /
-3.33 / 3, averaging 3.1. Area Lock remains a separate flat 130-damage, four-round-cooldown
+Commander 25, Pogo 24 frontal / 48 rear, Shotgunner 50 point-blank, Sniper 33, and Soldier 35.
+Against a standard target the provisional miss-adjusted equivalents are 6 / 6 / 3.2 / 4 /
+4.44 / 4.5, averaging 4.69. Area Lock remains a separate flat 130-damage, four-round-cooldown
 exception: it kills a standard unit but leaves the 160-HP Shotgunner at 30 HP. Grenade remains 80.
 
 Tuning levers flagged for playtesting: observed fired-vs-landed magazine inflation by weapon,
-Shotgunner pellet damage 8→7 if point-blank conversion is oppressive, Pogo backstab 2→1.5 if rear
+Shotgunner pellet damage 5→4 if point-blank conversion is oppressive, Pogo backstab 2→1.5 if rear
 attacks lack answerability, and execution-window reload opportunities before changing base damage.

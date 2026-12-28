@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -122,6 +123,145 @@ public class WallCornerPeekEditModeTests
             SphereCastHitsWall(start, end),
             Is.True,
             "Targeting must reject a chamfer lane that the real projectile radius cannot clear."
+        );
+    }
+
+    [Test]
+    public void PeekMuzzle_GivesAGrazingCornerShotMoreRoom()
+    {
+        Vector3 shooter = TestCenter + Vector3.back * GameLoop.cellSize;
+        Vector3 enemy = TestCenter + Vector3.right * GameLoop.cellSize;
+        Vector3 muzzle = shooter + Shooting.PeekOffset(Shooting.PackPeek(Vector2Int.right));
+
+        Assert.That(SphereCastHitsWall(shooter, enemy), Is.False);
+        bulletCollisionRadius += 0.35f;
+        Assert.That(SphereCastHitsWall(shooter, enemy), Is.True);
+        Assert.That(SphereCastHitsWall(muzzle, enemy), Is.False);
+    }
+
+    [TestCase("Breach", "Torso", "ThighL")]
+    [TestCase("Soldier", "Battle Plan character soldier rifle", "Battle Plan character blue soldier")]
+    public void PeekPose_KeepsTheLegsUprightAndReturnsToRest(string unit, string upper, string planted)
+    {
+        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        GameObject body = Object.Instantiate(
+            AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/Units/{unit}.prefab")
+        );
+        try
+        {
+            System.Type type = typeof(Shooting).Assembly.GetType("HitReactionDriver");
+            Component driver = body.AddComponent(type);
+            Transform Find(string name) =>
+                body.GetComponentsInChildren<Transform>(true).First(part => part.name == name);
+            void Pose(Vector3 side)
+            {
+                type.GetField("peekTarget", Hidden).SetValue(driver, side);
+                type.GetField("peekPose", Hidden).SetValue(driver, side);
+                type.GetMethod("LateUpdate", Hidden).Invoke(driver, null);
+            }
+
+            Vector3 restUpper = Find(upper).localPosition;
+            Quaternion restTurn = Find(upper).localRotation;
+            Quaternion restLegs = Find(planted).rotation;
+            type.GetMethod("SetPeek", Hidden).Invoke(driver, new object[] { Vector2Int.right });
+
+            Pose(Vector3.right);
+            Vector3 posed = Find(upper).position;
+            Quaternion posedTurn = Find(upper).rotation;
+            for (int frame = 0; frame < 60; frame++)
+                Pose(Vector3.right);
+
+            Assert.That(Vector3.Distance(Find(upper).position, posed), Is.LessThan(Tolerance));
+            Assert.That(Quaternion.Angle(Find(upper).rotation, posedTurn), Is.LessThan(0.1f));
+            Assert.That(Quaternion.Angle(Find(planted).rotation, restLegs), Is.LessThan(0.1f));
+
+            Pose(Vector3.zero);
+            Assert.That(Vector3.Distance(Find(upper).localPosition, restUpper), Is.LessThan(Tolerance));
+            Assert.That(Quaternion.Angle(Find(upper).localRotation, restTurn), Is.LessThan(0.1f));
+        }
+        finally
+        {
+            Object.DestroyImmediate(body);
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ExactDiagonal_PeeksEvenWhenTheTargetHugsTheOppositeWall(bool targetHasWall)
+    {
+        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        Vector2Int cell = new(1, 1);
+        Assert.That(GameLoop.wallLayout.Contains(cell + Vector2Int.up), Is.False);
+        List<GameObject> made = new();
+        List<Vector2Int> registered = new();
+        GameObject Unit(Vector2Int at, string layer)
+        {
+            GameObject unit = Object.Instantiate(
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Units/Soldier.prefab")
+            );
+            made.Add(unit);
+            foreach (Transform part in unit.GetComponentsInChildren<Transform>(true))
+                part.gameObject.layer = LayerMask.NameToLayer(layer);
+            unit.transform.position = GameLoop.gridCoordToWorld(at) + Vector3.up * 1.2f;
+            return unit;
+        }
+        void Wall(Vector2Int at)
+        {
+            GameObject block = Object.Instantiate(wall);
+            made.Add(block);
+            if (GameLoop.wallLayout.Add(at))
+                registered.Add(at);
+            block.transform.position = GameLoop.gridCoordToWorld(at) + Vector3.up * 1.2f;
+        }
+
+        try
+        {
+            Shooting shooting = Unit(cell, "BlueTeam").GetComponent<Shooting>();
+            GameObject enemy = Unit(cell + new Vector2Int(3, 3), "RedTeam");
+            Wall(cell + Vector2Int.right);
+            if (targetHasWall)
+                Wall(cell + new Vector2Int(2, 3));
+            Physics.SyncTransforms();
+            typeof(Shooting).GetField("enemyTeam", Hidden).SetValue(shooting, "RedTeam");
+
+            object[] arguments = { enemy, (byte)0 };
+            bool fires = (bool)
+                typeof(Shooting).GetMethod("TryFindShot", Hidden).Invoke(shooting, arguments);
+            byte peek = (byte)arguments[1];
+
+            Assert.That(fires, Is.True);
+            Assert.That(Shooting.PeekSide(peek), Is.EqualTo(Vector2Int.up));
+            Assert.That(
+                peek,
+                Is.EqualTo(
+                    targetHasWall
+                        ? Shooting.PackPeek(Vector2Int.up, Vector2Int.right)
+                        : Shooting.PackPeek(Vector2Int.up)
+                )
+            );
+        }
+        finally
+        {
+            made.ForEach(Object.DestroyImmediate);
+            GameLoop.wallLayout.ExceptWith(registered);
+        }
+    }
+
+    [Test]
+    public void PeekSides_LeanAcrossTheLineOfFireTowardTheTargetFirst()
+    {
+        Vector2Int cell = new(1, 1);
+        Assert.That(GameLoop.wallLayout.Contains(cell + Vector2Int.right), Is.False);
+        Assert.That(GameLoop.wallLayout.Contains(cell + Vector2Int.left), Is.False);
+
+        Assert.That(
+            Shooting.PeekSides(cell, new Vector3(1f, 0f, 3f)),
+            Is.EqualTo(new[] { Vector2Int.right, Vector2Int.left })
+        );
+        Assert.That(
+            Shooting.PeekSides(new Vector2Int(0, 1), Vector3.forward),
+            Has.No.Member(Vector2Int.left),
+            "A gun must not lean off the board."
         );
     }
 

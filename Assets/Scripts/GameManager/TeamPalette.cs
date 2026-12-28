@@ -15,8 +15,6 @@ public static class TeamPalette
     private static Color Hex(string hex) =>
         ColorUtility.TryParseHtmlString(hex, out Color parsed) ? parsed : Color.magenta;
 
-    // ------------------------------------------------------------------ team identity
-
     public static readonly Color Friendly = Hex("#2F43F5");
 
     public static readonly Color Enemy = Hex("#F83547");
@@ -28,8 +26,6 @@ public static class TeamPalette
     public static readonly Color FriendlyDeep = Hex("#0B22EB");
 
     public static readonly Color EnemyDeep = Hex("#ED081D");
-
-    // ------------------------------------------------------------------ board signals
 
     public static readonly Color MoveRange = Hex("#22D6FB").WithAlpha(0.16f);
 
@@ -43,8 +39,6 @@ public static class TeamPalette
 
     public static readonly Color RouteBlocked = Hex("#C43530");
 
-    // ------------------------------------------------------------------ health
-
     public static readonly Color HealthHigh = Hex("#5CC87A");
 
     public static readonly Color HealthWarning = Hex("#F18F01");
@@ -54,13 +48,9 @@ public static class TeamPalette
     public const float HealthWarningThreshold = 0.6f;
     public const float HealthCriticalThreshold = 0.3f;
 
-    // ------------------------------------------------------------------ HUD wash
-
     public static readonly Color FlashFriendly = new(0.227f, 0.373f, 0.851f, 0.16f);
     public static readonly Color FlashEnemy = new(0.769f, 0.208f, 0.188f, 0.16f);
     public static readonly Color FlashNeutral = new(0.945f, 0.561f, 0.004f, 0.14f);
-
-    // ------------------------------------------------------------------ accessors
 
     // Viewer-relative: each player sees their own crew as Friendly.
     public static Color ForViewer(bool friendly) => friendly ? Friendly : Enemy;

@@ -69,7 +69,6 @@ public sealed class AbilityStatusRing : MonoBehaviour
         return total - Mathf.Clamp(remainingRounds, 0, total);
     }
 
-    // Returns null when the shader is missing.
     public static AbilityStatusRing Create(Transform unitTransform)
     {
         if (unitTransform == null)
@@ -88,8 +87,7 @@ public sealed class AbilityStatusRing : MonoBehaviour
             return null;
         }
 
-        // Host fog cannot NetworkHide server-owned objects, so GameLoop suppresses their renderers
-        // locally; inherit that state so a dial built for a hidden unit stays hidden.
+        // Inherit host fog suppression before the first frame.
         bool forceRenderingOff = false;
         foreach (Renderer unitRenderer in unitTransform.GetComponentsInChildren<Renderer>(true))
         {
@@ -164,7 +162,7 @@ public sealed class AbilityStatusRing : MonoBehaviour
     {
         PlaceOnBasePlate(unitTransform);
 
-        dialMesh = CreateQuadMesh();
+        dialMesh = EffectQuad.Create("Ability Charge Dial Quad (Runtime)", HideFlags.DontSave);
         dialMaterial = new Material(dialShader)
         {
             name = "Ability Charge Dial (Runtime)",
@@ -194,7 +192,6 @@ public sealed class AbilityStatusRing : MonoBehaviour
         Push();
     }
 
-    // Cancels the unit's scale for a fixed world size and lifts the dial above the base plate and the range overlay.
     private void PlaceOnBasePlate(Transform unitTransform)
     {
         Vector3 unitScale = unitTransform.lossyScale;
@@ -226,32 +223,6 @@ public sealed class AbilityStatusRing : MonoBehaviour
         dialMaterial.SetFloat(ChargeId, displayedCharge);
         dialMaterial.SetFloat(ReadyId, readyBlend);
         dialMaterial.SetFloat(FlashId, flash);
-    }
-
-    private static Mesh CreateQuadMesh()
-    {
-        Mesh mesh = new()
-        {
-            name = "Ability Charge Dial Quad (Runtime)",
-            hideFlags = HideFlags.DontSave,
-            vertices = new[]
-            {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3(0.5f, -0.5f, 0f),
-                new Vector3(-0.5f, 0.5f, 0f),
-                new Vector3(0.5f, 0.5f, 0f),
-            },
-            uv = new[]
-            {
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(1f, 1f),
-            },
-            triangles = new[] { 0, 2, 1, 2, 3, 1 },
-        };
-        mesh.RecalculateBounds();
-        return mesh;
     }
 
     private static void DestroyRuntimeObject(Object runtimeObject)

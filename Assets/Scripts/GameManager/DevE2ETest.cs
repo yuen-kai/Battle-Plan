@@ -95,8 +95,6 @@ public class DevE2ETestRunner : MonoBehaviour
         Finish();
     }
 
-    // ---- assertion / reporting helpers ------------------------------------------------------
-
     void Check(bool ok, string name, string detail = "")
     {
         string suffix = string.IsNullOrEmpty(detail) ? "" : " -- " + detail;
@@ -140,16 +138,12 @@ public class DevE2ETestRunner : MonoBehaviour
         Snap("final");
         Debug.Log("[E2E] " + BuildReport());
 
-        // Opt-in zero-idle mode for agent-driven runs: exit Play mode the moment the suite is
-        // done (the report above persists in the console). Set the flag before launching.
         if (UnityEditor.SessionState.GetBool("BattlePlan.E2E.AutoExit", false))
         {
             UnityEditor.SessionState.EraseBool("BattlePlan.E2E.AutoExit");
             UnityEditor.EditorApplication.isPlaying = false;
         }
     }
-
-    // ---- wait / world helpers ----------------------------------------------------------------
 
     IEnumerator WaitFor(System.Func<bool> condition, float timeoutRealSeconds, string what)
     {
@@ -191,7 +185,6 @@ public class DevE2ETestRunner : MonoBehaviour
         return set;
     }
 
-    // Queues a BFS chase path toward the nearest living enemy for every living unit.
     static void QueueChasePlans()
     {
         for (int t = 0; t < GameLoop.teamNames.Count; t++)
@@ -284,7 +277,6 @@ public class DevE2ETestRunner : MonoBehaviour
         }
     }
 
-    // SubmitPlans, then waits out the round until the next planning phase (or idle).
     IEnumerator RunRoundToCompletion(string label, bool expectDodge, System.Action onDodge)
     {
         DevInput.SubmitPlans();
@@ -308,7 +300,7 @@ public class DevE2ETestRunner : MonoBehaviour
             if (CurrentPhase == GameLoop.Phase.Dodging)
                 onDodge?.Invoke();
             else
-                DevInput.SubmitDodge(); // best effort so the round can still resolve
+                DevInput.SubmitDodge();
         }
         else
         {
@@ -326,13 +318,11 @@ public class DevE2ETestRunner : MonoBehaviour
         Check(!timedOut, label + $": round resolved (phase={CurrentPhase})");
     }
 
-    // ---- the suite -----------------------------------------------------------------------------
-
     IEnumerator RunSuite()
     {
         Info("Suite starting. Speed 6x. Requires MPPM clone for client 2.");
 
-        // ================= R0: match start =================
+        // R0 — Match start
         if (NetworkManager.Singleton == null)
             SceneManager.LoadScene("JoinGame", LoadSceneMode.Single);
         yield return WaitFor(
@@ -360,7 +350,7 @@ public class DevE2ETestRunner : MonoBehaviour
         );
         Check(!timedOut, "R0 match start: host up, 2 clients, Game scene, planning phase");
         if (timedOut)
-            yield break; // Nothing else can run.
+            yield break;
 
         UnityTransport transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
         Check(
@@ -417,18 +407,13 @@ public class DevE2ETestRunner : MonoBehaviour
         );
         Snap("r0-match-start");
 
-        // ================= R1: movement (legal + illegal wall step), both teams, speed =========
-        // Blue Soldier: legal 3-step (4,3)->(4,2)->(3,2)->(3,1).
+        // R1 — Movement, wall collision and execution speed
         DevInput.SetPath(0, 0, 4, 2, 3, 2, 3, 1);
-        // PogoRider: legal 5-step escape down the clear column-8 lane to (8,1).
         DevInput.SetPath(0, 1, 8, 5, 8, 4, 8, 3, 8, 2, 8, 1);
-        // Blue Ramrod: (11,3) legal, then (12,3) is a WALL -> truncate at (11,3).
+        // The second step should be rejected.
         DevInput.SetPath(0, 2, 11, 3, 12, 3);
-        // Red Ramrod: legal 3-step away from the Pogo escape lane (also proves dev input
-        // drives BOTH teams / all unit indices -- the no-mouse analog of unit switching).
         DevInput.SetPath(1, 0, 8, 7, 9, 7, 9, 8);
-        // Red Sniper follows into column 8 and retreats to row 8, outside auto-fire range while
-        // preserving a clear vertical Area Lock lane to the PogoRider for R2.
+        // Keep the sniper outside auto-fire range with a clear shot down column 8 for R2.
         DevInput.SetPath(1, 1, 8, 6, 8, 7, 8, 8);
 
         DevInput.SubmitPlans();
@@ -439,7 +424,6 @@ public class DevE2ETestRunner : MonoBehaviour
         );
         Check(!timedOut, "R1 planning ended on SubmitPlans, execution started");
 
-        // Speed control mid-execution.
         DevInput.SetSpeed(30f);
         Check(
             Mathf.Approximately(Time.timeScale, 30f),
@@ -485,13 +469,10 @@ public class DevE2ETestRunner : MonoBehaviour
         );
         Snap("r1-movement");
 
-        // ================= R2: movement validation + AreaLock line ability + death ==============
-        // Reposition the Blue Soldier to the center-target fixture used by R3.
+        // R2 — Reject a non-adjacent move and resolve Area Lock
         DevInput.SetPath(0, 0, 3, 2, 4, 2, 5, 2);
-        // Blue Ramrod submits a NON-ADJACENT jump (11,3)->(13,3): reject and stay put.
         DevInput.SetPath(0, 2, 13, 3);
-        // Sniper line ability straight down column 8 at the PogoRider -- a dodge alert must fire
-        // for the PogoRider; we DECLINE the dodge, so the beam kills it (death + damage proof).
+        // Declining the dodge leaves PogoRider in the beam.
         DevInput.SetAbility(1, 1, 8, 1);
         yield return RunRoundToCompletion(
             "R2",
@@ -512,7 +493,7 @@ public class DevE2ETestRunner : MonoBehaviour
                     "R2 alert icon (UnitCanvas/Alert) enabled on threatened unit"
                 );
                 Snap("r2-dodge-window");
-                DevInput.SubmitDodge(); // decline: no dive queued -> PogoRider holds still on the line
+                DevInput.SubmitDodge();
             }
         );
         Check(
@@ -532,10 +513,7 @@ public class DevE2ETestRunner : MonoBehaviour
         );
         Snap("r2-arealock-kill");
 
-        // ================= R3: Grenade + dodge dive that REPLACES the planned move ==============
-        // Soldier (6,6) throws at the Blue Soldier's exact cell (5,2): Manhattan 5 = max range.
-        // The defender replaces its planned move with a straight two-cell dive to (3,2), proving
-        // that the 1.6-cell blast can be escaped from its center.
+        // R3 — Replace the planned move with a dive out of the grenade blast
         float bSoldierHpBeforeR3 = HP(bSoldier);
         DevInput.SetPath(0, 0, 6, 2);
         DevInput.SetAbility(1, 2, 5, 2);
@@ -550,7 +528,7 @@ public class DevE2ETestRunner : MonoBehaviour
                     "R3 grenade dodge alert targeted exactly the blue Soldier",
                     "alerted: " + string.Join(",", alerted.Select(u => u.name))
                 );
-                DevInput.SetDodgePath(0, 0, 4, 2, 3, 2); // (5,2) -> (4,2) -> (3,2)
+                DevInput.SetDodgePath(0, 0, 4, 2, 3, 2);
                 Snap("r3-grenade-telegraph");
                 DevInput.SubmitDodge();
             }
@@ -567,8 +545,7 @@ public class DevE2ETestRunner : MonoBehaviour
         );
         Snap("r3-dodged");
 
-        // ================= R4: diagonal DashRush corner + enemy knockback/stun =================
-        // Red Ramrod's rush direction/distance are fixed by its resting cell and abilityFixedDistance.
+        // R4 — Diagonal Dash Rush, knockback and stun
         Vector2Int rushStart = Cell(rRamrod);
         Vector2Int rushDirectionTarget = rushStart + new Vector2Int(1, -1);
         Vector2Int expectedRushDestination = new(12, 5);
@@ -586,10 +563,7 @@ public class DevE2ETestRunner : MonoBehaviour
             "R4 precondition: one side of the diagonal path is walled while the other side and diagonal stay open"
         );
 
-        // No enemy already sits on the rush's line, so walk the blue Ramrod onto its last
-        // swept cell in one ordinary round first. It has to be standing there BEFORE this next
-        // round starts: the knockback check reads live positions the instant the rush fires, at
-        // the very start of execution, before any of that round's own movement has resolved.
+        // Move into the rush lane one round early. Knockback reads positions before movement starts.
         DevInput.SetPath(0, 2, 11, 4, 12, 4, 12, 5);
         DevInput.SubmitPlans();
         yield return WaitFor(
@@ -677,7 +651,7 @@ public class DevE2ETestRunner : MonoBehaviour
         );
         Snap("r4-dash-rush");
 
-        // ================= R5: cooling ability is rejected server-side ===========================
+        // R5 — Reject an ability on cooldown
         if (!Alive(bSoldier) || !Alive(sniper))
         {
             Check(
@@ -712,10 +686,8 @@ public class DevE2ETestRunner : MonoBehaviour
             Snap("r5-ability-cooling");
         }
 
-        // ================= R6+: chase rounds until the win condition ends the match =============
-        // Stay-put rounds can stalemate (walls/range gaps), so every living unit BFS-chases its
-        // nearest enemy each round until one team is wiped. Either winner is a valid outcome —
-        // simultaneous fire makes the survivor legitimately non-deterministic.
+        // R6+ — Chase until the match ends
+        // Chasing prevents stalemates behind cover. Simultaneous fire allows either winner.
         DevInput.SetSpeed(30f);
         int guard = 0;
         while (CurrentPhase != GameLoop.Phase.Idle && guard < 12)
@@ -774,7 +746,7 @@ public class DevE2ETestRunner : MonoBehaviour
                 ? $"outcome={finalResult.Value.Outcome} reason={finalResult.Value.Reason} winner={finalResult.Value.WinningTeamIndex}"
                 : "no match result"
         );
-        // EndGame resets Time.timeScale — assert BEFORE touching speed controls again.
+        // Check the time scale before the speed controls can mask a failed reset.
         Check(
             Mathf.Approximately(Time.timeScale, 1f),
             "EndGame restored Time.timeScale to 1",
