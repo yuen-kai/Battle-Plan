@@ -46,6 +46,7 @@ public static class ProjectileBuilder
         written += ApplyRound(round) ? 1 : 0;
         written += ApplyPellets(pellet) ? 2 : 0;
         written += BuildBreachRockets() ? 2 : 0;
+        written += BuildFarsightArrows() ? 4 : 0;
         written += ApplyGrenade(grenade, fittings) ? 1 : 0;
 
         AssetDatabase.SaveAssets();
@@ -227,6 +228,148 @@ public static class ProjectileBuilder
         return true;
     }
 
+    public static bool BuildFarsightArrows()
+    {
+        const string folder = "Assets/Prefabs/Projectiles/";
+        const string blue = folder + "ArrowBlue.prefab";
+        const string red = folder + "ArrowRed.prefab";
+        const string volleyBlue = folder + "FarsightVolleyArrowBlue.prefab";
+        const string volleyRed = folder + "FarsightVolleyArrowRed.prefab";
+
+        Mesh arrow = WriteMesh(BuildArrow(), MeshFolder + "FarsightArrow.asset");
+        Mesh volley = WriteMesh(BuildVolleyArrow(), MeshFolder + "FarsightVolleyArrow.asset");
+        Material wood = AssetDatabase.LoadAssetAtPath<Material>(
+            "Assets/Materials/Characters/Char_KhakiGear.mat"
+        );
+        Material head = AssetDatabase.LoadAssetAtPath<Material>(
+            "Assets/Materials/Characters/Char_White.mat"
+        );
+        Material fittings = EnsureFittingsMaterial();
+
+        if (!ApplyArrow(blue, arrow, wood, head)
+            || !ApplyArrow(red, arrow, wood, head)
+            || !WriteRoundVariant(blue, volleyBlue, "FarsightVolleyArrowBlue", volley, fittings, head)
+            || !WriteRoundVariant(red, volleyRed, "FarsightVolleyArrowRed", volley, fittings, head))
+            return false;
+
+        var data = AssetDatabase.LoadAssetAtPath<UnitData>("Assets/UnitStats/Farsight.asset");
+        data.blueAbilityProjectilePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(volleyBlue);
+        data.redAbilityProjectilePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(volleyRed);
+        EditorUtility.SetDirty(data);
+        AssetDatabase.SaveAssetIfDirty(arrow);
+        AssetDatabase.SaveAssetIfDirty(volley);
+        AssetDatabase.SaveAssetIfDirty(data);
+        return true;
+    }
+
+    // Arrow submeshes: 0 team colour, 1 shaft and nock, 2 head. Authored for the prefab's 0.35 scale.
+    private static Mesh BuildArrow()
+    {
+        var m = new Builder();
+        AddRod(m, 8, 0.65f, 0.95f, 0.19f);
+        for (int i = 0; i < 4; i++)
+            m.AddPlate(
+                Quaternion.AngleAxis(90f * i, Vector3.forward),
+                0.07f,
+                new(0.05f, -1.4f),
+                new(0.42f, -1.68f),
+                new(0.42f, -1.1f),
+                new(0.05f, -0.65f)
+            );
+
+        m.Submesh = 1;
+        AddRod(m, 8, -1.62f, 1f, 0.11f);
+        AddNock(m, -1.78f, -1.6f, 0.13f);
+
+        m.Submesh = 2;
+        var head = new Vector2[] { new(0.95f, 0.42f), new(1.8f, 0f) };
+        m.AddLathe(head, Vector3.forward, Vector3.right, Vector3.up * 0.5f, 4, capStart: true);
+        return m.Build("FarsightArrow");
+    }
+
+    private static Mesh BuildVolleyArrow()
+    {
+        var m = new Builder();
+        AddRod(m, 10, 0.75f, 1.05f, 0.26f);
+        AddRod(m, 10, 1.35f, 1.65f, 0.26f);
+        for (int i = 0; i < 4; i++)
+            m.AddPlate(
+                Quaternion.AngleAxis(90f * i, Vector3.forward),
+                0.1f,
+                new(0.05f, -2.8f),
+                new(0.52f, -3.2f),
+                new(0.52f, -2.4f),
+                new(0.05f, -1.4f)
+            );
+
+        m.Submesh = 1;
+        AddRod(m, 10, -3.12f, 2.3f, 0.15f);
+        AddNock(m, -3.3f, -3.1f, 0.18f);
+
+        m.Submesh = 2;
+        var spike = new Vector2[] { new(2.15f, 0.32f), new(3.4f, 0f) };
+        m.AddLathe(spike, Vector3.forward, Vector3.right, Vector3.up, 4, capStart: true);
+        for (int i = 0; i < 4; i++)
+            m.AddPlate(
+                Quaternion.AngleAxis(90f * i, Vector3.forward),
+                0.16f,
+                new(0f, 2.1f),
+                new(i % 2 == 0 ? 0.65f : 0.42f, 1.65f),
+                new(0f, 2.95f)
+            );
+        return m.Build("FarsightVolleyArrow");
+    }
+
+    private static void AddRod(Builder m, int segments, float back, float front, float radius)
+    {
+        var rings = new Vector2[] { new(back, radius), new(front, radius) };
+        m.AddLathe(rings, Vector3.forward, Vector3.right, Vector3.up, segments, true, true);
+    }
+
+    private static void AddNock(Builder m, float back, float front, float radius)
+    {
+        float slot = radius * 0.35f;
+        m.AddBox(new Vector3(-radius, -radius, back), new Vector3(-slot, radius, front));
+        m.AddBox(new Vector3(slot, -radius, back), new Vector3(radius, radius, front));
+    }
+
+    private static bool ApplyArrow(string path, Mesh mesh, params Material[] details)
+    {
+        GameObject root = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            Transform visual = root.transform.Find("Visual");
+            if (visual == null)
+            {
+                Debug.LogError($"[Projectiles] {path} has no Visual child.");
+                return false;
+            }
+
+            visual.localRotation = Quaternion.identity;
+            visual.localScale = Vector3.one;
+            SetVisual(visual.GetComponent<MeshFilter>(), mesh, details);
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            return true;
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+    }
+
+    // Keeps the first material and replaces the rest with the details.
+    private static void SetVisual(MeshFilter filter, Mesh mesh, Material[] details)
+    {
+        filter.sharedMesh = mesh;
+        if (details.Length == 0)
+            return;
+
+        var renderer = filter.GetComponent<MeshRenderer>();
+        var materials = new List<Material> { renderer.sharedMaterial };
+        materials.AddRange(details);
+        renderer.sharedMaterials = materials.ToArray();
+    }
+
     // Pellets are variants of the two rounds so Bullet, the rigidbody, team materials and the SphereCollider stay inherited.
     private static bool ApplyPellets(Mesh mesh)
     {
@@ -270,21 +413,14 @@ public static class ProjectileBuilder
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(baseAsset, staging);
             instance.name = variantName;
 
-            var filter = instance.GetComponent<MeshFilter>();
+            var filter = instance.GetComponentInChildren<MeshFilter>();
             if (filter == null)
             {
                 Debug.LogError($"[Projectiles] {basePath} has no MeshFilter.");
                 return false;
             }
 
-            filter.sharedMesh = mesh;
-            if (details.Length > 0)
-            {
-                var renderer = instance.GetComponent<MeshRenderer>();
-                var materials = new List<Material> { renderer.sharedMaterial };
-                materials.AddRange(details);
-                renderer.sharedMaterials = materials.ToArray();
-            }
+            SetVisual(filter, mesh, details);
             PrefabUtility.SaveAsPrefabAsset(instance, variantPath);
             return true;
         }
@@ -555,6 +691,28 @@ public static class ProjectileBuilder
             AddQuad(a, d, h, e, Vector3.left);
             AddQuad(e, f, g, h, Vector3.up);
             AddQuad(a, b, c, d, Vector3.down);
+        }
+
+        // Outline is a convex loop of (distance from axis, z) points, extruded to a closed slab.
+        public void AddPlate(Quaternion spin, float thickness, params Vector2[] outline)
+        {
+            Vector3 up = spin * Vector3.up * (thickness * 0.5f);
+            Vector3 centre = Vector3.zero;
+            var points = new Vector3[outline.Length];
+            for (int i = 0; i < outline.Length; i++)
+            {
+                points[i] = spin * new Vector3(outline[i].x, 0f, outline[i].y);
+                centre += points[i] / outline.Length;
+            }
+
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 a = points[i];
+                Vector3 b = points[(i + 1) % points.Length];
+                AddTriangle(centre + up, a + up, b + up, up);
+                AddTriangle(centre - up, a - up, b - up, -up);
+                AddQuad(a - up, b - up, b + up, a + up, (a + b) * 0.5f - centre);
+            }
         }
 
         public Mesh Build(string name)

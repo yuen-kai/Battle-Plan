@@ -31,6 +31,8 @@ MonoBehaviour:
   rotationSpeed: 360
   blueBulletPrefab: {fileID: 7020020037714857193, guid: e31c26fba9e0943d393d15b904a54086, type: 3}
   redBulletPrefab: {fileID: 5793367004619842165, guid: 10f032be216824c84a74cefc2ed89dd8, type: 3}
+  blueAbilityProjectilePrefab: {fileID: 3668221334100786689, guid: 4b6ea9afc66d845aab9e33d1b363a76b, type: 3}
+  redAbilityProjectilePrefab: {fileID: 8883196693511291382, guid: 6bb506fcc169449ff9255e15c0ca1edc, type: 3}
   timeBetweenShots: 0.8
   magazineSize: 3
   reloadTime: 2

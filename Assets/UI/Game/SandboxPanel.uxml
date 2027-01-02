@@ -6,7 +6,7 @@
                 <ui:Button name="sandbox-collapse" text="–" class="sandbox-panel__collapse" tooltip="Fold the panel away" />
             </ui:VisualElement>
 
-            <ui:VisualElement name="sandbox-body" class="sandbox-panel__body">
+            <ui:ScrollView name="sandbox-body" mode="Vertical" class="sandbox-panel__body" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
                 <ui:VisualElement class="sandbox-row">
                     <ui:Button name="sandbox-reset" text="Reset board" class="button sandbox-button sandbox-button--paired" tooltip="Rebuild both crews where they stand, at full health, from round one" />
                     <ui:Button name="sandbox-clear" text="Clear crews" class="button sandbox-button" tooltip="Back to one unit a side" />
@@ -43,7 +43,7 @@
                 <ui:VisualElement class="sandbox-divider" picking-mode="Ignore" />
 
                 <ui:Label name="sandbox-hint" class="sandbox-hint" picking-mode="Ignore" />
-            </ui:VisualElement>
+            </ui:ScrollView>
         </ui:VisualElement>
 
         <ui:VisualElement name="sandbox-quick-add" class="sandbox-quick-add">

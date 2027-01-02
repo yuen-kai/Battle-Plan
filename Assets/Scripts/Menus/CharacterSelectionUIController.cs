@@ -11,7 +11,6 @@ using UnityEngine.UIElements;
 public class CharacterSelectionUIController : NetworkBehaviour
 {
     private const int UnitsPerPlayer = RosterRules.UnitsPerPlayer;
-    private const float RosterWheelStep = 60f;
 
     [SerializeField]
     private UnitDatabase allUnits;
@@ -33,6 +32,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
     private UIDocument document;
     private VisualElement root;
     private ScrollView rosterOptions;
+    private readonly UnitStripScroller stripScroller = new();
     private VisualElement classFilters;
     private VisualElement selectedRoster;
     private Button confirmButton;
@@ -190,13 +190,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
         if (confirmButton != null)
             confirmButton.clicked += ConfirmSelection;
-        if (rosterOptions != null)
-        {
-            rosterOptions.RegisterCallback<WheelEvent>(
-                OnRosterOptionsWheel,
-                TrickleDown.TrickleDown
-            );
-        }
+        rosterOptions?.AddManipulator(stripScroller);
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
         modelStage?.RegisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         uiCallbacksRegistered = true;
@@ -209,13 +203,7 @@ public class CharacterSelectionUIController : NetworkBehaviour
 
         if (confirmButton != null)
             confirmButton.clicked -= ConfirmSelection;
-        if (rosterOptions != null)
-        {
-            rosterOptions.UnregisterCallback<WheelEvent>(
-                OnRosterOptionsWheel,
-                TrickleDown.TrickleDown
-            );
-        }
+        rosterOptions?.RemoveManipulator(stripScroller);
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
         modelStage?.UnregisterCallback<GeometryChangedEvent>(OnStageGeometryChanged);
         ReleaseStageFrame();
@@ -341,21 +329,6 @@ public class CharacterSelectionUIController : NetworkBehaviour
         return button;
     }
 
-    private void OnRosterOptionsWheel(WheelEvent evt)
-    {
-        float span = rosterOptions.verticalScroller.highValue;
-        if (span <= 0f || Mathf.Approximately(evt.delta.y, 0f))
-            return;
-
-        Vector2 offset = rosterOptions.scrollOffset;
-        float scrolled = Mathf.Clamp(offset.y + evt.delta.y * RosterWheelStep, 0f, span);
-        if (Mathf.Approximately(scrolled, offset.y))
-            return;
-
-        rosterOptions.scrollOffset = new Vector2(offset.x, scrolled);
-        evt.StopPropagation();
-    }
-
     private void BuildClassFilters()
     {
         foreach (ClassFilterView view in filterViews)
@@ -403,8 +376,11 @@ public class CharacterSelectionUIController : NetworkBehaviour
         foreach (UnitOptionView view in optionViews)
             view.SetVisible(activeClassFilter == null || Matches(view, activeClassFilter.Value));
 
-        if (rosterOptions != null)
-            rosterOptions.scrollOffset = new Vector2(rosterOptions.scrollOffset.x, 0f);
+        if (rosterOptions?.panel == null || optionViews.Count == 0)
+            return;
+        // ScrollTo also stops a flick that is still coasting.
+        rosterOptions.ScrollTo(optionViews[0].Root);
+        rosterOptions.scrollOffset = Vector2.zero;
     }
 
     private static bool Matches(UnitOptionView view, UnitClass unitClass)

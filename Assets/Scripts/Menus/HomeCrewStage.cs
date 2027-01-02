@@ -7,28 +7,28 @@ public class HomeCrewStage : MonoBehaviour
     private Camera stageCamera;
 
     [SerializeField]
-    [Tooltip("Where the middle of the lineup's feet sits on screen, in viewport coordinates.")]
-    private Vector2 viewportAnchor = new(0.56f, 0.27f);
-
-    [SerializeField]
     [Tooltip("Distance from the camera to the lineup, in world units.")]
     private float depth = 11f;
 
     [SerializeField]
-    [Tooltip("Gap between neighbouring units when the window is wide enough.")]
+    [Tooltip("Widest gap between neighbouring units at natural size.")]
     private float spacing = 2.9f;
 
     [SerializeField]
-    [Tooltip("Share of the window's width the lineup may take before it shrinks.")]
-    private float maxViewportWidth = 0.62f;
-
-    [SerializeField]
-    [Tooltip("Tightest gap between neighbours inside a free area before the lineup shrinks instead.")]
-    private float minSpacing = 1.7f;
+    [Tooltip("Gap one unit needs at natural size; the lineup scales to whatever gap the free area allows.")]
+    private float minSpacing = 2f;
 
     [SerializeField]
     [Tooltip("Share of a free area the lineup may fill, on each axis.")]
-    private float freeAreaFill = 0.9f;
+    private float freeAreaFill = 0.97f;
+
+    [SerializeField]
+    [Tooltip("Tallest the lineup may stand, as a share of the screen's height.")]
+    private float maxScreenHeight = 0.4f;
+
+    [SerializeField]
+    [Tooltip("Share of the free area's height kept under the feet for the front edge of the bases.")]
+    private float baseInset = 0.08f;
 
     [SerializeField]
     [Tooltip("How far the outer units stand behind the inner ones.")]
@@ -44,6 +44,28 @@ public class HomeCrewStage : MonoBehaviour
     [SerializeField]
     private float idleBobSpeed = 1.6f;
 
+    [SerializeField]
+    private float spinDegreesPerPixel = 0.6f;
+
+    [SerializeField]
+    [Tooltip("Fastest a released unit may keep turning, in degrees per second.")]
+    private float maxSpinSpeed = 1080f;
+
+    [SerializeField]
+    [Tooltip("How quickly a released spin loses speed, per second.")]
+    private float spinDamping = 2.2f;
+
+    [SerializeField]
+    [Tooltip("Seconds a unit holds its angle after it stops turning before it faces front again.")]
+    private float spinReturnDelay = 0.5f;
+
+    [SerializeField]
+    [Tooltip("Smoothing time of the turn back to the front, in seconds.")]
+    private float spinReturnTime = 0.35f;
+
+    private const float SpinRestSpeed = 10f;
+
+    private readonly List<Spin> spins = new();
     private readonly List<Transform> slots = new();
     private readonly List<float> groundOffsets = new();
     private readonly List<Bounds> figureBounds = new();
@@ -71,6 +93,7 @@ public class HomeCrewStage : MonoBehaviour
             shownCrew[slot] = crew[slot];
             UnitData data = crew[slot] >= 0 && crew[slot] < catalog.Count ? catalog[crew[slot]] : null;
             slots.Add(BuildSlot(slot, data));
+            spins.Add(new Spin());
             groundOffsets.Add(0f);
             figureBounds.Add(default);
         }
@@ -84,7 +107,7 @@ public class HomeCrewStage : MonoBehaviour
     // Viewport rect has its origin bottom left: the area the screen's chrome leaves open.
     public void SetFreeArea(Rect viewport)
     {
-        if (viewport.width <= 0f || viewport.height <= 0f)
+        if (!(viewport.width > 0f && viewport.height > 0f))
             return;
         if (hasFreeArea && SameArea(freeArea, viewport))
             return;
@@ -93,12 +116,52 @@ public class HomeCrewStage : MonoBehaviour
         Fit();
     }
 
-    public void ClearFreeArea()
+    public void BeginSpin(int slot)
     {
-        if (!hasFreeArea)
+        if (slot < 0 || slot >= spins.Count)
             return;
-        hasFreeArea = false;
-        Fit();
+        spins[slot].Held = true;
+        spins[slot].Velocity = 0f;
+        spins[slot].RestTime = 0f;
+    }
+
+    // Dragging right turns the near side of the figure to the right.
+    public void SpinBy(int slot, float deltaPixels)
+    {
+        if (slot < 0 || slot >= spins.Count)
+            return;
+        spins[slot].Yaw = Mathf.Repeat(spins[slot].Yaw - deltaPixels * spinDegreesPerPixel, 360f);
+    }
+
+    public void EndSpin(int slot, float pixelsPerSecond)
+    {
+        if (slot < 0 || slot >= spins.Count)
+            return;
+        spins[slot].Held = false;
+        spins[slot].Velocity = Mathf.Clamp(-pixelsPerSecond * spinDegreesPerPixel, -maxSpinSpeed, maxSpinSpeed);
+    }
+
+    private void AdvanceSpin(Spin spin)
+    {
+        if (spin.Held)
+            return;
+        if (spin.RestTime >= spinReturnDelay)
+        {
+            spin.Yaw = Mathf.SmoothDampAngle(spin.Yaw, 0f, ref spin.Velocity, spinReturnTime);
+            return;
+        }
+        if (Mathf.Abs(spin.Velocity) < SpinRestSpeed)
+            spin.RestTime += Time.deltaTime;
+        spin.Yaw = Mathf.Repeat(spin.Yaw + spin.Velocity * Time.deltaTime, 360f);
+        spin.Velocity *= Mathf.Exp(-spinDamping * Time.deltaTime);
+    }
+
+    private sealed class Spin
+    {
+        public float Yaw;
+        public float Velocity;
+        public float RestTime;
+        public bool Held;
     }
 
     private static bool SameArea(Rect a, Rect b) =>
@@ -119,6 +182,7 @@ public class HomeCrewStage : MonoBehaviour
                 DestroyImmediate(slot.gameObject);
         }
         slots.Clear();
+        spins.Clear();
         groundOffsets.Clear();
         figureBounds.Clear();
         shownCrew = null;
@@ -184,38 +248,33 @@ public class HomeCrewStage : MonoBehaviour
             if (slots[slot] == null || slots[slot].childCount == 0)
                 continue;
             float bob = Mathf.Sin(Time.time * idleBobSpeed + slot * 1.3f) * idleBobHeight;
-            slots[slot].GetChild(0).localPosition = new Vector3(0f, groundOffsets[slot] + bob, 0f);
+            AdvanceSpin(spins[slot]);
+            slots[slot].GetChild(0).SetLocalPositionAndRotation(
+                new Vector3(0f, groundOffsets[slot] + bob, 0f),
+                Quaternion.Euler(0f, spins[slot].Yaw, 0f)
+            );
         }
     }
 
     private void Fit()
     {
         Camera cam = Camera;
-        if (cam == null || slots.Count == 0)
+        if (cam == null || slots.Count == 0 || !hasFreeArea)
             return;
 
         fittedScreen = new Vector2Int(Screen.width, Screen.height);
         float viewHeight = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
         float viewWidth = viewHeight * cam.aspect;
-        float fitSpacing;
-        Vector2 anchorPoint;
-        if (hasFreeArea)
-        {
-            fitSpacing = Mathf.Min(spacing, viewWidth * freeArea.width * freeAreaFill / slots.Count);
-            fittedScale = Mathf.Clamp01(fitSpacing / Mathf.Min(minSpacing, spacing));
-            if (naturalHeight > 0f)
-                fittedScale = Mathf.Min(fittedScale, viewHeight * freeArea.height * freeAreaFill / naturalHeight);
-            fitSpacing = Mathf.Min(fitSpacing, spacing * fittedScale);
-            anchorPoint = new Vector2(freeArea.center.x, freeArea.yMin);
-        }
-        else
-        {
-            fitSpacing = Mathf.Min(spacing, viewWidth * maxViewportWidth / slots.Count);
-            fittedScale = Mathf.Clamp01(fitSpacing / spacing);
-            anchorPoint = viewportAnchor;
-        }
+        float fitSpacing = viewWidth * freeArea.width * freeAreaFill / slots.Count;
+        fittedScale = fitSpacing / minSpacing;
+        float standingHeight = Mathf.Min(freeArea.height * freeAreaFill, maxScreenHeight);
+        if (naturalHeight > 0f)
+            fittedScale = Mathf.Min(fittedScale, viewHeight * standingHeight / naturalHeight);
+        fitSpacing = Mathf.Min(fitSpacing, spacing * fittedScale);
 
-        Vector3 anchor = cam.ViewportToWorldPoint(new Vector3(anchorPoint.x, anchorPoint.y, depth));
+        float usedHeight = naturalHeight * fittedScale / viewHeight;
+        float feet = freeArea.yMin + Mathf.Max(freeArea.height * baseInset, (freeArea.height - usedHeight) * 0.5f);
+        Vector3 anchor = cam.ViewportToWorldPoint(new Vector3(freeArea.center.x, feet, depth));
         Vector3 right = cam.transform.right;
         Vector3 away = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
         float middle = (slots.Count - 1) * 0.5f;

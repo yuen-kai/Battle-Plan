@@ -228,9 +228,11 @@ public sealed class BotPlayer
 
         ResolveEscortRoles(
             out GameObject ownPresident,
-            out List<Vector2Int> presidentTargets,
             out List<Vector2Int> escortCrewTargets
         );
+        List<BotShooter> escortThreats =
+            ownPresident != null ? PredictEnemyShooters() : new List<BotShooter>();
+        Vector2Int escortCell = default;
 
         // President first so the crew can screen his cell; screeners last so they settle behind the rest.
         botUnits = botUnits
@@ -246,13 +248,24 @@ public sealed class BotPlayer
             {
                 plans[unit] = (false, new List<Vector3> { startWorld });
                 crewDestinations.Add(start);
+                if (unit == ownPresident)
+                    escortCell = start;
                 continue;
             }
             occupiedCells.Remove(start);
             UnitData data = unit.GetComponent<Movement>().unitData;
             List<Vector2Int> unitTargets =
                 unit == ownPresident
-                    ? presidentTargets
+                    ? ChoosePresidentTargets(unit, data, botUnits, occupiedCells, escortThreats)
+                : ownPresident != null
+                    ? ChooseGuardTargets(
+                        start,
+                        data,
+                        escortCell,
+                        escortThreats,
+                        crewDestinations,
+                        occupiedCells
+                    )
                     : escortCrewTargets
                         ?? ChooseRoleTargets(
                             unit,
@@ -281,8 +294,8 @@ public sealed class BotPlayer
             {
                 cellPath.RemoveAt(cellPath.Count - 1);
             }
-            if (unit == ownPresident && cellPath.Count > 0)
-                escortCrewTargets = BuildEscortScreenTargets(cellPath[^1], TeamIndex);
+            if (unit == ownPresident)
+                escortCell = cellPath[^1];
             // Speeds vary by unit, so every cell of an earlier route is reserved to prevent crossings and edge swaps.
             ReservePathCells(occupiedCells, cellPath);
             crewDestinations.Add(cellPath[^1]);
@@ -508,15 +521,21 @@ public sealed class BotPlayer
     public const int EscortScreenLeadCells = 2;
     public const int EscortInterceptLeadCells = 1;
     public const int EscortRoleSpreadCells = 2;
+    public const int GuardPostRange = 3;
+    private const int PresidentDetourSteps = 1;
+    private const float ZonePostPenalty = 0.5f;
+    private const float GuardBodyRadius = 0.35f;
+    private const float BodyBlockCover = 0.95f;
+    private const float DrawnFireCover = 0.6f;
+    private const float HeldPositionShare = 0.35f;
+    private const float ExtractionValue = 3f;
 
     private void ResolveEscortRoles(
         out GameObject ownPresident,
-        out List<Vector2Int> presidentTargets,
         out List<Vector2Int> escortCrewTargets
     )
     {
         ownPresident = null;
-        presidentTargets = null;
         escortCrewTargets = null;
         if (!gameLoop.Options.IsEscort)
             return;
@@ -528,8 +547,6 @@ public sealed class BotPlayer
                 return;
 
             ownPresident = president;
-            presidentTargets = EscortSeries.ExtractionCellsFor(TeamIndex).ToList();
-            escortCrewTargets = BuildEscortScreenTargets(GetCell(president), TeamIndex);
             return;
         }
 
@@ -537,6 +554,294 @@ public sealed class BotPlayer
         escortCrewTargets = TryGetKnownEnemyPresidentCell(escortingTeamIndex, out Vector2Int seenAt)
             ? BuildEscortInterceptTargets(seenAt, escortingTeamIndex)
             : EscortSeries.ExtractionCellsFor(escortingTeamIndex).ToList();
+    }
+
+    private List<Vector2Int> ChoosePresidentTargets(
+        GameObject president,
+        UnitData data,
+        IEnumerable<GameObject> crew,
+        ISet<Vector2Int> blockedCells,
+        IReadOnlyList<BotShooter> threats
+    )
+    {
+        Vector2Int start = GetCell(president);
+        Health health = president.GetComponent<Health>();
+        float missingHealth = health != null && health.MaxHealth > 0f
+            ? 1f - health.CurrentHealth / health.MaxHealth
+            : 0f;
+        List<(Vector2Int cell, int moveDist)> guards = crew
+            .Where(unit => unit != president)
+            .Select(unit => (
+                GetCell(unit),
+                BotFrozenUnits.IsFrozen(unit, TeamIndex)
+                    ? 0
+                    : unit.GetComponent<Movement>().unitData.moveDist
+            ))
+            .ToList();
+        return new List<Vector2Int>
+        {
+            ChoosePresidentCell(
+                start,
+                data.moveDist,
+                TeamIndex,
+                gameLoop.EscortRoundsRemaining,
+                threats,
+                guards,
+                blockedCells,
+                1f + missingHealth,
+                new HashSet<Vector2Int>(gameLoop.ActiveSmokeCells),
+                random
+            ),
+        };
+    }
+
+    // Weighs ground gained against the fire left over once the crew has taken its best posts around each cell.
+    public static Vector2Int ChoosePresidentCell(
+        Vector2Int start,
+        int moveDist,
+        int escortingTeamIndex,
+        int roundsRemaining,
+        IReadOnlyList<BotShooter> threats,
+        IReadOnlyList<(Vector2Int cell, int moveDist)> guards,
+        ISet<Vector2Int> blockedCells,
+        float caution = 1f,
+        ISet<Vector2Int> smokeCells = null,
+        System.Random random = null
+    )
+    {
+        HashSet<Vector2Int> zone = EscortSeries.ExtractionCellsFor(escortingTeamIndex);
+        float stepValue = EscortStepValue(
+            WalkToExtraction(start, zone),
+            moveDist,
+            roundsRemaining
+        );
+        List<List<Vector2Int>> guardReach = guards
+            .Select(guard => GridSystem.GetReachableCells(guard.cell, guard.moveDist))
+            .ToList();
+
+        Vector2Int best = start;
+        float bestCost = float.PositiveInfinity;
+        foreach (Vector2Int cell in GridSystem.GetReachableCells(start, moveDist, blockedCells))
+        {
+            List<BotShooter> lanes = OpenLanes(threats, cell, smokeCells);
+            List<Vector2Int> posts = new();
+            float straggling = 0f;
+            for (int index = 0; index < guards.Count; index++)
+            {
+                if (TryChooseGuardPost(cell, escortingTeamIndex, guardReach[index], lanes, posts,
+                    null, out Vector2Int post))
+                    posts.Add(post);
+                straggling += Mathf.Max(
+                    0,
+                    GridDistance(guards[index].cell, cell) - guards[index].moveDist - 1
+                );
+            }
+
+            float cost = caution * EscortExposure(cell, lanes, posts)
+                + stepValue * WalkToExtraction(cell, zone)
+                + 0.15f * straggling
+                - (zone.Contains(cell) ? ExtractionValue : 0f)
+                + (random == null ? 0f : 0.05f * (float)random.NextDouble());
+            if (cost >= bestCost)
+                continue;
+            bestCost = cost;
+            best = cell;
+        }
+        return best;
+    }
+
+    // Each step is worth more as the rounds left approach the rounds the walk still needs.
+    public static float EscortStepValue(int stepsRemaining, int moveDist, int roundsRemaining)
+    {
+        int roundsNeeded = Mathf.CeilToInt(stepsRemaining / (float)Mathf.Max(1, moveDist));
+        return Mathf.Lerp(2f, 0.15f, (roundsRemaining - roundsNeeded - 1) / 6f);
+    }
+
+    private static int WalkToExtraction(
+        Vector2Int from,
+        IEnumerable<Vector2Int> zone,
+        ISet<Vector2Int> blockedCells = null
+    )
+    {
+        int fewest = GridSystem.ColumnCount * GridSystem.RowCount;
+        foreach (Vector2Int cell in zone)
+        {
+            List<Vector2Int> path = GridSystem.FindPath(from, cell, blockedCells);
+            if (path != null)
+                fewest = Mathf.Min(fewest, path.Count - 1);
+        }
+        return fewest;
+    }
+
+    private List<Vector2Int> ChooseGuardTargets(
+        Vector2Int start,
+        UnitData data,
+        Vector2Int presidentCell,
+        IReadOnlyList<BotShooter> threats,
+        IReadOnlyList<Vector2Int> crewDestinations,
+        ISet<Vector2Int> blockedCells
+    )
+    {
+        List<BotShooter> lanes = OpenLanes(
+            threats,
+            presidentCell,
+            new HashSet<Vector2Int>(gameLoop.ActiveSmokeCells)
+        );
+        if (TryChooseGuardPost(
+            presidentCell,
+            TeamIndex,
+            GridSystem.GetReachableCells(start, data.moveDist, blockedCells),
+            lanes,
+            crewDestinations,
+            cell => visibleEnemyCells.Any(enemy =>
+                CanShoot(new BotShooter(cell, data.targetRange), enemy)),
+            out Vector2Int post
+        ))
+            return new List<Vector2Int> { post };
+
+        HashSet<Vector2Int> zone = EscortSeries.ExtractionCellsFor(TeamIndex);
+        int walk = WalkToExtraction(presidentCell, zone);
+        return BuildEscortScreenTargets(presidentCell, TeamIndex)
+            .Where(cell => !zone.Contains(cell)
+                && !ObstructsPresident(presidentCell, zone, walk, crewDestinations, cell))
+            .DefaultIfEmpty(start)
+            .ToList();
+    }
+
+    public static bool TryChooseGuardPost(
+        Vector2Int presidentCell,
+        int escortingTeamIndex,
+        IEnumerable<Vector2Int> reachableCells,
+        IReadOnlyList<BotShooter> lanes,
+        IReadOnlyList<Vector2Int> takenPosts,
+        Func<Vector2Int, bool> hasShot,
+        out Vector2Int post
+    )
+    {
+        post = default;
+        float[] open = lanes
+            .Select(lane => LaneOpenness(lane, presidentCell, takenPosts))
+            .ToArray();
+        int presidentSteps = EscortSeries.StepsToExtraction(presidentCell, escortingTeamIndex);
+        HashSet<Vector2Int> zone = EscortSeries.ExtractionCellsFor(escortingTeamIndex);
+        int walk = WalkToExtraction(presidentCell, zone);
+        float bestScore = float.NegativeInfinity;
+        foreach (Vector2Int cell in reachableCells)
+        {
+            int distance = GridDistance(cell, presidentCell);
+            if (distance == 0 || distance > GuardPostRange || takenPosts.Contains(cell)
+                || ObstructsPresident(presidentCell, zone, walk, takenPosts, cell))
+                continue;
+
+            float score = -0.05f * distance
+                + 0.12f * Mathf.Clamp(
+                    presidentSteps - EscortSeries.StepsToExtraction(cell, escortingTeamIndex), -2, 2)
+                + (hasShot != null && hasShot(cell) ? 0.2f : 0f)
+                - (zone.Contains(cell) ? ZonePostPenalty : 0f);
+            for (int index = 0; index < lanes.Count; index++)
+                score += lanes[index].Weight * Mathf.Max(
+                    0f, open[index] - 1f + GuardCover(lanes[index].Cell, presidentCell, cell));
+            if (score <= bestScore)
+                continue;
+            bestScore = score;
+            post = cell;
+        }
+        return bestScore > float.NegativeInfinity;
+    }
+
+    private static bool ObstructsPresident(
+        Vector2Int presidentCell,
+        HashSet<Vector2Int> zone,
+        int unguardedWalk,
+        IEnumerable<Vector2Int> takenPosts,
+        Vector2Int post
+    )
+    {
+        HashSet<Vector2Int> posts = new(takenPosts) { post };
+        posts.Remove(presidentCell);
+        return WalkToExtraction(presidentCell, zone.Where(cell => !posts.Contains(cell)), posts)
+            > unguardedWalk + PresidentDetourSteps;
+    }
+
+    public static float EscortExposure(
+        Vector2Int presidentCell,
+        IEnumerable<BotShooter> threats,
+        IReadOnlyList<Vector2Int> guardCells
+    )
+    {
+        return threats
+            .Where(threat => CanShoot(threat, presidentCell))
+            .Sum(threat => threat.Weight * LaneOpenness(threat, presidentCell, guardCells));
+    }
+
+    private static float LaneOpenness(
+        BotShooter threat,
+        Vector2Int presidentCell,
+        IReadOnlyList<Vector2Int> guardCells
+    )
+    {
+        float cover = 0f;
+        foreach (Vector2Int guard in guardCells)
+            cover = Mathf.Max(cover, GuardCover(threat.Cell, presidentCell, guard));
+        return 1f - cover;
+    }
+
+    // Units fire at the nearest enemy they can see, so a closer guard draws the shot even from beside the lane.
+    public static float GuardCover(Vector2Int shooter, Vector2Int presidentCell, Vector2Int guard)
+    {
+        Vector2 lane = presidentCell - shooter;
+        Vector2 offset = guard - shooter;
+        if (guard == shooter || offset.sqrMagnitude >= lane.sqrMagnitude
+            || !GridSystem.HasGridLineOfSight(shooter, guard))
+            return 0f;
+
+        float along = Mathf.Clamp01(Vector2.Dot(offset, lane) / lane.sqrMagnitude);
+        return (offset - along * lane).magnitude <= GuardBodyRadius ? BodyBlockCover : DrawnFireCover;
+    }
+
+    private static List<BotShooter> OpenLanes(
+        IEnumerable<BotShooter> threats,
+        Vector2Int cell,
+        ISet<Vector2Int> smokeCells
+    )
+    {
+        return threats
+            .Where(threat => CanShoot(threat, cell)
+                && !GridSystem.DoesCellSegmentCrossCells(threat.Cell, cell, smokeCells))
+            .ToList();
+    }
+
+    private List<BotShooter> PredictEnemyShooters()
+    {
+        List<BotShooter> predicted = new();
+        foreach (var entry in knowledge.LastKnownCells.OrderBy(entry => entry.Key))
+        {
+            if (!enemyUnitsById.TryGetValue(entry.Key, out GameObject enemy) || !IsLiving(enemy))
+                continue;
+            predicted.AddRange(PredictShooter(
+                entry.Value,
+                ShotRangeOf(enemy),
+                enemy.GetComponent<Movement>()?.unitData.moveDist ?? 0
+            ));
+        }
+        return predicted;
+    }
+
+    // One enemy as every cell it could fire from this round, with weights that sum to one.
+    public static List<BotShooter> PredictShooter(Vector2Int cell, float shotRange, int moveDist)
+    {
+        List<Vector2Int> reachable = GridSystem.GetReachableCells(cell, moveDist);
+        if (reachable.Count <= 1)
+            return new List<BotShooter> { new(cell, shotRange) };
+
+        float movedWeight = (1f - HeldPositionShare) / (reachable.Count - 1);
+        return reachable
+            .Select(option => new BotShooter(
+                option,
+                shotRange,
+                option == cell ? HeldPositionShare : movedWeight
+            ))
+            .ToList();
     }
 
     private bool TryGetKnownEnemyPresidentCell(int escortingTeamIndex, out Vector2Int cell)

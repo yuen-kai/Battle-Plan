@@ -1042,10 +1042,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HomeCrewStage
   stageCamera: {fileID: 1411664836}
-  viewportAnchor: {x: 0.56, y: 0.27}
   depth: 11
   spacing: 2.9
-  maxViewportWidth: 0.62
   arcDepth: 0.9
   inwardYaw: 9
   idleBobHeight: 0.05

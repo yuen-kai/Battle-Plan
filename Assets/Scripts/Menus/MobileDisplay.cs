@@ -30,6 +30,7 @@ public static class MobileDisplay
 
 #if UNITY_EDITOR
     private const string PhonePreviewMenu = "Battle Plan/Phone Preview";
+    private const float NotchedAspect = 1.9f;
 
     /// <summary>Lays the Editor out as a phone without Unity Remote, so a sized Game view can stand in for one.</summary>
     public static bool EditorSimulateHandheld;
@@ -111,7 +112,15 @@ public static class MobileDisplay
         ApplyBreakpoints(root, width, height, 1500f, 1000f, 680f, 800f);
 
     public static void ApplyHudBreakpoints(VisualElement root, float width, float height) =>
-        ApplyBreakpoints(root, width, height, 1700f, 1280f, 1120f, 960f);
+        ApplyBreakpoints(
+            root,
+            width,
+            height,
+            1700f,
+            1280f,
+            root.ClassListContains(HandheldClass) ? 1000f : 1120f,
+            960f
+        );
 
     public static void ApplyBreakpoints(VisualElement root, float width, float height, bool hud)
     {
@@ -306,11 +315,11 @@ public static class MobileDisplay
         Vector2 screenPixels = new(Screen.width, Screen.height);
         Vector4 pixels = SafeAreaInsetPixels(Screen.safeArea, screenPixels);
 #if UNITY_EDITOR
-        // A plain landscape Game view has neither a notch nor a home indicator.
+        // A plain Game view has neither a notch nor a home indicator; 16:9 phones have neither too.
         if (
             EditorSimulateHandheld
             && pixels == Vector4.zero
-            && screenPixels.x > screenPixels.y
+            && screenPixels.x >= NotchedAspect * screenPixels.y
             && !UnityEditor.EditorApplication.isRemoteConnected
             && !IsHandheldDevice(SystemInfo.deviceType)
         )
@@ -350,7 +359,9 @@ public static class MobileDisplay
     private static bool IsAbsoluteChrome(VisualElement element) =>
         element.resolvedStyle.position == Position.Absolute
         && element.pickingMode == PickingMode.Position
-        && !element.ClassListContains("modal-shade");
+        && !element.ClassListContains("modal-shade")
+        && !element.ClassListContains("home-unlock")
+        && !element.ClassListContains("unit-info");
 
     // The reference resolution lives on a shared asset, so the device simulator would otherwise write its phone value into the project.
     private static void HookAuthoredReferenceRestore()

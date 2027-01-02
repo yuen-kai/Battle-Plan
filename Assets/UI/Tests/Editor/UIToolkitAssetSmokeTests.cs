@@ -825,6 +825,20 @@ public class UIToolkitAssetSmokeTests
         );
     }
 
+    [TestCase("Assets/UI/Home/CharacterSelection.uxml", "roster-options")]
+    [TestCase("Assets/UI/Title/TitleScreen.uxml", "crew-roster")]
+    public void CrewPickersScrollHorizontally(string assetPath, string stripName)
+    {
+        ScrollView strip = AssetDatabase
+            .LoadAssetAtPath<VisualTreeAsset>(assetPath)
+            .Instantiate()
+            .Q<ScrollView>(stripName);
+        Assert.That(strip, Is.Not.Null);
+        Assert.That(strip.mode, Is.EqualTo(ScrollViewMode.Horizontal));
+        Assert.That(strip.horizontalScrollerVisibility, Is.EqualTo(ScrollerVisibility.Hidden));
+        Assert.That(strip.verticalScrollerVisibility, Is.EqualTo(ScrollerVisibility.Hidden));
+    }
+
     [Test]
     public void TacticalToyboxScreenVariantsOutrankSharedComponentDefaults()
     {

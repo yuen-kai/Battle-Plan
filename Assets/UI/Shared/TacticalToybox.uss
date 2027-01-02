@@ -289,6 +289,18 @@
     background-image: url("project://database/Assets/UI/Shared/Icons/player.svg");
 }
 
+.toybox-ui .toy-icon--roster {
+    background-image: url("project://database/Assets/UI/Shared/Icons/roster.svg");
+}
+
+.toybox-ui .toy-icon--friends {
+    background-image: url("project://database/Assets/UI/Shared/Icons/friends.svg");
+}
+
+.toybox-ui .toy-icon--tutorial {
+    background-image: url("project://database/Assets/UI/Shared/Icons/tutorial.svg");
+}
+
 .toybox-ui .toy-icon--bot {
     background-image: url("project://database/Assets/UI/Shared/Icons/bot.svg");
 }

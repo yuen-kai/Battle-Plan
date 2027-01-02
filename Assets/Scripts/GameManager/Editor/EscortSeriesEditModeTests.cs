@@ -584,6 +584,82 @@ public class EscortSeriesEditModeTests
     }
 
     [Test]
+    public void AGuardInTheLaneCoversMoreThanOneWhoOnlyDrawsFire()
+    {
+        Vector2Int shooter = new(5, 7);
+        Vector2Int president = new(5, 3);
+
+        MapCatalog.SetActive(MapCatalog.Runway);
+        float inLane = BotPlayer.GuardCover(shooter, president, new Vector2Int(5, 4));
+        float beside = BotPlayer.GuardCover(shooter, president, new Vector2Int(6, 4));
+        float behind = BotPlayer.GuardCover(shooter, president, new Vector2Int(5, 2));
+
+        Assert.That(inLane, Is.GreaterThan(beside));
+        Assert.That(beside, Is.GreaterThan(behind));
+        Assert.That(behind, Is.Zero);
+    }
+
+    [Test]
+    public void AnUnguardedPresidentStaysOutOfFireWhileTheClockAllows()
+    {
+        MapCatalog.SetActive(MapCatalog.Runway);
+        int team = GameLoop.HostTeamIndex;
+        Vector2Int start = new(5, 1);
+        List<BotShooter> threats = new[] { 4, 5, 6 }
+            .SelectMany(column => BotPlayer.PredictShooter(new Vector2Int(column, 6 + column % 2), 5f, 0))
+            .ToList();
+        (Vector2Int, int)[] noGuards = System.Array.Empty<(Vector2Int, int)>();
+
+        Vector2Int early = BotPlayer.ChoosePresidentCell(
+            start, 3, team, EscortSeries.RoundsPerLeg, threats, noGuards, new HashSet<Vector2Int>());
+        Vector2Int late = BotPlayer.ChoosePresidentCell(
+            start, 3, team, 2, threats, noGuards, new HashSet<Vector2Int>());
+
+        Assert.That(BotPlayer.EscortExposure(early, threats, System.Array.Empty<Vector2Int>()), Is.Zero);
+        Assert.That(
+            EscortSeries.StepsToExtraction(late, team),
+            Is.LessThan(EscortSeries.StepsToExtraction(start, team)),
+            "With the clock nearly out he has to go."
+        );
+    }
+
+    [Test]
+    public void TheEscortReachesTheZoneOnEveryBoardWithinTheClock()
+    {
+        foreach (MapDefinition map in MapCatalog.All)
+        {
+            MapCatalog.SetActive(map);
+            for (int team = 0; team < GameLoop.TeamCount; team++)
+            {
+                Vector2Int president = new(GridSystem.ColumnCount / 2, EscortSeries.HomeRow(team));
+                List<Vector2Int> guards = new() { president + Vector2Int.left * 2,
+                    president + Vector2Int.left, president + Vector2Int.right };
+                List<BotShooter> threats = new[] { 1, 4, 6, 9 }
+                    .SelectMany(column => BotPlayer.PredictShooter(
+                        new Vector2Int(column, EscortSeries.ExtractionRowFor(team)), 5f, 3))
+                    .ToList();
+                HashSet<Vector2Int> zone = EscortSeries.ExtractionCellsFor(team);
+
+                for (int rounds = EscortSeries.RoundsPerLeg; rounds > 0 && !zone.Contains(president); rounds--)
+                {
+                    president = BotPlayer.ChoosePresidentCell(president, 3, team, rounds, threats,
+                        guards.Select(cell => (cell, 3)).ToList(), new HashSet<Vector2Int>(guards));
+                    List<Vector2Int> posts = new();
+                    foreach (Vector2Int guard in guards)
+                    {
+                        HashSet<Vector2Int> taken = new(posts) { president };
+                        posts.Add(BotPlayer.TryChooseGuardPost(president, team,
+                            GridSystem.GetReachableCells(guard, 3, taken), threats, posts, null,
+                            out Vector2Int post) ? post : guard);
+                    }
+                    guards = posts;
+                }
+                Assert.That(zone, Does.Contain(president), $"{map.DisplayName}, team {team}");
+            }
+        }
+    }
+
+    [Test]
     public void NoStayPutRulePinsAnEscortDefenceToItsZone()
     {
         Vector2Int onZone = EscortSeries

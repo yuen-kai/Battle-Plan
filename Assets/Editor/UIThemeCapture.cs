@@ -11,12 +11,25 @@ using UnityEngine.UIElements;
 public static class UIThemeCapture
 {
     private const string DesktopDirectory = "Captures/OverwatchPass";
-    private const string IPhoneDirectory = "Captures/iPhone";
 
     // iPhone 13 landscape: native pixels, reported density and safe-area insets (left/top/right/bottom).
-    private static readonly Vector2Int IPhoneScreen = new(2532, 1170);
-    private const float IPhoneDpi = 460f;
-    private static readonly Vector4 IPhoneSafeAreaInsets = new(141f, 0f, 141f, 63f);
+    private static readonly Device IPhone = new()
+    {
+        Name = "iPhone",
+        Screen = new(2532, 1170),
+        Dpi = 460f,
+        Insets = new(141f, 0f, 141f, 63f),
+    };
+
+    public struct Device
+    {
+        public string Name;
+        public Vector2Int Screen;
+        public float Dpi;
+        public Vector4 Insets;
+    }
+
+    private static Device device = IPhone;
 
     private static string OutputDirectory = DesktopDirectory;
     private static int Width = 1920;
@@ -83,6 +96,18 @@ public static class UIThemeCapture
             ScenePath = "Assets/Scenes/Title Screen.unity",
             Stage = StageTitleSettings,
         },
+        new Shot
+        {
+            Name = "08-title-unit-info",
+            ScenePath = "Assets/Scenes/Title Screen.unity",
+            Stage = StageTitleUnitInfo,
+        },
+        new Shot
+        {
+            Name = "09-characters-unit-info",
+            ScenePath = "Assets/Scenes/Characters.unity",
+            Stage = StageUnitInfo,
+        },
     };
 
     // Runtime panels only paint on editor ticks, never while a menu command is on the stack, so the run is spread across EditorApplication updates.
@@ -116,17 +141,20 @@ public static class UIThemeCapture
         Run(shotName, false);
     }
 
-    public static void CaptureIPhone(string shotName)
+    public static void CaptureIPhone(string shotName) => CaptureDevice(shotName, IPhone);
+
+    public static void CaptureDevice(string shotName, Device target)
     {
+        device = target;
         Run(shotName, true);
     }
 
     private static void Run(string shotName, bool asIPhone)
     {
         handheld = asIPhone;
-        OutputDirectory = asIPhone ? IPhoneDirectory : DesktopDirectory;
-        Width = asIPhone ? IPhoneScreen.x : 1920;
-        Height = asIPhone ? IPhoneScreen.y : 1080;
+        OutputDirectory = asIPhone ? "Captures/" + device.Name : DesktopDirectory;
+        Width = asIPhone ? device.Screen.x : 1920;
+        Height = asIPhone ? device.Screen.y : 1080;
         Directory.CreateDirectory(OutputDirectory);
         report = new System.Text.StringBuilder();
         queue = shotName == null ? Shots : Shots.FindAll(shot => shot.Name == shotName);
@@ -269,8 +297,8 @@ public static class UIThemeCapture
     private static Vector2Int HandheldPanel() =>
         MobileDisplay.PanelReferenceResolution(
             DeviceType.Handheld,
-            IPhoneScreen,
-            IPhoneDpi,
+            device.Screen,
+            device.Dpi,
             authoredPanel.referenceResolution
         );
 
@@ -286,7 +314,7 @@ public static class UIThemeCapture
     private static void StageSafeArea(VisualElement root)
     {
         ForceRender();
-        Vector4 insets = IPhoneSafeAreaInsets * (HandheldPanel().x / (float)IPhoneScreen.x);
+        Vector4 insets = device.Insets * (HandheldPanel().x / (float)device.Screen.x);
         if (root.Q("hud-dock") != null)
         {
             Margin(root.Q("hud-dock-row"), 0f, insets.y, insets.z, insets.w);
@@ -517,6 +545,38 @@ public static class UIThemeCapture
     };
 
     private static readonly int[] MaxHealth = { 100, 140, 70, 90, 110 };
+
+    private static void StageTitleUnitInfo(VisualElement root)
+    {
+        Show(root, "crew-modal");
+        StageUnitInfo(root);
+    }
+
+    // A square stand-in for the clip, outlined so letterboxing and cropping show.
+    private static void StageUnitInfo(VisualElement root)
+    {
+        UnitData unit = AssetDatabase.LoadAssetAtPath<UnitData>("Assets/UnitStats/Farsight.asset");
+        Texture2D clip = new(64, 64) { filterMode = FilterMode.Point };
+        for (int i = 0; i < 64 * 64; i++)
+        {
+            int edge = Mathf.Min(i % 64, i / 64, 63 - i % 64, 63 - i / 64);
+            clip.SetPixel(i % 64, i / 64, edge == 0 ? Color.red : new Color(0.7f, 0.76f, 0.78f));
+        }
+        clip.Apply();
+
+        VisualElement overlay = root.Q("unit-info");
+        overlay.style.display = DisplayStyle.Flex;
+        overlay.Q("preview-frame").style.backgroundImage = clip;
+        overlay.Q("preview-status").style.display = DisplayStyle.None;
+        SetText(overlay, "clip-count", "1 / 2");
+        SetText(overlay, "info-name", unit.unitName);
+        SetText(overlay, "info-role", $"{unit.unitClass}  ·  {unit.weaponName}");
+        SetText(overlay, "info-stats", "Health  100  ·  Move  3\nDamage  13  ·  Range  6");
+        SetText(overlay, "info-ability", unit.abilityName);
+        SetText(overlay, "info-cycle", UnitInfoPopup.AbilityCycle(unit));
+        SetText(overlay, "info-description", unit.abilityDescription);
+        overlay.Q<Button>("info-action").text = "Replace Pogo Rider";
+    }
 
     private static void StageJoin(VisualElement root)
     {

@@ -48,7 +48,7 @@
     background-color: var(--toy-surface);
 }
 
-/* No height of its own: it is as tall as the grid's rows, so breakpoints set only a column count and a cell height. */
+/* No height of its own: it is as tall as the unit strip or the match rail, whichever is taller. */
 .roster-body {
     flex-shrink: 0;
     flex-direction: row;
@@ -90,25 +90,23 @@
     white-space: nowrap;
 }
 
-/* Sized by its content; the ScrollView only keeps a tall catalog reachable. */
+/* One row that scrolls sideways. Breakpoints set its height and the cells' width. */
 .roster-options {
     flex-grow: 0;
     flex-shrink: 0;
+    height: 340px;
 }
 
 .roster-options .unity-scroll-view__content-container {
     flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    align-content: flex-start;
 }
 
-/* An instantiated template arrives wrapped in a container, and the grid lays out the wrapper. */
+/* An instantiated template arrives wrapped in a container, and the strip lays out the wrapper. */
 .unit-cell {
     flex-shrink: 0;
-    width: 16.66%;
-    height: 196px;
-    padding: 0 var(--toy-space-md) var(--toy-space-md) 0;
+    width: 252px;
+    height: 100%;
+    padding-right: var(--toy-space-md);
 }
 
 /* Margin is stated because the default runtime theme puts 3px around every Button. The left
@@ -207,7 +205,7 @@
     flex-shrink: 1;
     min-height: 60px;
     background-color: var(--toy-warm);
-    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-scale-mode: scale-and-crop;
 }
 
 .unit-option--unavailable .unit-option__portrait {
@@ -565,9 +563,12 @@
     padding-left: var(--toy-space-panel);
 }
 
+.compact .roster-options {
+    height: 304px;
+}
+
 .compact .unit-cell {
-    width: 25%;
-    height: 204px;
+    width: 228px;
 }
 
 .compact .map-preview {
@@ -614,9 +615,12 @@
     border-right-width: 0;
 }
 
+.narrow .roster-options {
+    height: 240px;
+}
+
 .narrow .unit-cell {
-    width: 25%;
-    height: 184px;
+    width: 184px;
 }
 
 .narrow .match-rail {
@@ -684,11 +688,13 @@
     padding: 0 var(--toy-space-xs);
 }
 
+.phone .roster-options {
+    height: 220px;
+}
+
 .phone .unit-cell {
-    width: 33.33%;
-    height: 168px;
+    width: 160px;
     padding-right: var(--toy-space-sm);
-    padding-bottom: var(--toy-space-sm);
 }
 
 .phone .selected-slot {
@@ -727,8 +733,12 @@
     font-size: var(--toy-type-title-lg);
 }
 
+.short .roster-options {
+    height: 284px;
+}
+
 .short .unit-cell {
-    height: 186px;
+    width: 208px;
 }
 
 .short .map-preview {
@@ -816,7 +826,9 @@
 .handheld .roster-options {
     flex-grow: 1;
     flex-shrink: 1;
+    height: auto;
     min-height: 0;
+    max-height: 340px;
 }
 
 .handheld .roster-screen .selection-dock {
@@ -850,8 +862,7 @@
 }
 
 .handheld .unit-cell {
-    width: 33.33%;
-    height: 160px;
+    width: 196px;
 }
 
 .handheld .match-rail {

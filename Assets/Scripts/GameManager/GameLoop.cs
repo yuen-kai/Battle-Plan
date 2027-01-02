@@ -957,6 +957,7 @@ public class GameLoop : NetworkBehaviour
     public int BotAbilityContributionCount => botPlayer?.AbilityContributionCount ?? 0;
     public bool BotLastPlanUsedAbility => botPlayer?.LastPlanUsedAbility ?? false;
     public int RoundNumber => roundNumber;
+    public int EscortRoundsRemaining => escortRoundsRemaining;
 
     // Deterministically ordered snapshot; callers cannot mutate the authoritative set.
     public IReadOnlyList<Vector2Int> ActiveSmokeCells =>

@@ -19,7 +19,7 @@
                 <ui:Label name="info-name" class="title-lg" />
                 <ui:Button name="info-close" class="button button--flat" text="Close" />
             </ui:VisualElement>
-            <ui:ScrollView mode="Vertical" horizontal-scroller-visibility="Hidden">
+            <ui:ScrollView mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
                 <ui:Label name="info-role" class="unit-info__role" />
                 <ui:Label name="info-stats" class="unit-info__stats" />
                 <ui:Label name="info-ability" class="title-md" />

@@ -1,9 +1,5 @@
-.title-scrim {
-    width: 30%;
-}
-
 .home-scrim-bottom {
-    height: 34%;
+    height: 20%;
 }
 
 /* ------------------------------------------------------------------ top bar */
@@ -18,7 +14,7 @@
 }
 
 .toybox-ui.title-screen .home-wordmark {
-    font-size: 46px;
+    font-size: 40px;
     margin-right: var(--toy-space-xl);
     white-space: nowrap;
 }
@@ -30,19 +26,20 @@
 .toybox-ui.title-screen .home-trophy {
     flex-direction: row;
     align-items: center;
-    min-width: 320px;
-    min-height: 64px;
+    min-width: 260px;
+    height: 56px;
+    min-height: 56px;
     margin: 0;
-    padding: 8px 10px 8px 14px;
+    padding: 4px 8px 4px 12px;
     background-color: var(--toy-panel);
     border-left-width: var(--toy-accent-rule);
     border-left-color: var(--toy-primary);
 }
 
 .toybox-ui.title-screen .home-trophy__icon {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
 }
 
 .home-trophy__copy {
@@ -56,7 +53,10 @@
 }
 
 .home-trophy__count {
-    font-size: 28px;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 0;
+    font-size: 22px;
     margin-right: var(--toy-space-md);
 }
 
@@ -81,28 +81,29 @@
 }
 
 .home-bucks {
-    min-height: 64px;
+    height: 56px;
+    min-height: 56px;
     margin-left: var(--toy-space-sm);
-    padding: 8px 18px 8px 14px;
+    padding: 4px 14px 4px 12px;
     background-color: var(--toy-panel);
     border-left-width: var(--toy-accent-rule);
     border-left-color: var(--toy-bucks);
 }
 
 .toybox-ui .home-bucks__icon {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
 }
 
 .home-bucks__count {
-    font-size: 28px;
+    font-size: 22px;
     min-width: 40px;
 }
 
 .home-trophy__track {
-    height: 8px;
-    margin-top: 4px;
+    height: 6px;
+    margin-top: 2px;
     background-color: var(--toy-inset);
 }
 
@@ -116,8 +117,8 @@
 }
 
 .home-trophy__portrait {
-    width: 46px;
-    height: 46px;
+    width: 36px;
+    height: 36px;
     margin-left: var(--toy-space-md);
     background-color: var(--toy-warm);
     border-width: var(--toy-stroke-thin);
@@ -126,10 +127,10 @@
 }
 
 .toybox-ui.title-screen .home-icon-button {
-    width: 56px;
-    min-width: 56px;
-    height: 56px;
-    min-height: 56px;
+    width: 46px;
+    min-width: 46px;
+    height: 46px;
+    min-height: 46px;
     margin: 0;
     padding: 0;
     align-items: center;
@@ -139,50 +140,47 @@
 
 .toybox-ui.title-screen .home-icon-button .toy-icon {
     margin-right: 0;
-    width: 26px;
-    min-width: 26px;
-    height: 26px;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
 }
 
 /* ---------------------------------------------------------------- side rail */
 
 .home-side {
     position: absolute;
-    left: 0;
-    top: 128px;
-    width: 300px;
+    left: 32px;
+    top: 104px;
+    width: 104px;
 }
 
 .toybox-ui.title-screen .home-side__action {
-    min-height: 58px;
-    margin: 0;
-    padding: 10px 24px 10px 29px;
-    justify-content: flex-start;
-    background-color: var(--toy-transparent);
-    border-top-width: 0;
-    border-right-width: 0;
-    border-bottom-width: var(--toy-stroke-thin);
-    border-left-width: var(--toy-accent-rule);
-    border-bottom-color: var(--toy-divider);
-    border-left-color: var(--toy-transparent);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 78px;
+    margin: 0 0 var(--toy-space-sm) 0;
+    padding: 4px 2px;
+    background-color: var(--toy-panel);
+    height: 78px;
 }
 
 .toybox-ui.title-screen .home-side__action:hover,
 .toybox-ui.title-screen .home-side__action:focus {
     background-color: var(--toy-select);
     color: var(--toy-text-on-deep);
-    border-top-width: 0;
-    border-right-width: 0;
-    border-bottom-width: var(--toy-stroke-thin);
-    border-left-width: var(--toy-accent-rule);
-    border-bottom-color: var(--toy-select);
-    border-left-color: var(--toy-primary);
 }
 
 .toybox-ui.title-screen .home-side__action:active {
     background-color: var(--toy-select-pressed);
     color: var(--toy-text-on-deep);
-    border-left-color: var(--toy-primary);
+}
+
+.toybox-ui.title-screen .home-side__action .toy-icon {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    margin: 0 0 2px 0;
 }
 
 .toybox-ui.title-screen .home-side__action:hover .toy-icon,
@@ -192,14 +190,23 @@
 }
 
 .home-side__label {
-    font-size: 21px;
-    letter-spacing: var(--toy-track-title);
+    font-size: 15px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
 }
 
 .home-side__footer {
     flex-direction: row;
-    padding-top: var(--toy-space-sm);
-    padding-left: 20px;
+    justify-content: space-between;
+    background-color: var(--toy-panel);
+}
+
+.toybox-ui.title-screen .home-side__footer .title-quiet-action {
+    margin: 0;
+    padding: 6px 8px;
+    font-size: var(--toy-type-label);
 }
 
 /* ------------------------------------------------------------------- bottom */
@@ -210,11 +217,17 @@
     right: 32px;
     bottom: 28px;
     flex-direction: row;
-    align-items: flex-end;
+    align-items: stretch;
 }
 
-.home-bottom__spacer {
+.home-bottom__side {
     flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+}
+
+.home-bottom__side--end {
+    align-items: flex-end;
 }
 
 .home-plates {
@@ -227,72 +240,37 @@
 
 .home-plate {
     position: absolute;
-    min-width: 150px;
+    min-width: 100px;
     margin: 0;
     padding: 0;
-    align-items: center;
-    justify-content: flex-end;
     translate: -50% 0;
-    background-color: rgba(0, 0, 0, 0);
+    background-color: var(--toy-transparent);
     border-width: 0;
     border-radius: 0;
 }
 
 .home-plate:hover,
-.home-plate:focus,
 .home-plate:active {
-    background-color: rgba(0, 0, 0, 0);
+    background-color: var(--toy-transparent);
 }
 
-.home-plate__card {
-    width: 150px;
-    padding: 5px 8px;
-    align-items: center;
-    background-color: var(--toy-panel);
+.home-plate:focus {
+    background-color: var(--toy-transparent);
     border-bottom-width: var(--toy-accent-rule);
-    border-bottom-color: var(--toy-team-friendly);
-    transition-property: background-color, translate;
-    transition-duration: var(--toy-motion-fast);
-}
-
-.home-plate:hover .home-plate__card,
-.home-plate:focus .home-plate__card {
-    background-color: var(--toy-select);
-    translate: 0 -3px;
-}
-
-.home-plate:active .home-plate__card {
-    background-color: var(--toy-select-pressed);
-}
-
-.home-plate__name {
-    -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCaps-Regular UI SDF.asset");
-    font-size: 20px;
-    letter-spacing: var(--toy-track-body);
-    color: var(--toy-text);
-    white-space: nowrap;
-}
-
-.home-plate:hover .home-plate__name,
-.home-plate:focus .home-plate__name,
-.home-plate:active .home-plate__name {
-    color: var(--toy-text-on-deep);
-}
-
-.home-dock {
-    flex-direction: column;
-    align-items: stretch;
-    width: 340px;
+    border-bottom-color: var(--toy-select);
 }
 
 .toybox-ui.title-screen .home-mode {
     flex-direction: row;
     align-items: center;
-    min-height: 62px;
-    margin: 0 0 var(--toy-space-sm) 0;
-    padding: 8px 14px;
+    flex-shrink: 0;
+    min-width: 270px;
+    min-height: 64px;
+    margin: 0 var(--toy-space-md);
+    padding: 4px 14px;
     justify-content: flex-start;
     background-color: var(--toy-panel);
+    height: 64px;
 }
 
 .toybox-ui.title-screen .home-mode__icon {
@@ -303,6 +281,8 @@
 
 .home-mode__copy {
     flex-grow: 1;
+    justify-content: center;
+    margin-right: 10px;
 }
 
 .toybox-ui.title-screen .home-mode__chevron {
@@ -318,27 +298,40 @@
 }
 
 .home-mode__name {
-    font-size: var(--toy-type-body-lg);
+    margin: 0;
+    padding: 0;
+    font-size: 18px;
+    white-space: nowrap;
     -unity-font-style: bold;
     color: var(--toy-text);
 }
 
 .home-mode__detail {
-    font-size: var(--toy-type-caption);
+    margin: 0;
+    padding: 0;
+    font-size: var(--toy-type-label);
     color: var(--toy-text-muted);
 }
 
 .toybox-ui.title-screen .home-battle {
-    min-height: 96px;
+    flex-grow: 0;
+    width: 230px;
+    max-width: 100%;
+    min-height: 64px;
     margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
     justify-content: center;
     border-width: var(--toy-focus-emphasis);
+    height: 64px;
 }
 
 .home-battle__label {
     -unity-font-definition: url("project://database/Assets/Fonts/OswaldCaps/OswaldCapsObl-Regular UI SDF.asset");
-    font-size: 48px;
+    font-size: 34px;
     letter-spacing: var(--toy-track-display);
+    margin: 0;
+    padding: 0;
 }
 
 /* --------------------------------------------------------------- mode modal */
@@ -417,30 +410,37 @@
     -unity-text-align: middle-center;
 }
 
-.home-crew-roster-scroll {
+.home-crew-roster {
     flex-shrink: 1;
-    max-height: 380px;
+    height: 200px;
 }
 
-.home-crew-roster {
+.home-crew-roster .unity-scroll-view__content-container {
     flex-direction: row;
-    flex-wrap: wrap;
+    height: 100%;
 }
 
 .toybox-ui .home-unit {
-    width: 136px;
+    flex-shrink: 0;
+    width: 204px;
     flex-direction: column;
     align-items: stretch;
-    margin: 0 var(--toy-space-sm) var(--toy-space-sm) 0;
+    margin: 0 var(--toy-space-sm) 0 0;
     padding: 5px;
 }
 
 .home-unit__portrait {
-    height: 96px;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
     background-color: var(--toy-warm);
     -unity-background-scale-mode: scale-and-crop;
     align-items: center;
     justify-content: center;
+}
+
+.home-crew-roster .home-unit__portrait {
+    -unity-background-scale-mode: scale-to-fit;
 }
 
 .home-unit__name {
@@ -664,6 +664,8 @@
 }
 
 .home-road-node__name {
+    flex-shrink: 0;
+    white-space: normal;
     margin-top: 4px;
     font-size: var(--toy-type-body);
     -unity-font-style: bold;
@@ -864,14 +866,6 @@
     display: none;
 }
 
-.narrow .home-side {
-    width: 240px;
-}
-
-.narrow .title-scrim {
-    width: 60%;
-}
-
 .phone .home-top {
     left: 12px;
     right: 12px;
@@ -897,12 +891,13 @@
 }
 
 .phone .home-side {
+    left: 12px;
     top: 92px;
-    width: 200px;
+    width: 104px;
 }
 
 .phone .home-side__label {
-    font-size: 18px;
+    font-size: 15px;
 }
 
 .phone .home-bottom {
@@ -911,44 +906,38 @@
     bottom: 12px;
 }
 
-.phone .home-plate {
-    min-width: 100px;
+.phone .home-bottom__side {
+    flex-basis: auto;
+    flex-grow: 0;
 }
 
-.phone .home-plate__card {
-    width: 100px;
-    padding: 3px 4px;
+.phone .home-bottom__side--end {
+    flex-grow: 1;
 }
 
-.phone .home-plate__name {
-    font-size: 15px;
+.phone .toybox-ui.title-screen .home-mode {
+    min-width: 0;
+    margin-left: 0;
 }
 
 .phone .home-battle__label {
-    font-size: 38px;
+    font-size: 34px;
 }
 
 .phone .toybox-ui.title-screen .home-battle {
-    min-height: 76px;
+    min-height: 64px;
 }
 
 .short .home-side {
-    top: 100px;
+    top: 92px;
 }
 
 .short .toybox-ui.title-screen .home-side__action {
-    min-height: 46px;
-}
-
-.short .toybox-ui.title-screen .home-battle {
-    min-height: 72px;
+    min-height: 70px;
+    height: 70px;
 }
 
 /* ----------------------------------------------------------------- handheld */
-
-.handheld .title-scrim {
-    display: none;
-}
 
 .handheld .home-top {
     left: 16px;
@@ -957,27 +946,27 @@
 }
 
 .handheld .toybox-ui.title-screen .home-wordmark {
-    font-size: 40px;
+    font-size: 36px;
     margin-right: var(--toy-space-lg);
 }
 
 .handheld .toybox-ui.title-screen .home-trophy,
 .handheld .home-bucks {
     flex-grow: 0;
-    min-width: 128px;
-    height: var(--toy-target-phone);
-    min-height: var(--toy-target-phone);
+    min-width: 108px;
+    height: var(--toy-target-compact);
+    min-height: var(--toy-target-compact);
     margin: 0 var(--toy-space-sm) 0 0;
-    padding: 0 18px 0 14px;
+    padding: 0 14px 0 12px;
     align-items: center;
 }
 
 .handheld .toybox-ui.title-screen .home-trophy__icon,
 .handheld .toybox-ui .home-bucks__icon {
-    width: 32px;
-    min-width: 32px;
-    height: 32px;
-    margin-right: 10px;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    margin-right: 8px;
 }
 
 .handheld .home-trophy__copy {
@@ -990,7 +979,7 @@
 .handheld .home-bucks__count {
     min-width: 0;
     margin-right: 0;
-    font-size: 32px;
+    font-size: 27px;
 }
 
 .handheld .home-trophy__next,
@@ -1008,136 +997,98 @@
 }
 
 .handheld .toybox-ui.title-screen .home-icon-button {
-    width: var(--toy-target-phone);
-    min-width: var(--toy-target-phone);
-    height: var(--toy-target-phone);
-    min-height: var(--toy-target-phone);
+    width: var(--toy-target-compact);
+    min-width: var(--toy-target-compact);
+    height: var(--toy-target-compact);
+    min-height: var(--toy-target-compact);
     margin-left: var(--toy-space-sm);
 }
 
 .handheld .toybox-ui.title-screen .home-icon-button .toy-icon {
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
 }
 
-.handheld .home-side__label,
-.handheld .home-side__footer {
-    display: none;
-}
-
-.handheld .toybox-ui.title-screen .home-side__action {
-    margin: 0;
-    padding: 0;
-    justify-content: center;
-    align-items: center;
-    background-color: var(--toy-panel);
-}
-
-.handheld .toybox-ui.title-screen .home-side__action:hover,
-.handheld .toybox-ui.title-screen .home-side__action:focus {
-    background-color: var(--toy-select);
-}
-
-.handheld .toybox-ui.title-screen .home-side__action:active {
-    background-color: var(--toy-select-pressed);
-}
-
-.handheld .toybox-ui.title-screen .home-side__action .toy-icon {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    margin: 0;
-}
-
-.handheld .home-bottom__spacer,
+.handheld .home-side__footer,
 .handheld .home-mode__detail {
     display: none;
 }
 
 .handheld .toybox-ui.title-screen .home-mode {
-    min-height: 76px;
-    margin: 0;
-    padding: 0 16px;
-    margin-bottom: var(--toy-space-sm);
+    min-width: 300px;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 12px;
 }
 
 .handheld .toybox-ui.title-screen .home-mode__icon {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    margin-right: 12px;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    margin-right: 8px;
 }
 
 .handheld .toybox-ui.title-screen .home-mode__fog {
     display: flex;
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
-    margin-right: 8px;
-}
-
-.handheld .toybox-ui.title-screen .home-mode__chevron {
     width: 24px;
     min-width: 24px;
     height: 24px;
+    margin-right: 6px;
+}
+
+.handheld .toybox-ui.title-screen .home-mode__chevron {
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
 }
 
 .handheld .toybox-ui.title-screen .home-battle {
-    min-height: 108px;
+    flex-grow: 0;
+    width: 190px;
+    height: 62px;
+    min-height: 62px;
 }
 
 .handheld .home-battle__label {
-    font-size: 60px;
-}
-
-.handheld .home-plate__card {
-    width: 150px;
-    padding: 6px 8px;
-}
-
-.handheld .home-plate__name {
-    font-size: 24px;
-}
-
-.handheld .home-scrim-bottom {
-    height: 34%;
+    margin: 0;
+    padding: 0;
+    font-size: 36px;
 }
 
 .handheld .home-side {
-    top: 96px;
+    top: 84px;
     left: 16px;
-    right: auto;
-    bottom: auto;
-    width: 88px;
-    flex-direction: column;
+    width: 92px;
 }
 
-.handheld .toybox-ui.title-screen .home-side__action,
-.handheld .toybox-ui.title-screen .home-side__action:hover,
-.handheld .toybox-ui.title-screen .home-side__action:focus,
-.handheld .toybox-ui.title-screen .home-side__action:active {
-    width: 100%;
-    min-height: 80px;
-    border-right-width: 0;
-    border-bottom-width: var(--toy-stroke-thin);
-    border-left-width: var(--toy-accent-rule);
-    border-bottom-color: var(--toy-divider);
+.handheld .toybox-ui.title-screen .home-side__action {
+    height: 68px;
+    min-height: 68px;
+    padding: 4px 2px;
 }
 
-.handheld .toybox-ui.title-screen #tutorial-button {
-    border-bottom-width: 0;
+.handheld .toybox-ui.title-screen .home-side__action .toy-icon {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    margin-bottom: 2px;
+}
+
+.handheld .home-mode__name {
+    font-size: 20px;
+}
+
+.handheld .home-side__label {
+    margin: 0;
+    padding: 0;
+    font-size: 16px;
 }
 
 .handheld .home-bottom {
-    left: auto;
+    left: 16px;
     right: 16px;
     bottom: 12px;
-}
-
-.handheld .home-dock {
-    width: 320px;
-    flex-direction: column;
 }
 
 .handheld .toybox-ui.title-screen .settings-panel {
@@ -1203,6 +1154,10 @@
     white-space: normal;
 }
 
+.handheld .home-road-node__name {
+    font-size: var(--toy-type-label);
+}
+
 .handheld .home-slot__portrait {
     width: 112px;
     height: 84px;
@@ -1220,8 +1175,12 @@
     margin-top: 0;
 }
 
-.handheld .home-crew-roster-scroll {
-    max-height: 220px;
+.handheld .home-crew-roster {
+    height: 220px;
+}
+
+.handheld .toybox-ui .home-unit {
+    width: 168px;
 }
 
 .handheld .home-unlock__card {

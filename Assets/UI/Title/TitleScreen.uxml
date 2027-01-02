@@ -7,7 +7,6 @@
     <ui:Style src="HomeScreen.uss" />
     <ui:VisualElement name="screen" class="screen toybox-screen toybox-ui title-screen">
         <ui:VisualElement class="toy-vignette" picking-mode="Ignore" />
-        <ui:VisualElement class="toy-scrim-left title-scrim" picking-mode="Ignore" />
         <ui:VisualElement class="toy-scrim-bottom home-scrim-bottom" picking-mode="Ignore" />
 
         <ui:VisualElement name="crew-plates" class="home-plates" picking-mode="Ignore" />
@@ -41,20 +40,16 @@
         </ui:VisualElement>
 
         <ui:VisualElement class="home-side">
-            <ui:Button name="crew-button" class="button home-side__action" tooltip="Crew">
-                <ui:VisualElement class="toy-icon toy-icon--player" picking-mode="Ignore" />
-                <ui:Label text="Crew" class="toy-button__label home-side__label" picking-mode="Ignore" />
-            </ui:Button>
             <ui:Button name="characters-button" class="button home-side__action" tooltip="Characters">
-                <ui:VisualElement class="toy-icon toy-icon--hex-frame" picking-mode="Ignore" />
+                <ui:VisualElement class="toy-icon toy-icon--roster" picking-mode="Ignore" />
                 <ui:Label text="Characters" class="toy-button__label home-side__label" picking-mode="Ignore" />
             </ui:Button>
             <ui:Button name="friendly-button" class="button home-side__action" tooltip="Friendly battle">
-                <ui:VisualElement class="toy-icon toy-icon--join" picking-mode="Ignore" />
-                <ui:Label text="Friendly battle" class="toy-button__label home-side__label" picking-mode="Ignore" />
+                <ui:VisualElement class="toy-icon toy-icon--friends" picking-mode="Ignore" />
+                <ui:Label text="Friendly" class="toy-button__label home-side__label" picking-mode="Ignore" />
             </ui:Button>
             <ui:Button name="tutorial-button" class="button home-side__action" tooltip="Tutorial">
-                <ui:VisualElement class="toy-icon toy-icon--flag" picking-mode="Ignore" />
+                <ui:VisualElement class="toy-icon toy-icon--tutorial" picking-mode="Ignore" />
                 <ui:Label text="Tutorial" class="toy-button__label home-side__label" picking-mode="Ignore" />
             </ui:Button>
             <ui:VisualElement class="home-side__footer">
@@ -64,17 +59,17 @@
         </ui:VisualElement>
 
         <ui:VisualElement class="home-bottom">
-            <ui:VisualElement class="home-bottom__spacer" picking-mode="Ignore" />
-            <ui:VisualElement class="home-dock">
-                <ui:Button name="mode-button" class="button home-mode">
-                    <ui:VisualElement name="mode-icon" class="toy-icon toy-icon--elimination home-mode__icon" picking-mode="Ignore" />
-                    <ui:VisualElement class="home-mode__copy" picking-mode="Ignore">
-                        <ui:Label name="mode-name" text="Elimination" class="home-mode__name" picking-mode="Ignore" />
-                        <ui:Label name="mode-detail" text="Fog of war" class="home-mode__detail" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="mode-fog-icon" class="toy-icon toy-icon--fog home-mode__fog" picking-mode="Ignore" />
-                    <ui:VisualElement class="toy-icon toy-icon--chevron-down home-mode__chevron" picking-mode="Ignore" />
-                </ui:Button>
+            <ui:VisualElement class="home-bottom__side" picking-mode="Ignore" />
+            <ui:Button name="mode-button" class="button home-mode">
+                <ui:VisualElement name="mode-icon" class="toy-icon toy-icon--elimination home-mode__icon" picking-mode="Ignore" />
+                <ui:VisualElement class="home-mode__copy" picking-mode="Ignore">
+                    <ui:Label name="mode-name" text="Elimination" class="home-mode__name" picking-mode="Ignore" />
+                    <ui:Label name="mode-detail" text="Fog of war" class="home-mode__detail" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="mode-fog-icon" class="toy-icon toy-icon--fog home-mode__fog" picking-mode="Ignore" />
+                <ui:VisualElement class="toy-icon toy-icon--chevron-down home-mode__chevron" picking-mode="Ignore" />
+            </ui:Button>
+            <ui:VisualElement class="home-bottom__side home-bottom__side--end" picking-mode="Ignore">
                 <ui:Button name="play-button" class="button button--primary home-battle">
                     <ui:Label text="Battle" class="toy-button__label home-battle__label" picking-mode="Ignore" />
                 </ui:Button>
@@ -179,9 +174,7 @@
                 </ui:VisualElement>
                 <ui:VisualElement name="crew-slots" class="home-crew-slots" />
                 <ui:VisualElement class="divider" picking-mode="Ignore" />
-                <ui:ScrollView name="crew-roster-scroll" mode="Vertical" class="home-crew-roster-scroll" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
-                    <ui:VisualElement name="crew-roster" class="home-crew-roster" />
-                </ui:ScrollView>
+                <ui:ScrollView name="crew-roster" mode="Horizontal" touch-scroll-type="Elastic" class="home-crew-roster" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
                 <ui:Button name="crew-close-button" text="Done" class="button button--primary modal-close" />
             </ui:VisualElement>
             <ui:Instance template="unit-info-template" name="unit-info" class="unit-info" style="display: none;" />

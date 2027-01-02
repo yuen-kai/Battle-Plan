@@ -1509,7 +1509,7 @@ public class ReplayViewer : MonoBehaviour
             trail.Clear();
     }
 
-    private GameObject ResolveBulletPrefab(ReplayUnit shooter)
+    private GameObject ResolveBulletPrefab(ReplayUnit shooter, bool volley)
     {
         if (
             loop.allUnits == null
@@ -1521,7 +1521,9 @@ public class ReplayViewer : MonoBehaviour
         }
 
         UnitData data = loop.allUnits.units[shooter.catalogIndex];
-        return shooter.teamIndex == GameLoop.HostTeamIndex ? data.blueBulletPrefab : data.redBulletPrefab;
+        return volley
+            ? data.GetAbilityProjectilePrefab(shooter.teamIndex)
+            : data.GetBulletPrefab(shooter.teamIndex);
     }
 
     private GameObject ResolveNetworkPrefab(uint prefabHash)
@@ -1586,7 +1588,8 @@ public class ReplayViewer : MonoBehaviour
 
     private GameObject MakeBulletCopy(ReplayUnit shooter, ReplayEvent shot)
     {
-        GameObject prefab = ResolveBulletPrefab(shooter);
+        bool volley = (shot.detail & ReplayDetail.VolleyShot) != 0;
+        GameObject prefab = ResolveBulletPrefab(shooter, volley);
         GameObject copy = MakeDisplayCopy(prefab, "ReplayBullet");
         if (copy == null)
             return null;
@@ -1597,8 +1600,6 @@ public class ReplayViewer : MonoBehaviour
             renderer.sharedMaterial = GameLoop.IsTeamFriendlyToLocalPlayer(shooter.teamIndex)
                 ? materials[0]
                 : materials[1];
-        if ((shot.detail & ReplayDetail.VolleyShot) != 0)
-            TripleVolley.ApplyVolleyVisualDimensions(copy);
         return copy;
     }
 

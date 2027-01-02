@@ -10,15 +10,17 @@ public class TitleScreenUIController : MonoBehaviour
     private const float RoadNodeWidth = 190f;
     private const float RoadPadding = 30f;
     private const float PlateGap = 10f;
+    private const float StageGap = 20f;
     private const float SlotAnimationStartScale = 0.88f;
     private const int SlotAnimationMilliseconds = 340;
     private const float SlotDragThreshold = 12f;
+    private const float SpinDragThreshold = 10f;
+    private const float SpinHoldSeconds = 0.1f;
     private const float BurstSeconds = 0.7f;
     private const float RaysDegreesPerSecond = 9f;
     private const long CountUpDelayMilliseconds = 350;
     private const long ProgressHoldMilliseconds = 500;
     private const float ProgressHoldSlop = 12f;
-    private const float FallbackPlateRoom = 52f;
 
     private static int shownTrophies = -1;
     private static int shownBucks = -1;
@@ -44,7 +46,6 @@ public class TitleScreenUIController : MonoBehaviour
     private Button friendlyButton;
     private Button tutorialButton;
     private Button charactersButton;
-    private Button crewButton;
     private Button trophyButton;
     private Button modeButton;
     private Button settingsButton;
@@ -74,11 +75,12 @@ public class TitleScreenUIController : MonoBehaviour
     private VisualElement screenElement;
     private VisualElement homeTop;
     private VisualElement homeSide;
-    private VisualElement homeDock;
+    private VisualElement homeBottom;
     private Label modeName;
     private Label modeDetail;
     private VisualElement crewSlots;
-    private VisualElement crewRoster;
+    private ScrollView crewRoster;
+    private readonly UnitStripScroller stripScroller = new();
     private Label roadTotal;
     private ScrollView roadScroll;
     private VisualElement roadTrack;
@@ -115,6 +117,14 @@ public class TitleScreenUIController : MonoBehaviour
     private Vector2 dragGrabOffset;
     private VisualElement dragGhost;
     private bool suppressSlotSelect;
+    private int spinSlot = -1;
+    private int spinPointer = PointerId.invalidPointerId;
+    private float spinOriginX;
+    private float spinLastX;
+    private float spinLastTime;
+    private float spinVelocity;
+    private bool spinning;
+    private bool suppressPlateClick;
     private bool callbacksRegistered;
 
     private IReadOnlyList<UnitData> Catalog => allUnits != null ? allUnits.units : null;
@@ -183,7 +193,6 @@ public class TitleScreenUIController : MonoBehaviour
         friendlyButton = RequireElement<Button>("friendly-button");
         tutorialButton = RequireElement<Button>("tutorial-button");
         charactersButton = RequireElement<Button>("characters-button");
-        crewButton = RequireElement<Button>("crew-button");
         trophyButton = RequireElement<Button>("trophy-button");
         modeButton = RequireElement<Button>("mode-button");
         settingsButton = RequireElement<Button>("settings-button");
@@ -211,11 +220,11 @@ public class TitleScreenUIController : MonoBehaviour
         screenElement = RequireElement<VisualElement>("screen");
         homeTop = root.Q<VisualElement>(className: "home-top");
         homeSide = root.Q<VisualElement>(className: "home-side");
-        homeDock = root.Q<VisualElement>(className: "home-dock");
+        homeBottom = root.Q<VisualElement>(className: "home-bottom");
         modeName = RequireElement<Label>("mode-name");
         modeDetail = RequireElement<Label>("mode-detail");
         crewSlots = RequireElement<VisualElement>("crew-slots");
-        crewRoster = RequireElement<VisualElement>("crew-roster");
+        crewRoster = RequireElement<ScrollView>("crew-roster");
         roadTotal = RequireElement<Label>("road-total");
         roadScroll = RequireElement<ScrollView>("road-scroll");
         roadTrack = RequireElement<VisualElement>("road-track");
@@ -235,7 +244,6 @@ public class TitleScreenUIController : MonoBehaviour
             friendlyButton,
             tutorialButton,
             charactersButton,
-            crewButton,
             trophyButton,
             modeButton,
             settingsButton,
@@ -283,7 +291,6 @@ public class TitleScreenUIController : MonoBehaviour
         Subscribe(friendlyButton, StartFriendlyBattle);
         Subscribe(tutorialButton, StartTutorial);
         Subscribe(charactersButton, OpenCharacters);
-        Subscribe(crewButton, OpenCrew);
         Subscribe(trophyButton, OpenRoad);
         Subscribe(modeButton, OpenMode);
         Subscribe(settingsButton, OpenSettings);
@@ -302,6 +309,7 @@ public class TitleScreenUIController : MonoBehaviour
         fogToggle?.RegisterValueChangedCallback(OnFogChanged);
         PlayerProfile.Changed += RefreshHome;
 
+        crewRoster?.AddManipulator(stripScroller);
         roadScroll?.RegisterCallback<WheelEvent>(OnRoadWheel, TrickleDown.TrickleDown);
         root.RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
         root.RegisterCallback<KeyDownEvent>(OnKeyDown, TrickleDown.TrickleDown);
@@ -324,7 +332,6 @@ public class TitleScreenUIController : MonoBehaviour
         Unsubscribe(friendlyButton, StartFriendlyBattle);
         Unsubscribe(tutorialButton, StartTutorial);
         Unsubscribe(charactersButton, OpenCharacters);
-        Unsubscribe(crewButton, OpenCrew);
         Unsubscribe(trophyButton, OpenRoad);
         Unsubscribe(modeButton, OpenMode);
         Unsubscribe(settingsButton, OpenSettings);
@@ -343,6 +350,7 @@ public class TitleScreenUIController : MonoBehaviour
         fogToggle?.UnregisterValueChangedCallback(OnFogChanged);
         PlayerProfile.Changed -= RefreshHome;
 
+        crewRoster?.RemoveManipulator(stripScroller);
         roadScroll?.UnregisterCallback<WheelEvent>(OnRoadWheel, TrickleDown.TrickleDown);
         root.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
         root.UnregisterCallback<KeyDownEvent>(OnKeyDown, TrickleDown.TrickleDown);
@@ -439,7 +447,7 @@ public class TitleScreenUIController : MonoBehaviour
     {
         int[] saved = PlayerProfile.GetCrew(Catalog);
         crewStage?.Show(saved, Catalog);
-        if (crewPlates == null)
+        if (crewPlates == null || crewPlates.childCount == saved.Length)
             return;
 
         crewPlates.Clear();
@@ -447,22 +455,83 @@ public class TitleScreenUIController : MonoBehaviour
         for (int slot = 0; slot < saved.Length; slot++)
         {
             int slotIndex = slot;
-            UnitData data = UnitAt(saved[slot]);
-            Button plate = new(() => OpenCrewAt(slotIndex)) { name = $"crew-plate-{slot}", tooltip = "Edit crew" };
+            Button plate = new() { name = $"crew-plate-{slot}", tooltip = "Edit crew" };
+            plate.clicked += () => ClickPlate(slotIndex);
             plate.AddToClassList("home-plate");
-            VisualElement card = new() { pickingMode = PickingMode.Ignore };
-            card.AddToClassList("home-plate__card");
-            Label name = new(data != null ? data.unitName : "Empty") { pickingMode = PickingMode.Ignore };
-            name.AddToClassList("home-plate__name");
-            card.Add(name);
-            plate.Add(card);
-            plate.clicked += PlayClick;
+            plate.RegisterCallback<PointerDownEvent>(evt => PressPlate(slotIndex, evt), TrickleDown.TrickleDown);
+            plate.RegisterCallback<PointerMoveEvent>(evt => DragPlate(slotIndex, evt), TrickleDown.TrickleDown);
+            plate.RegisterCallback<PointerUpEvent>(evt => ReleasePlate(slotIndex, evt), TrickleDown.TrickleDown);
+            plate.RegisterCallback<PointerCaptureOutEvent>(_ => EndPlateSpin());
             plate.style.visibility = Visibility.Hidden;
             crewPlates.Add(plate);
             plateButtons.Add(plate);
         }
         ConsoleUiNavigation.ConfigureButtons(crewPlates);
         root.schedule.Execute(PositionPlates);
+    }
+
+    private void ClickPlate(int slot)
+    {
+        if (suppressPlateClick)
+            return;
+        PlayClick();
+        OpenCrewAt(slot);
+    }
+
+    private void PressPlate(int slot, PointerDownEvent evt)
+    {
+        if (!evt.isPrimary || evt.button != 0)
+            return;
+        EndPlateSpin();
+        spinSlot = slot;
+        spinPointer = evt.pointerId;
+        spinOriginX = spinLastX = evt.position.x;
+        spinLastTime = Time.unscaledTime;
+        spinVelocity = 0f;
+    }
+
+    private void DragPlate(int slot, PointerMoveEvent evt)
+    {
+        if (slot != spinSlot || evt.pointerId != spinPointer)
+            return;
+
+        if (!spinning)
+        {
+            if (Mathf.Abs(evt.position.x - spinOriginX) < SpinDragThreshold)
+                return;
+            spinning = true;
+            crewStage?.BeginSpin(slot);
+        }
+        float delta = evt.position.x - spinLastX;
+        float elapsed = Time.unscaledTime - spinLastTime;
+        spinLastX = evt.position.x;
+        spinLastTime = Time.unscaledTime;
+        if (elapsed > 0f)
+            spinVelocity = Mathf.Lerp(spinVelocity, delta / elapsed, 0.55f);
+        crewStage?.SpinBy(slot, delta);
+    }
+
+    private void ReleasePlate(int slot, PointerUpEvent evt)
+    {
+        if (slot != spinSlot || evt.pointerId != spinPointer)
+            return;
+        if (spinning)
+        {
+            suppressPlateClick = true;
+            root.schedule.Execute(() => suppressPlateClick = false);
+            if (Time.unscaledTime - spinLastTime > SpinHoldSeconds)
+                spinVelocity = 0f;
+        }
+        EndPlateSpin();
+    }
+
+    private void EndPlateSpin()
+    {
+        if (spinning)
+            crewStage?.EndSpin(spinSlot, spinVelocity);
+        spinning = false;
+        spinSlot = -1;
+        spinPointer = PointerId.invalidPointerId;
     }
 
     private void PositionPlates()
@@ -489,8 +558,8 @@ public class TitleScreenUIController : MonoBehaviour
                 continue;
             }
             Vector2 point = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, foot, cam);
-            float cardTop = point.y + PlateGap;
-            float top = cardTop;
+            float bottom = point.y + PlateGap;
+            float top = bottom;
             float halfWidth = 0f;
             if (crewStage.TryGetFigureBounds(slot, out Bounds figure))
             {
@@ -505,18 +574,15 @@ public class TitleScreenUIController : MonoBehaviour
             plate.style.left = point.x;
             plate.style.top = top;
             plate.style.width = halfWidth * 2f;
-            plate.style.paddingTop = cardTop - top;
+            plate.style.height = bottom - top;
             plate.style.visibility = Visibility.Visible;
         }
     }
 
     private void FitStageToFreeArea()
     {
-        if (!root.ClassListContains(MobileDisplay.HandheldClass) || screenElement == null)
-        {
-            crewStage.ClearFreeArea();
+        if (screenElement == null)
             return;
-        }
 
         Rect panel = root.worldBound;
         Rect bounds = screenElement.worldBound;
@@ -527,18 +593,10 @@ public class TitleScreenUIController : MonoBehaviour
         float left = bounds.xMin + padding.paddingLeft;
         float right = bounds.xMax - padding.paddingRight;
         float top = homeTop != null ? homeTop.worldBound.yMax : bounds.yMin + padding.paddingTop;
-        float bottom = bounds.yMax - padding.paddingBottom;
-        foreach (VisualElement chrome in new[] { homeSide, homeDock })
-        {
-            if (chrome == null || chrome.resolvedStyle.display == DisplayStyle.None)
-                continue;
-            Rect area = chrome.worldBound;
-            if (area.center.x < bounds.center.x)
-                left = Mathf.Max(left, area.xMax);
-            else
-                right = Mathf.Min(right, area.xMin);
-        }
-        bottom -= PlateRoom();
+        if (homeSide != null)
+            left = Mathf.Max(left, homeSide.worldBound.xMax);
+        right = Mathf.Min(right, panel.xMin + panel.xMax - left);
+        float bottom = (homeBottom != null ? homeBottom.worldBound.yMin : bounds.yMax - padding.paddingBottom) - StageGap;
         if (right - left <= 1f || bottom - top <= 1f)
             return;
 
@@ -548,18 +606,6 @@ public class TitleScreenUIController : MonoBehaviour
             (right - left) / panel.width,
             (bottom - top) / panel.height
         ));
-    }
-
-    private float PlateRoom()
-    {
-        foreach (Button plate in plateButtons)
-        {
-            VisualElement card = plate.Q<VisualElement>(className: "home-plate__card");
-            float height = card != null ? card.layout.height : float.NaN;
-            if (!float.IsNaN(height) && height > 0f)
-                return height + PlateGap * 2f;
-        }
-        return FallbackPlateRoom;
     }
 
     private static float HalfGapToNeighbour(float[] centers, int slot)
@@ -863,18 +909,13 @@ public class TitleScreenUIController : MonoBehaviour
             entry.Value.EnableInClassList("hidden", System.Array.IndexOf(crew, entry.Key) >= 0);
     }
 
-    private void OpenCrew()
-    {
-        OpenCrewAt(0);
-    }
-
     private void OpenCrewAt(int slot)
     {
         crew = PlayerProfile.GetCrew(Catalog);
         activeSlot = Mathf.Clamp(slot, 0, crew.Length - 1);
         BuildCrewEditor();
         ConsoleUiNavigation.ConfigureButtons(crewModal);
-        ShowModal(crewModal, slotButtons.Count > activeSlot ? slotButtons[activeSlot] : crewCloseButton, crewButton);
+        ShowModal(crewModal, slotButtons.Count > activeSlot ? slotButtons[activeSlot] : crewCloseButton, plateButtons[activeSlot]);
     }
 
     private void InspectSlot()

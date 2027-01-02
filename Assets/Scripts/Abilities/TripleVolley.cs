@@ -6,8 +6,6 @@ public class TripleVolley : Ability
 {
     private const float FanSpreadDegrees = 12f;
     private const float RecoverySeconds = 1.1f;
-    private const float VolleyVisualLocalWidth = 0.6f;
-    private const float VolleyVisualLocalLength = 3.5f;
 
     public const float VolleyDamage = 40f;
 
@@ -99,7 +97,8 @@ public class TripleVolley : Ability
         bool authoritative
     )
     {
-        GameObject projectilePrefab = ResolveProjectilePrefab(data);
+        int teamIndex = GetComponent<Unit>()?.TeamIndex ?? -1;
+        GameObject projectilePrefab = data.GetAbilityProjectilePrefab(teamIndex);
         if (projectilePrefab == null)
         {
             Debug.LogWarning($"[TripleVolley] {name} has no projectile prefab for its team.");
@@ -111,7 +110,6 @@ public class TripleVolley : Ability
             origin,
             Quaternion.LookRotation(direction)
         );
-        ApplyVolleyVisualDimensions(projectile);
 
         Bullet bullet = projectile.GetComponent<Bullet>();
         if (bullet == null)
@@ -123,7 +121,6 @@ public class TripleVolley : Ability
             return;
         }
 
-        int teamIndex = GetComponent<Unit>()?.TeamIndex ?? -1;
         string enemyTeam = GameLoop.GetTeamName(GameLoop.GetEnemyTeamIndex(teamIndex));
         bullet.Initialize(
             direction * data.bulletSpeed * GameLoop.cellSize,
@@ -134,27 +131,6 @@ public class TripleVolley : Ability
             enemyTeam,
             authoritative,
             shotPierces: true
-        );
-    }
-
-    private GameObject ResolveProjectilePrefab(UnitData data)
-    {
-        return GetComponent<Unit>()?.TeamIndex == GameLoop.HostTeamIndex
-            ? data.blueBulletPrefab
-            : data.redBulletPrefab;
-    }
-
-    public static void ApplyVolleyVisualDimensions(GameObject projectile)
-    {
-        Renderer visual = projectile.GetComponentInChildren<Renderer>();
-        if (visual == null)
-            return;
-
-        // Scale only the renderer child so the arrow collider stays unchanged.
-        visual.transform.localScale = new Vector3(
-            VolleyVisualLocalWidth,
-            VolleyVisualLocalLength,
-            VolleyVisualLocalWidth
         );
     }
 

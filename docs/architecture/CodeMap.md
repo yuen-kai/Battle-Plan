@@ -109,10 +109,16 @@ decider is settled by whichever president covered more ground the moment either 
 - The first-leg role coin toss starts in the centre of the briefing. Once it lands, the coin slides
   to the right as the local player's role verdict enters on the left.
 - The bot does not walk its whole crew at one objective here. `BotPlayer.ResolveEscortRoles` splits
-  it: the president plans first and runs his own route, his crew screens the cell he committed to,
+  it: the president plans first, his crew guards the cell he committed to,
   and a defending crew takes the ground between him and his zone (`BuildEscortInterceptTargets`).
   `WouldAbandonHill` is King of the Hill only. The defence reads the president's position out of
   `BotKnowledge`, never off the board, and guards the zone until it has seen him.
+- `ChoosePresidentCell` trades ground gained against the fire he would take. `PredictShooter` spreads
+  each enemy over the cells it could fire from, walls and smoke close lanes, and the crew's best
+  reachable posts (`TryChooseGuardPost`) cover the rest: fully when a guard stands in the lane, partly
+  when he is only the nearer target. `EscortStepValue` raises the worth of each step as the leg clock
+  runs down, so he waits for cover early and runs late. Guards avoid the zone and never take a post that
+  would lengthen his walk by more than a step.
 
 ## Bot planning
 
@@ -291,11 +297,13 @@ Static tuning lives in `UnitData` assets under `Assets/UnitStats/`. Prefab wirin
 
 Important `UnitData` targeting fields include `selectAbilitySquare`, `selectAbilityDirection`, `abilityFixedDistance`, `abilitySquareRange`, `abilityRadius`, `responseRange`, and `responseDistLine`. Planning and server sanitation both depend on these values.
 
+`blueAbilityProjectilePrefab` and `redAbilityProjectilePrefab` are optional and fall back to the regular bullet prefabs. Triple Volley and its replay copies resolve them through `UnitData.GetAbilityProjectilePrefab`. `ProjectileBuilder.BuildFarsightArrows` generates both Farsight arrow meshes, the volley prefab variants and this wiring; submesh 0 takes the team tint.
+
 ### Unit previews
 
 `UnitInfoPopup` loops the clips in `UnitData.previews` from `Assets/UnitPreviews`. Farsight and Sniper
-each have a separate basic attack and ability clip. Commander, Sniper Lock and Salvo carry their
-before/after badges in the video frames. The sandbox setups live in `docs/unitPreviews.md`.
+each have a separate basic attack and ability clip. Every clip shows only the unit in use, with no
+before/after comparison or badge. The sandbox setups live in `docs/unitPreviews.md`.
 
 ### Character models
 
@@ -355,8 +363,10 @@ new pose.
 ## Running on mobile
 
 In Unity, **Battle Plan → Phone Preview** switches the Game view to the handheld layout for the
-current editor session. A plain landscape preview reserves 12% of the screen height at each side
-and 5% at the bottom. Device Simulator and phones use their own safe areas.
+current editor session. A plain preview at 1.9:1 or wider reserves 12% of the screen height at each
+side and 5% at the bottom; a 16:9 one reserves nothing, like the phones of that shape. The HUD's
+`phone` class starts below 1000 units on a handheld and 1120 elsewhere, so 16:9 and notched phones
+share one layout. Device Simulator and phones use their own safe areas.
 
 `MobileDisplay` fits the shared `BattlePlanPanelSettings` panel to the device. A handheld is
 measured in density-independent units instead of against the authored 1920x1080 reference, which is

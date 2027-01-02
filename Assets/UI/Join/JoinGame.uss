@@ -734,7 +734,7 @@
 
 .handheld .map-preview {
     max-width: none;
-    height: 170px;
+    height: 104px;
 }
 
 .handheld .toybox-ui.join-screen .create-action {

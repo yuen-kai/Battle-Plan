@@ -72,6 +72,12 @@ public class UnitData : ScriptableObject
     [Tooltip("Prefab for red team bullets")]
     public GameObject redBulletPrefab;
 
+    [Tooltip("Prefab for blue team ability projectiles; falls back to the blue bullet")]
+    public GameObject blueAbilityProjectilePrefab;
+
+    [Tooltip("Prefab for red team ability projectiles; falls back to the red bullet")]
+    public GameObject redAbilityProjectilePrefab;
+
     [Tooltip("Time between individual shots in seconds")]
     public float timeBetweenShots = 0.3f;
 
@@ -171,6 +177,17 @@ public class UnitData : ScriptableObject
     public float responseRange = 5f;
 
     public bool responseDistLine = false;
+
+    public GameObject GetBulletPrefab(int teamIndex) =>
+        teamIndex == GameLoop.HostTeamIndex ? blueBulletPrefab : redBulletPrefab;
+
+    public GameObject GetAbilityProjectilePrefab(int teamIndex)
+    {
+        GameObject prefab = teamIndex == GameLoop.HostTeamIndex
+            ? blueAbilityProjectilePrefab
+            : redAbilityProjectilePrefab;
+        return prefab != null ? prefab : GetBulletPrefab(teamIndex);
+    }
 
     // A line ability fires through the chosen square, so the caster's own cell names no direction.
     public bool CanTargetOwnCell => !responseDistLine;

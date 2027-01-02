@@ -21,7 +21,7 @@
                         <ui:VisualElement class="library-head">
                             <ui:VisualElement name="class-filters" class="class-chips" />
                         </ui:VisualElement>
-                        <ui:ScrollView name="roster-options" mode="Vertical" class="roster-options" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
+                        <ui:ScrollView name="roster-options" mode="Horizontal" touch-scroll-type="Elastic" class="roster-options" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" />
                     </ui:VisualElement>
                     <ui:VisualElement class="match-rail">
                         <ui:VisualElement name="map-preview" class="map-preview" picking-mode="Ignore" />

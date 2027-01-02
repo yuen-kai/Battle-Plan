@@ -403,7 +403,7 @@
 }
 
 .handheld .toybox-ui.characters-screen .characters-dossier {
-    padding: 16px 18px;
+    padding: 10px 18px;
     width: 450px;
     min-width: 450px;
     margin: 12px 16px 12px 0;
@@ -414,7 +414,13 @@
     font-size: 46px;
 }
 
+.handheld .toybox-ui.characters-screen .characters-dossier .divider {
+    margin-top: 10px;
+    margin-bottom: 10px;
+}
+
 .handheld .level-block {
+    margin-top: 0;
     flex-direction: row;
     align-items: center;
 }
@@ -490,6 +496,21 @@
 
 .handheld .carousel-stage {
     padding-bottom: var(--toy-space-md);
+}
+
+.handheld .carousel-dots {
+    padding-left: var(--toy-space-sm);
+    padding-right: var(--toy-space-sm);
+}
+
+.handheld .carousel-dot {
+    width: 10px;
+    margin-left: 3px;
+    margin-right: 3px;
+}
+
+.handheld .carousel-dot--current {
+    width: 28px;
 }
 
 .handheld .characters-screen .stage-scrim {

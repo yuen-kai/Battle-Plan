@@ -365,3 +365,42 @@
     color: var(--toy-danger-copy);
     -unity-text-align: middle-center;
 }
+
+/* --- handheld --- */
+
+.handheld .sandbox-panel {
+    max-height: 480px;
+}
+
+.handheld .sandbox-panel__header {
+    flex-shrink: 0;
+}
+
+.handheld .sandbox-panel__collapse {
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+}
+
+.handheld .sandbox-panel__body {
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.handheld .sandbox-quick-add {
+    bottom: 176px;
+    width: 236px;
+}
+
+.handheld .sandbox-button,
+.handheld .sandbox-crew__name,
+.handheld .sandbox-crew__count,
+.handheld .sandbox-toggle,
+.handheld .sandbox-toggle Label,
+.handheld .sandbox-hint {
+    font-size: 14px;
+}
+
+.handheld .sandbox-pick__name {
+    font-size: 13px;
+}

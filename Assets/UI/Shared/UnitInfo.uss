@@ -18,7 +18,7 @@
 }
 
 .unit-info__media {
-    width: 47%;
+    flex-shrink: 0;
     background-color: var(--toy-text);
     border-radius: var(--toy-radius-md);
     overflow: hidden;
@@ -26,6 +26,7 @@
 
 .unit-info__frame {
     flex-grow: 1;
+    aspect-ratio: 1;
     -unity-background-scale-mode: scale-to-fit;
 }
 
@@ -83,6 +84,17 @@
     margin-top: 6px;
     margin-bottom: 10px;
     white-space: normal;
+}
+
+.handheld .unit-info__stats {
+    padding: 6px 10px;
+    margin-top: 6px;
+    margin-bottom: 6px;
+}
+
+.handheld .unit-info__description {
+    margin-top: 0;
+    margin-bottom: 0;
 }
 
 .unit-info #info-action {

@@ -82,6 +82,45 @@ public class ShootingExtensionsEditModeTests
         }
     }
 
+    [Test]
+    public void Farsight_VolleyArrowsDifferFromBasicArrowsOnlyInLooks()
+    {
+        UnitData data = AssetDatabase.LoadAssetAtPath<UnitData>("Assets/UnitStats/Farsight.asset");
+        Assert.That(data, Is.Not.Null);
+
+        foreach (int team in new[] { GameLoop.HostTeamIndex, GameLoop.OpponentTeamIndex })
+        {
+            GameObject basic = data.GetBulletPrefab(team);
+            GameObject volley = data.GetAbilityProjectilePrefab(team);
+
+            Assert.That(ArrowMesh(volley), Is.Not.SameAs(ArrowMesh(basic)));
+            Assert.That(
+                Shooting.GetProjectileCollisionRadius(volley),
+                Is.EqualTo(Shooting.GetProjectileCollisionRadius(basic))
+            );
+        }
+    }
+
+    private static Mesh ArrowMesh(GameObject prefab)
+    {
+        MeshFilter filter = prefab.GetComponentInChildren<MeshFilter>();
+        Mesh mesh = filter.sharedMesh;
+        Vector3 size = mesh.bounds.size;
+        Assert.That(filter.transform.localRotation, Is.EqualTo(Quaternion.identity), prefab.name);
+        Assert.That(size.z, Is.GreaterThan(Mathf.Max(size.x, size.y)), prefab.name);
+        Assert.That(
+            filter.GetComponent<MeshRenderer>().sharedMaterials,
+            Has.Length.EqualTo(mesh.subMeshCount).And.All.Not.Null,
+            prefab.name
+        );
+        Assert.That(
+            prefab.GetComponent<Bullet>().teamMaterials,
+            Has.Count.EqualTo(2).And.All.Not.Null,
+            prefab.name
+        );
+        return mesh;
+    }
+
     private static readonly string[] UnitsWithFireRateRamp = { "Salvo" };
     private static readonly string[] UnitsThatShootWhileMoving = { "Outrider" };
     private static readonly string[] UnitsWithExplodingBullets = { "Breach" };

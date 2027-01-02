@@ -17,27 +17,7 @@ Team 1 (RedTeam) immortal=no
 
 walls (1, custom): (7,5)
 
-- Commander before:
-=== Battle Plan sandbox round ===
-mode=Elimination fog=off round=2 phase=Planning
-grid=11x8, cells are (column,row)
-orders: round 1 committed orders; dives: applied in round 1, each replacing its unit's order; units are as they stood before round 1 executed
-
-Team 0 (BlueTeam) immortal=no
-  [0] Commander (catalog 0) cell=(9,1) hp=120/120 ability="Smoke Screen" ready
-      order: hold
-  [1] Soldier (catalog 4) cell=(8,1) hp=120/120 ability="Grenade" ready
-      order: move (8,1) -> (8,2)
-
-Team 1 (RedTeam) immortal=no
-  [0] Blitz (catalog 10) cell=(5,5) hp=90/90 ability="Shatter Leap" ready
-      order: hold
-  [1] Sniper (catalog 3) cell=(10,6) hp=80/80 ability="Area Lock" ready
-      order: hold
-
-walls (14, Concourse Spine layout): (3,1) (7,1) (2,2) (3,2) (7,2) (9,2) (5,3) (5,4) (1,5) (3,5) (7,5) (8,5) (3,6) (7,6)
-
-- Commander after: block fire from one side
+- Commander: block fire from one side
 === Battle Plan sandbox round ===
 mode=Elimination fog=off round=2 phase=Planning
 grid=11x8, cells are (column,row)
@@ -107,26 +87,6 @@ Team 1 (RedTeam) immortal=no
 
 walls (8, custom): (0,2) (3,2) (7,2) (10,2) (0,5) (3,5) (7,5) (10,5)
 
-- Sniper no ability: enemy reinforcements
-=== Battle Plan sandbox round ===
-mode=Elimination fog=off round=2 phase=Planning
-grid=11x8, cells are (column,row)
-orders: round 1 committed orders; dives: applied in round 1, each replacing its unit's order; units are as they stood before round 1 executed
-
-Team 0 (BlueTeam) immortal=no
-  [0] Sniper (catalog 3) cell=(6,0) hp=80/80 ability="Area Lock" ready
-      order: hold
-  [1] Soldier (catalog 4) cell=(8,2) hp=120/120 ability="Grenade" ready
-      order: hold
-
-Team 1 (RedTeam) immortal=no
-  [0] Soldier (catalog 4) cell=(5,4) hp=120/120 ability="Grenade" ready
-      order: move (5,4) -> (6,4) -> (7,4)
-  [1] Soldier (catalog 4) cell=(10,4) hp=120/120 ability="Grenade" ready
-      order: hold
-
-walls (10, Concourse Compact layout): (5,1) (0,2) (3,2) (7,2) (10,2) (0,5) (3,5) (7,5) (10,5) (5,6)
-
 - Sniper ability: prevents enemy reinforcments
 === Battle Plan sandbox round ===
 mode=Elimination fog=off round=2 phase=Planning
@@ -163,26 +123,6 @@ Team 1 (RedTeam) immortal=no
   [1] Soldier (catalog 4) cell=(3,4) hp=120/120 ability="Grenade" ready
       order: hold
   [2] Soldier (catalog 4) cell=(7,4) hp=120/120 ability="Grenade" ready
-      order: hold
-
-walls (10, Concourse Compact layout): (5,1) (0,2) (3,2) (7,2) (10,2) (0,5) (3,5) (7,5) (10,5) (5,6)
-
-- Salvo without ability
-=== Battle Plan sandbox round ===
-mode=Elimination fog=off round=2 phase=Planning
-grid=11x8, cells are (column,row)
-orders: round 1 committed orders; dives: applied in round 1, each replacing its unit's order; units are as they stood before round 1 executed
-
-Team 0 (BlueTeam) immortal=no
-  [0] Salvo (catalog 6) cell=(5,2) hp=130/130 ability="Suppressing Fire" ready
-      order: hold
-  [1] The President (catalog 12) cell=(3,3) hp=60/60 ability="Secret Service" ready
-      order: move (3,3) -> (4,3) -> (5,3) -> (6,3)
-
-Team 1 (RedTeam) immortal=no
-  [0] Soldier (catalog 4) cell=(4,6) hp=120/120 ability="Grenade" ready
-      order: hold
-  [1] Soldier (catalog 4) cell=(6,6) hp=120/120 ability="Grenade" ready
       order: hold
 
 walls (10, Concourse Compact layout): (5,1) (0,2) (3,2) (7,2) (10,2) (0,5) (3,5) (7,5) (10,5) (5,6)
